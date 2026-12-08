@@ -1,0 +1,11 @@
+# Checkov scans infrastructure code for security misconfigurations.
+# gitleaks handles secrets, so Checkov's secrets scan is off.
+framework:
+  - terraform
+  - dockerfile
+  - github_actions
+compact: true
+quiet: true
+skip-path:
+  - .terraform
+  - .venv

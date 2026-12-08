@@ -1,0 +1,20 @@
+# SQL linting for the dbt models (Step 12 onwards).
+# For now the jinja templater with dbt built-ins (ref, source, config) is enough.
+# In Step 12 we can switch to templater = dbt once the dbt project and profile exist.
+[sqlfluff]
+dialect = snowflake
+templater = jinja
+max_line_length = 120
+exclude_rules = LT05
+
+[sqlfluff:templater:jinja]
+apply_dbt_builtins = True
+
+[sqlfluff:indentation]
+tab_space_size = 4
+
+[sqlfluff:rules:capitalisation.keywords]
+capitalisation_policy = lower
+
+[sqlfluff:rules:capitalisation.functions]
+extended_capitalisation_policy = lower

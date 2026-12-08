@@ -1,0 +1,89 @@
+# Quality gates. Runs on every `git commit` (after `uv run pre-commit install`),
+# and GitHub Actions runs the same file on every PR from Step 5.
+# Update versions with: uv run pre-commit autoupdate
+minimum_pre_commit_version: "4.0.0"
+default_language_version:
+  python: python3.12
+
+repos:
+  # ---- General file hygiene ----
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: no-commit-to-branch          # blocks commits on main: always use a feature branch (D14)
+      - id: check-added-large-files      # stops data files sneaking into Git
+        args: [--maxkb=1024]
+      - id: check-merge-conflict
+      - id: check-case-conflict
+      - id: check-yaml
+      - id: check-json
+      - id: check-toml
+      - id: detect-private-key
+      - id: check-executables-have-shebangs
+      - id: check-shebang-scripts-are-executable
+      - id: mixed-line-ending
+        args: [--fix=lf]
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+
+  # ---- Secrets ----
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks                     # scans staged changes for keys, tokens, passwords
+
+  # ---- Python ----
+  - repo: https://github.com/astral-sh/uv-pre-commit
+    rev: 0.13.13
+    hooks:
+      - id: uv-lock                      # keeps uv.lock in step with pyproject.toml
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.6
+    hooks:
+      - id: ruff-check
+        args: [--fix]
+      - id: ruff-format
+
+  # ---- SQL (dbt models from Step 12) ----
+  - repo: https://github.com/sqlfluff/sqlfluff
+    rev: 4.6.0
+    hooks:
+      - id: sqlfluff-lint
+        files: ^dbt/
+
+  # ---- Shell scripts ----
+  - repo: https://github.com/shellcheck-py/shellcheck-py
+    rev: v0.11.0.1
+    hooks:
+      - id: shellcheck
+        args: [--severity=warning]       # report warnings and errors, not style notes
+
+  # ---- Terraform ----
+  - repo: https://github.com/antonbabenko/pre-commit-terraform
+    rev: v1.109.6
+    hooks:
+      - id: terraform_fmt
+      - id: terraform_validate
+      - id: terraform_tflint
+        args:
+          - --args=--config=__GIT_WORKING_DIR__/.tflint.hcl
+
+  # ---- Infrastructure security (Terraform, Dockerfile, GitHub Actions) ----
+  # Installed from PyPI instead of cloning Checkov's very large Git repo.
+  - repo: local
+    hooks:
+      - id: checkov
+        name: Checkov
+        entry: checkov -d .
+        language: python
+        additional_dependencies: ["checkov==3.4.14"]
+        pass_filenames: false
+        require_serial: true
+        files: (\.tf$|Dockerfile|^\.github/workflows/)
+
+
+  # ---- Dockerfile (from Step 15) ----
+  - repo: https://github.com/hadolint/hadolint
+    rev: v2.16.1
+    hooks:
+      - id: hadolint                     # uses the hadolint you installed in Step 1

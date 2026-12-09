@@ -32,7 +32,7 @@ env:
   # Stacks CI may apply. The others are planned only: bootstrap (the state store) and
   # ci (CI's own roles) are applied from my laptop, so CI can never widen its own access.
   # github and google need credentials CI doesn't hold and are not planned here.
-  APPLY_STACKS: '["account"]'
+  APPLY_STACKS: '["account", "network"]'
 
 jobs:
   plan:
@@ -46,7 +46,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        stack: [account, bootstrap, ci]
+        stack: [account, bootstrap, ci, network]
     defaults:
       run:
         working-directory: infra/${{ matrix.stack }}

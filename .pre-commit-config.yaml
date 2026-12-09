@@ -1,5 +1,5 @@
 # Quality gates. Runs on every `git commit` (after `uv run pre-commit install`),
-# and CI runs the same file on every pull request.
+# and the quality-gates job in .github/workflows/quality.yml runs the same file on every pull request.
 # Update versions with: uv run pre-commit autoupdate
 minimum_pre_commit_version: "4.0.0"
 default_language_version:
@@ -67,6 +67,12 @@ repos:
       - id: terraform_tflint
         args:
           - --args=--config=__GIT_WORKING_DIR__/.tflint.hcl
+
+  # ---- GitHub Actions workflows ----
+  - repo: https://github.com/Mateusz-Grzelinski/actionlint-py
+    rev: v1.7.12.25
+    hooks:
+      - id: actionlint                   # syntax, expressions and job wiring in .github/workflows
 
   # ---- Infrastructure security (Terraform, Dockerfile, GitHub Actions) ----
   # Installed from PyPI instead of cloning Checkov's very large Git repo.

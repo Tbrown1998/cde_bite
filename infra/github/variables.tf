@@ -15,3 +15,9 @@ variable "dockerhub_username" {
   type        = string
   default     = "tbrown98"
 }
+
+variable "state_bucket" {
+  description = "Terraform state bucket (same value as ../backend.hcl), used to read infra/ci's outputs."
+  type        = string
+  default     = "cdebite-tfstate-3ff860b3"
+}

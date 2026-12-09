@@ -10,18 +10,18 @@ Airbyte extracts the sources (Supabase Postgres, S3 Parquet events, Google Sheet
 
 | Folder | What lives there | Status |
 |---|---|---|
-| `infra/` | Terraform: state backend, GitHub settings, Google, AWS network and storage, Snowflake | State backend, GitHub and Google done |
+| `infra/` | Terraform: state backend, GitHub settings, CI roles, account guardrails, Google, AWS network and storage, Snowflake | State backend, GitHub, CI, account and Google done |
 | `config/` | `sources.yml`, the single list of every source table | Planned |
 | `dbt/` | dbt project: bronze sources, silver, gold | Planned |
 | `airflow/` | DAGs and Airflow settings | Planned |
 | `docker/` | Dockerfile and Compose files for the published image | Planned |
-| `.github/` | Pull request template, CI/CD workflows | Template done, workflows planned |
+| `.github/` | Pull request template, CI/CD workflows | Quality gates and Terraform plan/apply done; image build planned |
 | `scripts/` | Checks I run to prove each part works | Ongoing |
 | `docs/` | Architecture, decisions, runbooks | Planned |
 
 ## Developer setup
 
-Needs WSL2 Ubuntu (or Linux), [uv](https://docs.astral.sh/uv/), Terraform 1.11+, tflint, hadolint, the AWS CLI and the GitHub CLI.
+Needs WSL2 Ubuntu (or Linux), [uv](https://docs.astral.sh/uv/), Terraform 1.11+, tflint, hadolint, jq, the AWS CLI and the GitHub CLI.
 
 ```bash
 uv sync                        # creates .venv with the pinned Python packages
@@ -33,7 +33,9 @@ How I run the Terraform folders is in [infra/README.md](infra/README.md).
 
 ## Quality gates
 
-Every commit runs file hygiene checks, gitleaks (secrets), ruff (Python), sqlfluff (SQL), shellcheck, terraform fmt/validate, tflint, Checkov and hadolint. Direct commits and pushes to `main` are blocked; every change goes through a squash-merged pull request.
+Every commit runs file hygiene checks, gitleaks (secrets), ruff (Python), sqlfluff (SQL), shellcheck, terraform fmt/validate, tflint, actionlint (workflows), Checkov and hadolint. Direct commits and pushes to `main` are blocked; every change goes through a squash-merged pull request.
+
+On every pull request GitHub Actions runs the same hooks, scans the whole Git history with gitleaks, and posts a `terraform plan` for each AWS folder as a PR comment. Three checks must pass before a PR can merge: `quality-gates`, `secret-scan` and `terraform-plan`. After the merge, Terraform changes wait for my approval in the `production` environment before they are applied. CI signs in to AWS with short-lived OIDC tokens, so no AWS keys are stored in GitHub. Details in [infra/README.md](infra/README.md#how-changes-reach-aws).
 
 ## Checks
 
@@ -43,3 +45,4 @@ Every commit runs file hygiene checks, gitleaks (secrets), ruff (Python), sqlflu
 | `scripts/check-accounts.sh` | AWS, GitHub, Docker Hub, SSM secrets, Google Sheets and Slack access all work |
 | `scripts/check-quality-gates.sh` | Repo layout, uv lock, pre-commit hooks, and gitleaks blocking a fake token |
 | `scripts/check-state-and-github.sh` | State bucket settings, encrypted state files, no Terraform drift, GitHub ruleset, a direct push to `main` refused |
+| `scripts/check-ci-oidc.sh` | OIDC provider, exact role trust, each CI role allowed and refused the right actions (IAM policy simulator), production approval gate, required checks, account guardrails applied by CI |

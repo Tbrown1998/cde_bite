@@ -1,0 +1,242 @@
+# Terraform in CI.
+#   Pull request: plan every AWS stack with the read-only plan role and post each plan on the PR.
+#   Push to main (or a manual run on main): plan again; stacks in APPLY_STACKS that
+#                 have changes wait for my approval in the production environment,
+#                 then apply with the apply role.
+#   Monday 05:00 UTC: plan main and fail if real AWS has drifted from the code.
+# No AWS keys are stored in GitHub: every job signs in with a short-lived OIDC token.
+name: Terraform
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One Terraform run per PR or branch at a time. Runs on main queue instead of cancelling,
+# so an approved apply is never cut off by the next merge.
+concurrency:
+  group: terraform-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  TERRAFORM_VERSION: "1.17.3"
+  AWS_REGION: eu-central-1
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "false"
+  # Stacks CI may apply. The others are planned only: bootstrap (the state store) and
+  # ci (CI's own roles) are applied from my laptop, so CI can never widen its own access.
+  # github and google need credentials CI doesn't hold and are not planned here.
+  APPLY_STACKS: '["account"]'
+
+jobs:
+  plan:
+    name: plan (${{ matrix.stack }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write       # lets the job request an OIDC token for AWS
+      pull-requests: write  # lets the job post the plan as a PR comment
+    strategy:
+      fail-fast: false
+      matrix:
+        stack: [account, bootstrap, ci]
+    defaults:
+      run:
+        working-directory: infra/${{ matrix.stack }}
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+
+      - name: Sign in to AWS with the plan role
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ secrets.AWS_PLAN_ROLE_ARN }}
+          role-session-name: plan-${{ matrix.stack }}-${{ github.run_id }}
+          aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true
+
+      - name: terraform init
+        run: terraform init -backend-config=../backend.hcl -lockfile=readonly
+
+      # -lock=false: a plan writes nothing, so the plan role needs no write access at all.
+      - name: terraform plan
+        id: plan
+        run: |
+          set +e
+          terraform plan -lock=false -detailed-exitcode -no-color -out=tfplan > plan.txt 2>&1
+          code=$?
+          set -e
+          cat plan.txt
+          echo "exitcode=${code}" >> "$GITHUB_OUTPUT"
+
+      # A fingerprint of the planned changes. The apply job re-plans and refuses to
+      # apply if its fingerprint differs from the one I approved.
+      - name: Record the plan result
+        if: steps.plan.outputs.exitcode != '1'
+        env:
+          STACK: ${{ matrix.stack }}
+          EXITCODE: ${{ steps.plan.outputs.exitcode }}
+        run: |
+          fingerprint=$(bash ../../scripts/ci/plan-fingerprint.sh tfplan)
+          mkdir -p "$RUNNER_TEMP/plan-result"
+          jq -n --arg stack "$STACK" --argjson exitcode "$EXITCODE" --arg fingerprint "$fingerprint" \
+            '{stack: $stack, exitcode: $exitcode, fingerprint: $fingerprint}' \
+            > "$RUNNER_TEMP/plan-result/${STACK}.json"
+          cat "$RUNNER_TEMP/plan-result/${STACK}.json"
+
+      # Only the fingerprint is uploaded, never the plan file: plan files can hold secret values.
+      - name: Upload the plan result
+        if: steps.plan.outputs.exitcode != '1'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: plan-result-${{ matrix.stack }}
+          path: ${{ runner.temp }}/plan-result/${{ matrix.stack }}.json
+          retention-days: 1
+          overwrite: true # a re-run replaces the result from the earlier attempt
+
+      - name: Post the plan on the PR and the run summary
+        if: always() && steps.plan.outputs.exitcode != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STACK: ${{ matrix.stack }}
+          EXITCODE: ${{ steps.plan.outputs.exitcode }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: bash ../../scripts/ci/post-plan.sh plan.txt
+
+      - name: Fail on plan errors
+        if: steps.plan.outputs.exitcode == '1'
+        run: exit 1
+
+      - name: Fail on drift (weekly check)
+        if: github.event_name == 'schedule' && steps.plan.outputs.exitcode == '2'
+        env:
+          STACK: ${{ matrix.stack }}
+        run: |
+          echo "::error::infra/${STACK} has drifted: AWS no longer matches main. See the plan above."
+          exit 1
+
+  # The one check the ruleset requires, so the matrix can grow without ruleset changes.
+  terraform-plan:
+    name: terraform-plan
+    if: always()
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every stack planned cleanly
+        env:
+          RESULT: ${{ needs.plan.result }}
+        run: |
+          echo "plan jobs: ${RESULT}"
+          test "${RESULT}" = "success"
+
+  select-apply:
+    name: select stacks to apply
+    if: >-
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+      && github.ref == 'refs/heads/main'
+      && needs.plan.result == 'success'
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      stacks: ${{ steps.pick.outputs.stacks }}
+    steps:
+      - name: Download the plan results
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: plan-result-*
+          merge-multiple: true
+          path: plan-results
+
+      # Stacks that CI may apply and whose plan has changes (exit code 2).
+      - name: Pick the stacks
+        id: pick
+        run: |
+          stacks=$(jq -cs --argjson allowed "$APPLY_STACKS" \
+            '[.[] | select(.exitcode == 2) | .stack | select(. as $s | $allowed | index($s))]' \
+            plan-results/*.json)
+          echo "Stacks to apply: ${stacks}"
+          echo "stacks=${stacks}" >> "$GITHUB_OUTPUT"
+
+  apply:
+    name: apply (${{ matrix.stack }})
+    needs: select-apply
+    if: needs.select-apply.outputs.stacks != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # Waits here until I approve. Only main may deploy to production, and the apply
+    # role trusts only tokens from this environment.
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        stack: ${{ fromJSON(needs.select-apply.outputs.stacks) }}
+    defaults:
+      run:
+        working-directory: infra/${{ matrix.stack }}
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+
+      - name: Sign in to AWS with the apply role
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ secrets.AWS_APPLY_ROLE_ARN }}
+          role-session-name: apply-${{ matrix.stack }}-${{ github.run_id }}
+          aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true
+
+      - name: Download the approved plan result
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: plan-result-${{ matrix.stack }}
+          path: ${{ runner.temp }}/approved
+
+      - name: terraform init
+        run: terraform init -backend-config=../backend.hcl -lockfile=readonly
+
+      - name: terraform plan (with lock)
+        run: terraform plan -detailed-exitcode -no-color -out=tfplan || test $? -eq 2
+
+      - name: Check the plan is the one I approved
+        env:
+          STACK: ${{ matrix.stack }}
+        run: |
+          approved=$(jq -r .fingerprint "$RUNNER_TEMP/approved/${STACK}.json")
+          current=$(bash ../../scripts/ci/plan-fingerprint.sh tfplan)
+          if [ "$approved" != "$current" ]; then
+            echo "::error::The plan for infra/${STACK} changed after approval. Nothing applied. Re-run all jobs to review the new plan."
+            exit 1
+          fi
+          echo "Plan matches the approved one (${current})."
+
+      - name: terraform apply
+        run: terraform apply -no-color tfplan

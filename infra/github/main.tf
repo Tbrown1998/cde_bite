@@ -1,6 +1,7 @@
 # The cde_bite repo's settings as code. I first set them in the GitHub UI, then imported
 # them here, so any change made outside Terraform shows up as drift and the repo can be rebuilt.
 # Only the DOCKERHUB_TOKEN secret stays outside Terraform (its value would land in state).
+# The CI environment and AWS role secrets are in ci.tf.
 
 resource "github_repository" "this" {
   # checkov:skip=CKV_GIT_1:Public on purpose: reviewers read it, and rulesets are free only on public repos
@@ -76,8 +77,33 @@ resource "github_repository_ruleset" "protect_main" {
       allowed_merge_methods             = ["squash"]
     }
 
-    # required_status_checks goes here once the CI jobs exist.
+    # The three CI jobs that must pass before a PR can merge. integration_id 15368 is
+    # the GitHub Actions app, so only Actions can report these checks, not another app
+    # posting a status with the same name. Strict: the PR branch must be up to date
+    # with main, so the Terraform plan I review is the one that gets applied.
+    required_status_checks {
+      strict_required_status_checks_policy = true
+
+      required_check {
+        context        = "quality-gates"
+        integration_id = 15368
+      }
+      required_check {
+        context        = "secret-scan"
+        integration_id = 15368
+      }
+      required_check {
+        context        = "terraform-plan"
+        integration_id = 15368
+      }
+    }
   }
+}
+
+# Dependabot alerts: GitHub tells me when a pinned dependency has a known vulnerability.
+resource "github_repository_vulnerability_alerts" "this" {
+  repository = github_repository.this.name
+  enabled    = true
 }
 
 resource "github_actions_variable" "dockerhub_username" {

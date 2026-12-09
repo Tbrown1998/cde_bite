@@ -6,9 +6,11 @@ Terraform for everything outside the code. Each folder is its own Terraform root
 |---|---|---|---|
 | `bootstrap/` | State bucket (versioned, KMS encrypted, public access blocked, TLS only) and its KMS key | `bootstrap/terraform.tfstate` | Laptop, once |
 | `google/` | Google Cloud project, Sheets and Drive APIs, Airbyte's service account (no key) | `google/terraform.tfstate` | Laptop (gcloud) |
-| `github/` | Repo settings, `protect-main` ruleset, default branch, Actions variable | `github/terraform.tfstate` | Laptop (`gh auth token`) |
+| `github/` | Repo settings, `protect-main` ruleset with required checks, Dependabot alerts, `production` environment, Actions variable and AWS role secrets | `github/terraform.tfstate` | Laptop (`gh auth token`) |
+| `ci/` | GitHub OIDC provider, the plan, apply and image roles, and their permissions boundary | `ci/terraform.tfstate` | Laptop only; CI plans it |
+| `account/` | Account guardrails: S3 public access block, EBS encryption by default, IAM Access Analyzer, cost allocation tags | `account/terraform.tfstate` | CI, after my approval |
 
-Still to come: `network/`, `storage/`, `snowflake/`, `airbyte/` and the hosts.
+Still to come (applied by CI): `network/`, `storage/`, `snowflake/`, `airbyte/` and the hosts.
 
 ## Using a stack
 
@@ -21,6 +23,22 @@ terraform apply
 ```
 
 `backend.hcl` holds the settings every stack shares; each stack's `versions.tf` adds only its own `key`.
+
+## How changes reach AWS
+
+GitHub Actions signs in to AWS with short-lived OIDC tokens; no AWS keys are stored in GitHub.
+
+| When | What runs | Role |
+|---|---|---|
+| Every pull request | `terraform plan` for `account`, `bootstrap` and `ci`, posted as one PR comment per folder | `cdebite-github-plan` (read only, no lock, can't read data or secrets) |
+| Merge to `main`, or a manual run on `main` | Plan again; folders listed in `APPLY_STACKS` that have changes wait for my approval in the `production` environment, then apply | `cdebite-github-apply` (only in `production`, only from `main`) |
+| Mondays 05:00 UTC | Plan `main` and fail if AWS has drifted from the code | `cdebite-github-plan` |
+
+The apply job re-plans and compares a fingerprint of the changes with the plan I approved; if anything changed in between, it stops without applying.
+
+`bootstrap/` and `ci/` stay laptop-only on purpose: one holds the state store, the other holds CI's own permissions, and a CI role that could edit its own permissions would have no real limit. A new folder becomes CI-applied by adding it to `apply_stacks` in `ci/variables.tf` with a policy for its resources (applied from my laptop), then to `APPLY_STACKS` and the plan matrix in `.github/workflows/terraform.yml`.
+
+Every CI role carries the `cdebite-ci-boundary` permissions boundary: Frankfurt only, no reads of data files, SSM parameters or secrets, no changes to the CI roles, the boundary or the OIDC provider, no access keys or users, and no deleting the state bucket, its history or its key.
 
 ## How state is protected
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# CDEBite Step 2 check: accounts and access.
+# CDEBite accounts and access check: AWS, GitHub, Docker Hub, SSM secrets, Google Sheets, Slack.
 # Prints OK or FAIL per line. Never prints a secret value.
-# Needs GOOGLE_SHEET_IDS in .env, then: bash scripts/check-step2.sh (from ~/cde_bite)
+# Needs GOOGLE_SHEET_IDS in .env, then: bash scripts/check-accounts.sh (from the repo root)
 
 GH_USER="Tbrown1998"
 DOCKER_ID="tbrown98"            # lowercase Docker Hub username
@@ -66,7 +66,7 @@ PY
 
 echo "== Slack"
 res=$(curl -s -X POST -H 'Content-type: application/json' \
-  --data '{"text":":white_check_mark: CDEBite Step 2 check ran"}' \
+  --data '{"text":":white_check_mark: CDEBite accounts check ran"}' \
   "$(param /cdebite/shared/slack/alerts_webhook_url)")
 [[ "$res" == "ok" ]] && ok "webhook post" "check #cdebite-alerts" || fail "webhook post" "${res:-no response}"
 

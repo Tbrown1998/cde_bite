@@ -1,7 +1,7 @@
 provider "aws" {
   region = var.region
 
-  # Tag standard for every AWS resource in the project (Step 2 record).
+  # My tag standard for every AWS resource in the project.
   default_tags {
     tags = {
       Project     = "cdebite"

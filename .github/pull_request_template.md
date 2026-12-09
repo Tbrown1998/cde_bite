@@ -1,12 +1,12 @@
 ## What
 
-<!-- One or two lines: what this PR changes. -->
+<!-- One or two lines: what I changed. -->
 
 ## Why
 
-<!-- The build step or decision this serves, e.g. "Step 3, D13". -->
+<!-- The problem this solves or the design choice behind it. -->
 
 ## How I tested it
 
 - [ ] `uv run pre-commit run --all-files` passes
-- [ ] Step check script passes (if this PR finishes a step)
+- [ ] The matching check in `scripts/` passes (if this PR changes what it checks)

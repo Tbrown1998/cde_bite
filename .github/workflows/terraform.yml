@@ -175,7 +175,7 @@ jobs:
           echo "stacks=${stacks}" >> "$GITHUB_OUTPUT"
 
   apply:
-    name: apply (${{ matrix.stack }})
+    name: apply # GitHub adds the stack, e.g. "apply (account)"; a skipped run shows just "apply"
     needs: select-apply
     if: needs.select-apply.outputs.stacks != '[]'
     runs-on: ubuntu-24.04

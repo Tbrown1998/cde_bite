@@ -50,7 +50,7 @@ variable "state_bucket" {
 variable "apply_stacks" {
   description = "Folders under infra/ that the apply role may change. Everything else is applied from my laptop."
   type        = list(string)
-  default     = ["account"]
+  default     = ["account", "network"]
 }
 
 variable "ecr_repository_name" {

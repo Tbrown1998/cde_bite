@@ -9,8 +9,11 @@ Terraform for everything outside the code. Each folder is its own Terraform root
 | `github/` | Repo settings, `protect-main` ruleset with required checks, Dependabot alerts, `production` environment, Actions variable and AWS role secrets | `github/terraform.tfstate` | Laptop (`gh auth token`) |
 | `ci/` | GitHub OIDC provider, the plan, apply and image roles, and their permissions boundary | `ci/terraform.tfstate` | Laptop only; CI plans it |
 | `account/` | Account guardrails: S3 public access block, EBS encryption by default, IAM Access Analyzer, cost allocation tags | `account/terraform.tfstate` | CI, after my approval |
+| `network/` | Private VPC: private subnets only, regional NAT gateway with a fixed Elastic IP, S3 gateway endpoint, host security groups, VPC flow logs to S3 (see `network/README.md`) | `network/terraform.tfstate` | CI, after my approval |
 
-Still to come (applied by CI): `network/`, `storage/`, `snowflake/`, `airbyte/` and the hosts.
+`runtime.json` is the runtime switch: `network/` (and later the host stacks) read it to decide whether the NAT gateway and hosts exist.
+
+Still to come (applied by CI): `storage/`, `snowflake/`, `airbyte/` and the hosts.
 
 ## Using a stack
 
@@ -30,7 +33,7 @@ GitHub Actions signs in to AWS with short-lived OIDC tokens; no AWS keys are sto
 
 | When | What runs | Role |
 |---|---|---|
-| Every pull request | `terraform plan` for `account`, `bootstrap` and `ci`, posted as one PR comment per folder | `cdebite-github-plan` (read only, no lock, can't read data or secrets) |
+| Every pull request | `terraform plan` for `account`, `bootstrap`, `ci` and `network`, posted as one PR comment per folder | `cdebite-github-plan` (read only, no lock, can't read data or secrets) |
 | Merge to `main`, or a manual run on `main` | Plan again; folders listed in `APPLY_STACKS` that have changes wait for my approval in the `production` environment, then apply | `cdebite-github-apply` (only in `production`, only from `main`) |
 | Mondays 05:00 UTC | Plan `main` and fail if AWS has drifted from the code | `cdebite-github-plan` |
 

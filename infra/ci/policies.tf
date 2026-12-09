@@ -108,6 +108,160 @@ resource "aws_iam_role_policy" "apply_account" {
   policy = data.aws_iam_policy_document.apply_account.json
 }
 
+# infra/network: the VPC, subnets, routes, NAT gateway, endpoints, security groups
+# and flow logs. CI can build all of it and switch the NAT gateway on and off, but
+# can't remove the parts that must outlive the switch: it has no permission to
+# delete the VPC, subnets or internet gateway, release the Elastic IP, delete the
+# VPC flow log or delete the flow log bucket. Those stay laptop-only.
+locals {
+  ec2_arn = "arn:aws:ec2:${var.region}:*:*"
+
+  # Create actions that tag the new resource in the same call (default_tags).
+  network_create_actions = [
+    "ec2:CreateVpc",
+    "ec2:CreateSubnet",
+    "ec2:CreateInternetGateway",
+    "ec2:CreateRouteTable",
+    "ec2:AllocateAddress",
+    "ec2:CreateNatGateway",
+    "ec2:CreateVpcEndpoint",
+    "ec2:CreateSecurityGroup",
+    "ec2:AuthorizeSecurityGroupIngress",
+    "ec2:AuthorizeSecurityGroupEgress",
+    "ec2:CreateFlowLogs",
+  ]
+}
+
+data "aws_iam_policy_document" "apply_network" {
+  # Building. EC2 create calls have no ARN until the resource exists, so these
+  # are limited by action and region rather than by resource.
+  statement {
+    sid = "BuildNetwork"
+    actions = concat(local.network_create_actions, [
+      "ec2:AttachInternetGateway",
+      "ec2:AssociateRouteTable",
+      "ec2:CreateRoute",
+      "ec2:AssociateNatGatewayAddress",
+      "ec2:RevokeSecurityGroupIngress",
+      "ec2:RevokeSecurityGroupEgress",
+      "ec2:ModifySecurityGroupRules",
+      "ec2:UpdateSecurityGroupRuleDescriptionsIngress",
+      "ec2:UpdateSecurityGroupRuleDescriptionsEgress",
+    ])
+    resources = [local.ec2_arn]
+  }
+
+  # Tags written by the create call itself.
+  statement {
+    sid       = "TagOnCreate"
+    actions   = ["ec2:CreateTags"]
+    resources = [local.ec2_arn]
+
+    condition {
+      test     = "StringEquals"
+      variable = "ec2:CreateAction"
+      values   = [for a in local.network_create_actions : trimprefix(a, "ec2:")]
+    }
+  }
+
+  # Changing and removing: only resources that already carry my Project tag.
+  # This is what lets CI switch the NAT gateway off (delete the NAT gateway and
+  # its route) without touching anything else in the account.
+  statement {
+    sid = "ChangeOwnNetwork"
+    actions = [
+      "ec2:CreateTags",
+      "ec2:DeleteTags",
+      "ec2:ModifyVpcAttribute",
+      "ec2:ModifySubnetAttribute",
+      "ec2:DeleteNatGateway",
+      "ec2:DisassociateNatGatewayAddress",
+      "ec2:DeleteRoute",
+      "ec2:ReplaceRoute",
+      "ec2:DeleteRouteTable",
+      "ec2:DisassociateRouteTable",
+      "ec2:ReplaceRouteTableAssociation",
+      "ec2:ModifyVpcEndpoint",
+      "ec2:DeleteVpcEndpoints",
+      "ec2:DeleteSecurityGroup",
+    ]
+    resources = [local.ec2_arn]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:ResourceTag/Project"
+      values   = ["cdebite"]
+    }
+  }
+
+  # A new VPC's default security group comes untagged. Terraform adopts it to
+  # remove its rules and tag it, so CI may tag security groups.
+  statement {
+    sid       = "TagDefaultSecurityGroup"
+    actions   = ["ec2:CreateTags"]
+    resources = ["arn:aws:ec2:${var.region}:${local.account_id}:security-group/*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestTag/Project"
+      values   = ["cdebite"]
+    }
+  }
+
+  # The NAT gateway's flow log is removed with the NAT gateway. The VPC flow log
+  # has a different Name tag, so CI can't remove it.
+  statement {
+    sid       = "RemoveNatFlowLog"
+    actions   = ["ec2:DeleteFlowLogs"]
+    resources = [local.ec2_arn]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:ResourceTag/Name"
+      values   = ["cdebite-nat-flow-log"]
+    }
+  }
+
+  # Flow logs delivered to S3 use a log delivery behind the scenes. These calls
+  # have no resource ARN, so AWS only accepts "*".
+  statement {
+    sid       = "FlowLogDelivery"
+    actions   = ["logs:CreateLogDelivery", "logs:DeleteLogDelivery"]
+    resources = ["*"]
+  }
+
+  # Interface endpoints with private DNS attach an AWS-managed private hosted zone to my VPC.
+  statement {
+    sid       = "EndpointPrivateDns"
+    actions   = ["route53:AssociateVPCWithHostedZone"]
+    resources = ["arn:aws:route53:::hostedzone/*"]
+  }
+
+  # The flow log bucket, by name prefix. Settings only: no delete actions.
+  statement {
+    sid = "FlowLogBucket"
+    actions = [
+      "s3:CreateBucket",
+      "s3:PutBucketTagging",
+      "s3:TagResource",
+      "s3:UntagResource",
+      "s3:PutBucketPolicy",
+      "s3:PutBucketPublicAccessBlock",
+      "s3:PutBucketOwnershipControls",
+      "s3:PutEncryptionConfiguration",
+      "s3:PutBucketVersioning",
+      "s3:PutLifecycleConfiguration",
+    ]
+    resources = ["arn:aws:s3:::cdebite-flow-logs-*"]
+  }
+}
+
+resource "aws_iam_role_policy" "apply_network" {
+  name   = "stack-network"
+  role   = aws_iam_role.apply.id
+  policy = data.aws_iam_policy_document.apply_network.json
+}
+
 # ---- image: push the Airflow image to one ECR repository ----
 
 data "aws_iam_policy_document" "image_push" {

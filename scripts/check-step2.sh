@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # CDEBite Step 2 check: accounts and access.
 # Prints OK or FAIL per line. Never prints a secret value.
-# Fill in the three values below, then: bash scripts/check-step2.sh (from ~/cde_bite)
+# Needs GOOGLE_SHEET_IDS in .env, then: bash scripts/check-step2.sh (from ~/cde_bite)
 
 GH_USER="Tbrown1998"
 DOCKER_ID="tbrown98"            # lowercase Docker Hub username
-SHEET_IDS="1hp45GIM_jrAhuRVyGlYFsUwRCW45ZhutHvvWD-Llk1M 1DQexpd1i66_pIqFInjWdU8cyTFrhPuhSmoTJdTSl_sQ 1rlscHDIdlnd7TEceNn1ANhJzALpFIe040zlI8sdkaW8 1PsXg2d8SBuceir8hw_SzVful3WMBI4Gwfl7L1t1Xr1w"    # the 4 copied sheet IDs, space separated
+# The 4 sheet IDs live in the git-ignored .env as GOOGLE_SHEET_IDS (space separated), not in this public file.
+SHEET_IDS=$(sed -nE 's/^GOOGLE_SHEET_IDS="?([^"]*)"?$/\1/p' "$(git rev-parse --show-toplevel 2>/dev/null)/.env" 2>/dev/null)
+[[ -n "$SHEET_IDS" ]] || echo "  note: GOOGLE_SHEET_IDS not set in .env, the sheets check will fail"
 REPO="cde_bite"
 
 ok()   { printf "  %-34s OK    %s\n" "$1" "$2"; }

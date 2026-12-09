@@ -1,1 +1,1 @@
-Pipeline metadata. `sources.yml` (the list of every source table) arrives in Step 10.
+Pipeline metadata. `sources.yml` is the single list of every source table; Terraform, Airflow and dbt all read it.

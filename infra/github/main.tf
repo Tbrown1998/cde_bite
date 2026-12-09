@@ -1,9 +1,9 @@
-# The cde_bite repo's settings as code. These were clicked in the GitHub UI in Step 2
-# and imported here in Step 4, so the repo can be checked for drift and rebuilt.
+# The cde_bite repo's settings as code. I first set them in the GitHub UI, then imported
+# them here, so any change made outside Terraform shows up as drift and the repo can be rebuilt.
 # Only the DOCKERHUB_TOKEN secret stays outside Terraform (its value would land in state).
 
 resource "github_repository" "this" {
-  # checkov:skip=CKV_GIT_1:Public on purpose: graders read it, and rulesets are free only on public repos
+  # checkov:skip=CKV_GIT_1:Public on purpose: reviewers read it, and rulesets are free only on public repos
   name        = var.repository_name
   description = "CDEBite food delivery data platform (CDE capstone)"
   visibility  = "public" # rulesets and environment approvals are free only on public repos
@@ -13,7 +13,7 @@ resource "github_repository" "this" {
   has_wiki        = true
   has_discussions = false
 
-  # Squash only: one PR = one commit on main, titled with the PR title (D14).
+  # Squash only: one PR = one commit on main, titled with the PR title.
   allow_squash_merge          = true
   allow_merge_commit          = false
   allow_rebase_merge          = false
@@ -76,7 +76,7 @@ resource "github_repository_ruleset" "protect_main" {
       allowed_merge_methods             = ["squash"]
     }
 
-    # Step 5 adds required_status_checks here, once the CI jobs exist.
+    # required_status_checks goes here once the CI jobs exist.
   }
 }
 

@@ -1,1 +1,1 @@
-Architecture, decision log and runbooks. Filled in Step 19.
+Architecture, decision log and runbooks.

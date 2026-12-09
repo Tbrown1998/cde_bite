@@ -11,7 +11,7 @@ variable "repository_name" {
 }
 
 variable "dockerhub_username" {
-  description = "Docker Hub account the CD workflow pushes to (Step 15). Not a secret."
+  description = "Docker Hub account the CD workflow pushes the image to. Not a secret."
   type        = string
   default     = "tbrown98"
 }

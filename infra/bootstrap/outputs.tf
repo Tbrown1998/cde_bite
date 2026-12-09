@@ -4,7 +4,7 @@ output "state_bucket" {
 }
 
 output "state_kms_key_arn" {
-  description = "Step 5 grants the CI roles use of this key."
+  description = "The CI roles need kms:Decrypt and kms:GenerateDataKey on this key to read and write state."
   value       = aws_kms_key.state.arn
 }
 

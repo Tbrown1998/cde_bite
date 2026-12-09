@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Deletes every Google Cloud project named "cde-bite" or whose ID starts with "cde-bite",
-# then removes this folder's local Terraform state so the next apply starts clean.
+# Use it only for stray projects left by failed attempts. For the real project, run
+# `terraform destroy` in this folder: its state lives in S3 since Step 4.
 # Deleted projects stay recoverable for 30 days (gcloud projects undelete <id>).
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -21,5 +22,5 @@ else
   done
 fi
 
-rm -rf terraform.tfstate terraform.tfstate.backup google.tfplan
-echo "Done. Local state cleared."
+echo "Done. If you deleted the project Terraform manages, run 'terraform plan' here:"
+echo "it will show the project as gone, and 'terraform apply' builds a fresh one."

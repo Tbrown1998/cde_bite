@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# CDEBite repo layout and local quality gates check.
-# Run from the repo root:  bash scripts/check-quality-gates.sh
+# CDEBite Step 3 check: repo skeleton and local quality gates.
+# Run from the repo root:  bash scripts/check-step3.sh
 # Prints OK or FAIL per line. Leaves the repo exactly as it found it.
 set -uo pipefail
 
@@ -13,13 +13,13 @@ cd "$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "Not inside a Git re
 echo "== Layout"
 for f in README.md .gitignore .gitattributes .editorconfig .env.example .python-version \
          pyproject.toml uv.lock .pre-commit-config.yaml .sqlfluff .tflint.hcl .checkov.yaml \
-         infra/google/main.tf infra/slack/manifest.json scripts/check-accounts.sh; do
+         infra/google/main.tf infra/slack/manifest.json scripts/check-step2.sh; do
   [[ -f "$f" ]] && ok "$f" || fail "$f" "missing"
 done
 for d in airflow/dags config dbt docker docs .github/workflows; do
   [[ -d "$d" ]] && ok "$d/" || fail "$d/" "missing"
 done
-ls ./check-*.sh >/dev/null 2>&1 && fail "root is tidy" "move check-*.sh into scripts/" || ok "root is tidy"
+[[ -f check-step2.sh || -f check-tools.sh ]] && fail "root is tidy" "move check-*.sh into scripts/" || ok "root is tidy"
 
 echo "== Git hygiene"
 [[ -z "$(git ls-files .env)" ]] && ok ".env not tracked" || fail ".env not tracked" "git rm --cached .env"
@@ -38,10 +38,10 @@ dbtv=$(uv run dbt --version 2>/dev/null | awk '/installed:/ {print $NF; exit}')
 echo "== pre-commit"
 [[ -f .git/hooks/pre-commit ]] && ok "git hook installed" || fail "git hook installed" "run: uv run pre-commit install"
 # no-commit-to-branch is skipped here: it fails on main by design, and is tested on its own below.
-if SKIP=no-commit-to-branch uv run pre-commit run --all-files >/tmp/precommit-quality-gates.log 2>&1; then
+if SKIP=no-commit-to-branch uv run pre-commit run --all-files >/tmp/precommit-step3.log 2>&1; then
   ok "pre-commit run --all-files"
 else
-  fail "pre-commit run --all-files" "see /tmp/precommit-quality-gates.log"
+  fail "pre-commit run --all-files" "see /tmp/precommit-step3.log"
 fi
 
 echo "== gitleaks blocks a fake secret"
@@ -61,5 +61,5 @@ echo "== main is protected locally"
 grep -q "id: no-commit-to-branch" .pre-commit-config.yaml && ok "no-commit-to-branch hook" || fail "no-commit-to-branch hook" "missing from config"
 
 echo
-[[ $FAILED -eq 0 ]] && echo "Quality gates check: ALL OK" || echo "Quality gates check: some checks FAILED"
+[[ $FAILED -eq 0 ]] && echo "Step 3 check: ALL OK" || echo "Step 3 check: some checks FAILED"
 exit $FAILED

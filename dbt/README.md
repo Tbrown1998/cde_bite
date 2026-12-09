@@ -1,1 +1,1 @@
-dbt project: bronze sources, silver staging and intermediate models, gold star schema.
+dbt project (bronze sources, silver, gold). Built in Steps 12 and 13.

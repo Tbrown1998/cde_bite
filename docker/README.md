@@ -1,1 +1,1 @@
-Dockerfile and Docker Compose files for the published image, so anyone can run the pipeline on their own machine.
+Dockerfile and Docker Compose files for the image graders run. Built in Step 15.

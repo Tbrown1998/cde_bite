@@ -5,6 +5,7 @@ echo "== Tools"
 check git           git --version
 check python        python3 --version
 check uv            uv --version
+check claude        claude --version
 check docker        docker version --format 'client {{.Client.Version}} / server {{.Server.Version}}'
 check docker-compose docker compose version
 check terraform     terraform version

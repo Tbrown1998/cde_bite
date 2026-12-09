@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# CDEBite check: S3 remote state, native locking, and GitHub settings as code.
-# Run from anywhere inside the repo:  bash scripts/check-state-and-github.sh
+# CDEBite Step 4 check: S3 remote state, native locking, and GitHub settings as code.
+# Run from anywhere inside the repo:  bash scripts/check-step4.sh
 # Needs: aws sso login (profile in AWS_PROFILE), gh auth status green, gcloud ADC for infra/google.
 # Read-only, except one deliberate test: an empty commit pushed straight to main, which must be refused.
 set -uo pipefail
@@ -22,12 +22,12 @@ gh auth status >/dev/null 2>&1 && ok "gh signed in" || fail "gh signed in" "run:
 
 echo "== Files"
 for f in infra/backend.hcl infra/bootstrap/main.tf infra/bootstrap/backend.tf infra/github/main.tf \
-         infra/github/versions.tf infra/google/versions.tf scripts/check-quality-gates.sh; do
+         infra/github/versions.tf infra/google/versions.tf scripts/check-step3.sh; do
   [[ -f "$f" ]] && ok "$f" || fail "$f" "missing"
 done
 [[ ! -f infra/github/imports.tf ]] && ok "imports.tf removed after import" || fail "imports.tf removed after import" "delete it once apply has run"
 grep -q 'use_lockfile *= *true' infra/backend.hcl 2>/dev/null && ok "backend.hcl: use_lockfile = true" || fail "backend.hcl: use_lockfile = true"
-grep -Eq '^[[:space:]]*encrypt' infra/backend.hcl 2>/dev/null && fail "backend.hcl: no encrypt line" "remove it: it would bypass the KMS key" || ok "backend.hcl: no encrypt line"
+grep -Eq '^[[:space:]]*encrypt' infra/backend.hcl 2>/dev/null && fail "backend.hcl: no encrypt line" "remove it: it would bypass our KMS key" || ok "backend.hcl: no encrypt line"
 local_state=$(find infra -name 'terraform.tfstate*' -not -path '*/.terraform/*' 2>/dev/null)
 [[ -z "$local_state" ]] && ok "no local state files left" || fail "no local state files left" "$(echo "$local_state" | tr '\n' ' ')"
 for s in "${STACKS[@]}"; do
@@ -45,7 +45,7 @@ v=$(aws s3api get-bucket-versioning --bucket "$BUCKET" --query Status --output t
 enc=$(aws s3api get-bucket-encryption --bucket "$BUCKET" \
   --query 'ServerSideEncryptionConfiguration.Rules[0].[ApplyServerSideEncryptionByDefault.SSEAlgorithm,ApplyServerSideEncryptionByDefault.KMSMasterKeyID,BucketKeyEnabled]' --output text 2>/dev/null)
 read -r alg kid bk <<<"$enc"
-[[ "$alg" == "aws:kms" && "$kid" == "$KEY_ARN" && "$bk" == "True" ]] && ok "default encryption = state KMS key" "bucket key on" || fail "default encryption = state KMS key" "${enc:-unreadable}"
+[[ "$alg" == "aws:kms" && "$kid" == "$KEY_ARN" && "$bk" == "True" ]] && ok "default encryption = our KMS key" "bucket key on" || fail "default encryption = our KMS key" "${enc:-unreadable}"
 rot=$(aws kms get-key-rotation-status --key-id "$KEY_ARN" --query KeyRotationEnabled --output text 2>/dev/null)
 [[ "$rot" == "True" ]] && ok "KMS key rotation" || fail "KMS key rotation" "${rot:-unreadable}"
 pab=$(aws s3api get-public-access-block --bucket "$BUCKET" \
@@ -62,11 +62,11 @@ lc=$(aws s3api get-bucket-lifecycle-configuration --bucket "$BUCKET" --query 'Ru
 tag=$(aws s3api get-bucket-tagging --bucket "$BUCKET" --query "TagSet[?Key=='Project'].Value" --output text 2>/dev/null)
 [[ "$tag" == "cdebite" ]] && ok "tag Project=cdebite" || fail "tag Project=cdebite" "${tag:-missing}"
 
-echo "== State files (one per folder, encrypted with the state key)"
+echo "== State files (one per folder, encrypted with our key)"
 for s in "${STACKS[@]}"; do
   h=$(aws s3api head-object --bucket "$BUCKET" --key "$s/terraform.tfstate" --query '[ServerSideEncryption,SSEKMSKeyId]' --output text 2>/dev/null)
   read -r sse skid <<<"$h"
-  [[ "$sse" == "aws:kms" && "$skid" == "$KEY_ARN" ]] && ok "$s/terraform.tfstate" "aws:kms, state key" || fail "$s/terraform.tfstate" "${h:-missing}"
+  [[ "$sse" == "aws:kms" && "$skid" == "$KEY_ARN" ]] && ok "$s/terraform.tfstate" "aws:kms, our key" || fail "$s/terraform.tfstate" "${h:-missing}"
 done
 nv=$(aws s3api list-object-versions --bucket "$BUCKET" --prefix github/terraform.tfstate \
   --query "length(Versions[?Key=='github/terraform.tfstate'])" --output text 2>/dev/null)
@@ -74,14 +74,14 @@ nv=$(aws s3api list-object-versions --bucket "$BUCKET" --prefix github/terraform
 
 echo "== No drift (terraform plan matches the real world)"
 for s in "${STACKS[@]}"; do
-  if ! terraform -chdir="infra/$s" init -backend-config=../backend.hcl -input=false >/tmp/state-check-init-"$s".log 2>&1; then
-    fail "infra/$s init" "see /tmp/state-check-init-$s.log"; continue
+  if ! terraform -chdir="infra/$s" init -backend-config=../backend.hcl -input=false >/tmp/step4-init-"$s".log 2>&1; then
+    fail "infra/$s init" "see /tmp/step4-init-$s.log"; continue
   fi
-  terraform -chdir="infra/$s" plan -detailed-exitcode -input=false -lock-timeout=60s >/tmp/state-check-plan-"$s".log 2>&1
+  terraform -chdir="infra/$s" plan -detailed-exitcode -input=false -lock-timeout=60s >/tmp/step4-plan-"$s".log 2>&1
   case $? in
     0) ok "infra/$s: no changes" ;;
-    2) fail "infra/$s: no changes" "drift, see /tmp/state-check-plan-$s.log" ;;
-    *) fail "infra/$s: no changes" "plan error, see /tmp/state-check-plan-$s.log" ;;
+    2) fail "infra/$s: no changes" "drift, see /tmp/step4-plan-$s.log" ;;
+    *) fail "infra/$s: no changes" "plan error, see /tmp/step4-plan-$s.log" ;;
   esac
 done
 locks=$(aws s3api list-objects-v2 --bucket "$BUCKET" --query "Contents[?ends_with(Key, '.tflock')].Key" --output text 2>/dev/null)
@@ -109,7 +109,7 @@ gh api "repos/$REPO/actions/secrets/DOCKERHUB_TOKEN" >/dev/null 2>&1 && ok "secr
 echo "== main refuses a direct push (GH013)"
 # Builds an empty commit on top of origin/main without touching any local branch, then pushes it.
 git fetch -q origin main 2>/dev/null
-sha=$(git commit-tree "origin/main^{tree}" -p origin/main -m "ruleset check: this push must be refused" 2>/dev/null)
+sha=$(git commit-tree "origin/main^{tree}" -p origin/main -m "step4 check: this push must be refused" 2>/dev/null)
 if [[ -z "$sha" ]]; then
   fail "direct push to main refused" "could not build test commit"
 else
@@ -121,12 +121,12 @@ else
 fi
 
 echo "== Quality gates"
-if SKIP=no-commit-to-branch uv run pre-commit run --all-files >/tmp/precommit-state-check.log 2>&1; then
+if SKIP=no-commit-to-branch uv run pre-commit run --all-files >/tmp/precommit-step4.log 2>&1; then
   ok "pre-commit run --all-files"
 else
-  fail "pre-commit run --all-files" "see /tmp/precommit-state-check.log"
+  fail "pre-commit run --all-files" "see /tmp/precommit-step4.log"
 fi
 
 echo
-[[ $FAILED -eq 0 ]] && echo "State and GitHub check: ALL OK" || echo "State and GitHub check: some checks FAILED"
+[[ $FAILED -eq 0 ]] && echo "Step 4 check: ALL OK" || echo "Step 4 check: some checks FAILED"
 exit $FAILED

@@ -17,7 +17,7 @@ dev = [
 ]
 
 [tool.uv]
-# This repo is an application, not a library I publish, so uv shouldn't try to build it.
+# This repo is a project, not a library we publish, so uv shouldn't try to build it.
 package = false
 
 [tool.ruff]

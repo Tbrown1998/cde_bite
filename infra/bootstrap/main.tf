@@ -9,14 +9,14 @@ resource "random_id" "suffix" {
   byte_length = 4
 }
 
-# ---- KMS key: state files can hold secrets, so they're encrypted with my own key ----
+# ---- KMS key: state files can hold secrets, so they're encrypted with our own key ----
 
 data "aws_iam_policy_document" "state_key" {
   # checkov:skip=CKV_AWS_109:Key policy, not an IAM policy: "*" means only this key, and the account root is the owner
   # checkov:skip=CKV_AWS_111:Same: the standard AWS key policy, access is then limited by IAM policies
   # checkov:skip=CKV_AWS_356:Same: a key policy's resource is always "*" (this key)
   # Standard key policy: the account owns the key, and IAM policies decide who can use it.
-  # The GitHub Actions roles get kms:Decrypt/GenerateDataKey on this key through IAM.
+  # Step 5 gives the GitHub Actions roles kms:Decrypt/GenerateDataKey on this key through IAM.
   statement {
     sid       = "EnableIAMPolicies"
     actions   = ["kms:*"]
@@ -75,7 +75,7 @@ resource "aws_s3_bucket_versioning" "state" {
   bucket = aws_s3_bucket.state.id
 
   versioning_configuration {
-    status = "Enabled" # every apply keeps the previous state as an older version I can restore
+    status = "Enabled" # every apply keeps the previous state as an older version we can restore
   }
 }
 
@@ -136,7 +136,7 @@ data "aws_iam_policy_document" "state_bucket" {
     }
   }
 
-  # Uploads that ask for no encryption get the bucket default (my key): that is how the
+  # Uploads that ask for no encryption get the bucket default (our key): that is how the
   # S3 backend writes. These two refuse uploads that explicitly ask for anything else.
   statement {
     sid       = "DenyNonKmsEncryptionHeader"

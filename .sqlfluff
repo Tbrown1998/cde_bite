@@ -1,6 +1,6 @@
-# SQL linting for the dbt models.
-# The jinja templater with dbt built-ins (ref, source, config) needs no Snowflake connection.
-# I can switch to templater = dbt once the dbt project and profile exist.
+# SQL linting for the dbt models (Step 12 onwards).
+# For now the jinja templater with dbt built-ins (ref, source, config) is enough.
+# In Step 12 we can switch to templater = dbt once the dbt project and profile exist.
 [sqlfluff]
 dialect = snowflake
 templater = jinja

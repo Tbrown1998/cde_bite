@@ -1,11 +1,11 @@
-# Google side of the CDEBite Sheets source.
-# Creates a project, the APIs Airbyte needs, and a service account with NO project roles.
-# I create the JSON key by hand and store it in SSM, so it never lands in Terraform state.
+# Google side of the CDEBite Sheets source (Step 2, Part C2 and C3).
+# Creates: a project, the APIs Airbyte needs, and a service account with NO project roles.
+# The JSON key is NOT created here, so it never lands in Terraform state. See the Step 2 doc, Part C.
 
 provider "google" {
   region = var.region
 
-  # GCP labels must be lowercase, so they mirror my AWS tag standard in lowercase.
+  # GCP labels must be lowercase, so they mirror our AWS tag standard in lowercase.
   default_labels = {
     project     = "cdebite"
     environment = "shared"
@@ -17,7 +17,7 @@ provider "google" {
 }
 
 # Project IDs are global and can't be reused for 30 days after deletion,
-# so a random suffix lets me destroy and rebuild freely.
+# so a random suffix lets you destroy and rebuild freely.
 resource "random_id" "suffix" {
   byte_length = 3
 }
@@ -27,7 +27,7 @@ resource "google_project" "this" {
   # checkov:skip=CKV2_GCP_5:Single-purpose project with one service account and no data; audit log config not needed
   name            = "cde-bite"
   project_id      = "cde-bite-${random_id.suffix.hex}"
-  deletion_policy = "DELETE" # default is PREVENT; I want to be able to tear it down
+  deletion_policy = "DELETE" # default is PREVENT; you asked to be able to tear it down
 }
 
 resource "google_project_service" "apis" {

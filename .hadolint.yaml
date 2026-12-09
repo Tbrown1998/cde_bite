@@ -1,2 +1,2 @@
-# Dockerfile linting. Any warning fails the check.
+# Dockerfile linting (the Dockerfile arrives in Step 15).
 failure-threshold: warning

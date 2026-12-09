@@ -1,5 +1,5 @@
 # Quality gates. Runs on every `git commit` (after `uv run pre-commit install`),
-# and CI runs the same file on every pull request.
+# and GitHub Actions runs the same file on every PR from Step 5.
 # Update versions with: uv run pre-commit autoupdate
 minimum_pre_commit_version: "4.0.0"
 default_language_version:
@@ -10,7 +10,7 @@ repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
     hooks:
-      - id: no-commit-to-branch          # blocks commits on main: every change goes through a feature branch
+      - id: no-commit-to-branch          # blocks commits on main: always use a feature branch (D14)
       - id: check-added-large-files      # stops data files sneaking into Git
         args: [--maxkb=1024]
       - id: check-merge-conflict
@@ -44,7 +44,7 @@ repos:
         args: [--fix]
       - id: ruff-format
 
-  # ---- SQL (dbt models) ----
+  # ---- SQL (dbt models from Step 12) ----
   - repo: https://github.com/sqlfluff/sqlfluff
     rev: 4.6.0
     hooks:
@@ -82,8 +82,8 @@ repos:
         files: (\.tf$|Dockerfile|^\.github/workflows/)
 
 
-  # ---- Dockerfile ----
+  # ---- Dockerfile (from Step 15) ----
   - repo: https://github.com/hadolint/hadolint
     rev: v2.16.1
     hooks:
-      - id: hadolint                     # uses the system hadolint binary
+      - id: hadolint                     # uses the hadolint you installed in Step 1

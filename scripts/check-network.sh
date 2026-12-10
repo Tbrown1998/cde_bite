@@ -151,11 +151,14 @@ aws iam get-role-policy --role-name cdebite-github-apply --policy-name stack-net
 echo "== What CI may do to the network (IAM policy simulator, boundary included)"
 STATE="arn:aws:s3:::$(sed -nE 's/^[[:space:]]*bucket[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' infra/backend.hcl)"
 EC2="arn:aws:ec2:${REGION}:${acct}"
-# expect <role> <allowed|denied> <action> <resource> <label> [region] [tag key=value]
+# expect <role> <allowed|denied> <action> <resource> <label> [region] [context key=value]
 expect() {
   local role=$1 want=$2 action=$3 resource=$4 label=$5 region=${6:-$REGION} tagkv=${7:-}
   local ctx=("ContextKeyName=aws:RequestedRegion,ContextKeyValues=${region},ContextKeyType=string")
-  [[ -n "$tagkv" ]] && ctx+=("ContextKeyName=aws:ResourceTag/${tagkv%%=*},ContextKeyValues=${tagkv#*=},ContextKeyType=string")
+  # A bare key (Project=cdebite) is a resource tag; a full key (iam:AWSServiceName=...) is passed as is.
+  local key=${tagkv%%=*}
+  [[ "$key" != *:* ]] && key="aws:ResourceTag/${key}"
+  [[ -n "$tagkv" ]] && ctx+=("ContextKeyName=${key},ContextKeyValues=${tagkv#*=},ContextKeyType=string")
   local got
   got=$(aws iam simulate-principal-policy --policy-source-arn "arn:aws:iam::${acct}:role/${role}" \
     --action-names "$action" --resource-arns "$resource" --context-entries "${ctx[@]}" \
@@ -171,7 +174,7 @@ expect() {
 A=cdebite-github-apply; P=cdebite-github-plan
 expect $A allowed s3:PutObject         "${STATE}/network/terraform.tfstate" "write network state"
 expect $A allowed ec2:CreateNatGateway "${EC2}:natgateway/*"            "create the NAT gateway (switch on)"
-expect $A allowed iam:CreateServiceLinkedRole "arn:aws:iam::${acct}:role/aws-service-role/ec2-nat-gateway.amazonaws.com/AWSServiceRoleForNATGateway" "create the NAT gateway service role"
+expect $A allowed iam:CreateServiceLinkedRole "arn:aws:iam::${acct}:role/aws-service-role/ec2-nat-gateway.amazonaws.com/AWSServiceRoleForNATGateway" "create the NAT gateway service role" "$REGION" "iam:AWSServiceName=ec2-nat-gateway.amazonaws.com"
 expect $A allowed ec2:DeleteNatGateway "${EC2}:natgateway/nat-0example" "delete my NAT gateway (switch off)" "$REGION" "Project=cdebite"
 expect $A denied  ec2:DeleteNatGateway "${EC2}:natgateway/nat-0example" "delete someone else's NAT gateway" "$REGION" "Project=other"
 expect $A allowed ec2:DeleteRoute      "${EC2}:route-table/rtb-0example" "remove my 0.0.0.0/0 route"     "$REGION" "Project=cdebite"
@@ -185,7 +188,7 @@ expect $A denied  ec2:RunInstances     "${EC2}:instance/*"              "launch 
 expect $A denied  ec2:CreateNatGateway "arn:aws:ec2:us-east-1:${acct}:natgateway/*" "build outside Frankfurt" "us-east-1"
 expect $A allowed s3:CreateBucket      "arn:aws:s3:::cdebite-flow-logs-example" "create the flow log bucket"
 expect $A denied  s3:CreateBucket      "arn:aws:s3:::some-other-bucket" "create other buckets"
-expect $A denied  iam:CreateServiceLinkedRole "arn:aws:iam::${acct}:role/aws-service-role/elasticloadbalancing.amazonaws.com/AWSServiceRoleForElasticLoadBalancing" "create other service roles"
+expect $A denied  iam:CreateServiceLinkedRole "arn:aws:iam::${acct}:role/aws-service-role/elasticloadbalancing.amazonaws.com/AWSServiceRoleForElasticLoadBalancing" "create other service roles" "$REGION" "iam:AWSServiceName=elasticloadbalancing.amazonaws.com"
 expect $A denied  s3:DeleteBucket      "arn:aws:s3:::${bucket}"         "delete the flow log bucket"
 expect $P denied  ec2:CreateNatGateway "${EC2}:natgateway/*"            "change the network"
 

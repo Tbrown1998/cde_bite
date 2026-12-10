@@ -10,10 +10,13 @@ Terraform for everything outside the code. Each folder is its own Terraform root
 | `ci/` | GitHub OIDC provider, the plan, apply and image roles, and their permissions boundary | `ci/terraform.tfstate` | Laptop only; CI plans it |
 | `account/` | Account guardrails: S3 public access block, EBS encryption by default, IAM Access Analyzer, cost allocation tags | `account/terraform.tfstate` | CI, after my approval |
 | `network/` | Private VPC: private subnets only, regional NAT gateway with a fixed Elastic IP, S3 gateway endpoint, host security groups, VPC flow logs to S3 (see `network/README.md`) | `network/terraform.tfstate` | CI, after my approval |
+| `storage/` | Data key `alias/cdebite-data`, landing (append-only) and ops buckets, ECR repository, the Airflow host's data volume (see `storage/README.md`) | `storage/terraform.tfstate` | CI, after my approval |
 
 `runtime.json` is the runtime switch: `network/` (and later the host stack) read it to decide whether the NAT gateway and the Airflow host exist.
 
-Still to come (applied by CI): `storage/`, `iam/`, `snowflake/` and the Airflow host.
+Still to come (applied by CI): `iam/`, `snowflake/` and the Airflow host.
+
+Stacks read each other's outputs through `terraform_remote_state`: `storage/` reads `network/`. CI applies them in the order of `APPLY_STACKS`, so a stack always applies after the stacks it reads.
 
 ## Using a stack
 
@@ -33,7 +36,7 @@ GitHub Actions signs in to AWS with short-lived OIDC tokens; no AWS keys are sto
 
 | When | What runs | Role |
 |---|---|---|
-| Every pull request | `terraform plan` for `account`, `bootstrap`, `ci` and `network`, posted as one PR comment per folder | `cdebite-github-plan` (read only, no lock, can't read data or secrets) |
+| Every pull request | `terraform plan` for `account`, `bootstrap`, `ci`, `network` and `storage`, posted as one PR comment per folder | `cdebite-github-plan` (read only, no lock, can't read data or secrets) |
 | Merge to `main`, or a manual run on `main` | Plan again; folders listed in `APPLY_STACKS` that have changes wait for my approval in the `production` environment, then apply | `cdebite-github-apply` (only in `production`, only from `main`) |
 | Mondays 05:00 UTC | Plan `main` and fail if AWS has drifted from the code | `cdebite-github-plan` |
 
@@ -41,7 +44,7 @@ The apply job re-plans and compares a fingerprint of the changes with the plan I
 
 `bootstrap/` and `ci/` stay laptop-only on purpose: one holds the state store, the other holds CI's own permissions, and a CI role that could edit its own permissions would have no real limit. A new folder becomes CI-applied by adding it to `apply_stacks` in `ci/variables.tf` with a policy for its resources (applied from my laptop), then to `APPLY_STACKS` and the plan matrix in `.github/workflows/terraform.yml`.
 
-Every CI role carries the `cdebite-ci-boundary` permissions boundary: Frankfurt only, no reads of data files, SSM parameters or secrets, no changes to the CI roles, the boundary or the OIDC provider, no access keys or users, and no deleting the state bucket, its history or its key.
+Every CI role carries the `cdebite-ci-boundary` permissions boundary: Frankfurt only, no reads of data files, SSM parameters or secrets, no changes to the CI roles, the boundaries or the OIDC provider, no access keys or users, and no deleting the state bucket, its history or its key. Any role CI creates must carry the `cdebite-workload-boundary` (read, add and decrypt only, no IAM), CI can't remove that boundary, and CI can never assume a workload role.
 
 ## How state is protected
 
@@ -50,4 +53,4 @@ Every CI role carries the `cdebite-ci-boundary` permissions boundary: Frankfurt 
 - Encryption: the bucket's default encryption is my KMS key `alias/cdebite-tfstate`; the bucket policy refuses plain HTTP and uploads that ask for another key.
 - Deletion: `prevent_destroy` on the bucket and on the GitHub repo.
 
-Not in Terraform on purpose: the `DOCKERHUB_TOKEN` Actions secret and the SSM secrets (their values would be stored in state), and the "who can create pull requests" setting (not supported by the GitHub provider yet).
+Not in Terraform on purpose: the `DOCKERHUB_TOKEN` Actions secret and the SSM secrets (their values would be stored in state; `scripts/encrypt-secrets-with-data-key.sh` keeps them on my data key), and the "who can create pull requests" setting (not supported by the GitHub provider yet).

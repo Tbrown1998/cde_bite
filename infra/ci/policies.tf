@@ -277,6 +277,266 @@ resource "aws_iam_role_policy" "apply_network" {
   policy = data.aws_iam_policy_document.apply_network.json
 }
 
+# infra/storage: the data key, the landing and ops buckets, the ECR repository and
+# the Airflow host's data volume. CI can build and change all of it, but can't delete any
+# of it: no key deletion, no bucket or repository deletion, no volume deletion.
+# Those stay laptop-only, and the key and buckets also refuse them in their own policies.
+locals {
+  kms_key_arn = "arn:aws:kms:${var.region}:${local.account_id}:key/*"
+}
+
+data "aws_iam_policy_document" "apply_storage" {
+  # A new key has no ARN yet, so CreateKey (and tagging it in the same call) is
+  # limited by the tags it must carry.
+  statement {
+    sid       = "CreateDataKey"
+    actions   = ["kms:CreateKey", "kms:TagResource"]
+    resources = ["*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestTag/Project"
+      values   = ["cdebite"]
+    }
+  }
+
+  statement {
+    sid = "ManageOwnKeys"
+    actions = [
+      "kms:PutKeyPolicy",
+      "kms:EnableKeyRotation",
+      "kms:UpdateKeyDescription",
+      "kms:TagResource",
+      "kms:UntagResource",
+    ]
+    resources = [local.kms_key_arn]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:ResourceTag/Project"
+      values   = ["cdebite"]
+    }
+  }
+
+  # A key policy that skips the lockout check could lock everyone out of the key.
+  statement {
+    sid       = "NoLockoutBypass"
+    effect    = "Deny"
+    actions   = ["kms:CreateKey", "kms:PutKeyPolicy"]
+    resources = ["*"]
+
+    condition {
+      test     = "Bool"
+      variable = "kms:BypassPolicyLockoutSafetyCheck"
+      values   = ["true"]
+    }
+  }
+
+  # An alias needs permission on both the alias and the key it points to.
+  statement {
+    sid     = "DataKeyAlias"
+    actions = ["kms:CreateAlias", "kms:UpdateAlias"]
+    resources = [
+      "arn:aws:kms:${var.region}:${local.account_id}:alias/cdebite-data",
+      local.kms_key_arn,
+    ]
+  }
+
+  # Creating an encrypted EBS volume: EC2 uses my key on my behalf through a grant.
+  statement {
+    sid = "EncryptVolumesWithDataKey"
+    actions = [
+      "kms:DescribeKey",
+      "kms:GenerateDataKeyWithoutPlaintext",
+      "kms:Decrypt",
+      "kms:ReEncryptFrom",
+      "kms:ReEncryptTo",
+    ]
+    resources = [local.kms_key_arn]
+
+    condition {
+      test     = "StringEquals"
+      variable = "kms:ViaService"
+      values   = ["ec2.${var.region}.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:ResourceTag/Project"
+      values   = ["cdebite"]
+    }
+  }
+
+  statement {
+    sid       = "VolumeGrants"
+    actions   = ["kms:CreateGrant"]
+    resources = [local.kms_key_arn]
+
+    condition {
+      test     = "Bool"
+      variable = "kms:GrantIsForAWSResource"
+      values   = ["true"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:ResourceTag/Project"
+      values   = ["cdebite"]
+    }
+  }
+
+  # Buckets by name prefix. Settings only: no delete actions.
+  statement {
+    sid = "DataBuckets"
+    actions = [
+      "s3:CreateBucket",
+      "s3:PutBucketTagging",
+      "s3:TagResource",
+      "s3:UntagResource",
+      "s3:PutBucketPolicy",
+      "s3:PutBucketPublicAccessBlock",
+      "s3:PutBucketOwnershipControls",
+      "s3:PutEncryptionConfiguration",
+      "s3:PutBucketVersioning",
+      "s3:PutLifecycleConfiguration",
+    ]
+    resources = [
+      "arn:aws:s3:::cdebite-landing-*",
+      "arn:aws:s3:::cdebite-ops-*",
+    ]
+  }
+
+  statement {
+    sid = "ImageRepository"
+    actions = [
+      "ecr:CreateRepository",
+      "ecr:PutLifecyclePolicy",
+      "ecr:PutImageScanningConfiguration",
+      "ecr:PutImageTagMutability",
+      "ecr:TagResource",
+      "ecr:UntagResource",
+    ]
+    resources = ["arn:aws:ecr:${var.region}:${local.account_id}:repository/${var.ecr_repository_name}"]
+  }
+
+  # A new volume has no ID yet: limited by Region and by the tags it must carry.
+  statement {
+    sid       = "CreateDataVolumes"
+    actions   = ["ec2:CreateVolume"]
+    resources = ["arn:aws:ec2:${var.region}:${local.account_id}:volume/*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestTag/Project"
+      values   = ["cdebite"]
+    }
+  }
+
+  statement {
+    sid       = "TagVolumesOnCreate"
+    actions   = ["ec2:CreateTags"]
+    resources = ["arn:aws:ec2:${var.region}:${local.account_id}:volume/*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "ec2:CreateAction"
+      values   = ["CreateVolume"]
+    }
+  }
+
+  statement {
+    sid       = "ChangeOwnVolumes"
+    actions   = ["ec2:ModifyVolume", "ec2:CreateTags", "ec2:DeleteTags"]
+    resources = ["arn:aws:ec2:${var.region}:${local.account_id}:volume/*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:ResourceTag/Project"
+      values   = ["cdebite"]
+    }
+  }
+}
+
+resource "aws_iam_role_policy" "apply_storage" {
+  name   = "stack-storage"
+  role   = aws_iam_role.apply.id
+  policy = data.aws_iam_policy_document.apply_storage.json
+}
+
+# infra/iam: the roles my workloads use (Airflow host, Snowflake's landing role)
+# and the host's instance profile. CI may only touch roles under the
+# workload path, may only create them with the workload boundary attached, and (by
+# the CI boundary) can never assume them.
+locals {
+  workload_roles    = "arn:aws:iam::${local.account_id}:role${var.workload_role_path}*"
+  workload_profiles = "arn:aws:iam::${local.account_id}:instance-profile${var.workload_role_path}*"
+}
+
+data "aws_iam_policy_document" "apply_iam" {
+  # Creating a role and writing its policies only works with my workload boundary on it.
+  statement {
+    sid = "BoundedWorkloadRoles"
+    actions = [
+      "iam:CreateRole",
+      "iam:PutRolePermissionsBoundary",
+      "iam:PutRolePolicy",
+      "iam:DeleteRolePolicy",
+    ]
+    resources = [local.workload_roles]
+
+    condition {
+      test     = "StringEquals"
+      variable = "iam:PermissionsBoundary"
+      values   = [aws_iam_policy.workload_boundary.arn]
+    }
+  }
+
+  statement {
+    sid = "ChangeWorkloadRoles"
+    actions = [
+      "iam:UpdateRole",
+      "iam:UpdateRoleDescription",
+      "iam:UpdateAssumeRolePolicy",
+      "iam:TagRole",
+      "iam:UntagRole",
+      "iam:DeleteRole",
+    ]
+    resources = [local.workload_roles]
+  }
+
+  statement {
+    sid = "InstanceProfiles"
+    actions = [
+      "iam:CreateInstanceProfile",
+      "iam:DeleteInstanceProfile",
+      "iam:AddRoleToInstanceProfile",
+      "iam:RemoveRoleFromInstanceProfile",
+      "iam:TagInstanceProfile",
+      "iam:UntagInstanceProfile",
+    ]
+    resources = [local.workload_profiles]
+  }
+
+  # Putting a role into an instance profile counts as passing it to EC2.
+  statement {
+    sid       = "PassWorkloadRolesToEc2"
+    actions   = ["iam:PassRole"]
+    resources = [local.workload_roles]
+
+    condition {
+      test     = "StringEquals"
+      variable = "iam:PassedToService"
+      values   = ["ec2.amazonaws.com"]
+    }
+  }
+}
+
+resource "aws_iam_role_policy" "apply_iam" {
+  name   = "stack-iam"
+  role   = aws_iam_role.apply.id
+  policy = data.aws_iam_policy_document.apply_iam.json
+}
+
 # ---- image: push the Airflow image to one ECR repository ----
 
 data "aws_iam_policy_document" "image_push" {

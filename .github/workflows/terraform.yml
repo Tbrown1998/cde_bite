@@ -32,7 +32,8 @@ env:
   # Stacks CI may apply. The others are planned only: bootstrap (the state store) and
   # ci (CI's own roles) are applied from my laptop, so CI can never widen its own access.
   # github and google need credentials CI doesn't hold and are not planned here.
-  APPLY_STACKS: '["account", "network"]'
+  # The order here is the apply order: a stack comes after the stacks whose outputs it reads.
+  APPLY_STACKS: '["account", "network", "storage"]'
 
 jobs:
   plan:
@@ -46,7 +47,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        stack: [account, bootstrap, ci, network]
+        stack: [account, bootstrap, ci, network, storage]
     defaults:
       run:
         working-directory: infra/${{ matrix.stack }}
@@ -164,12 +165,14 @@ jobs:
           merge-multiple: true
           path: plan-results
 
-      # Stacks that CI may apply and whose plan has changes (exit code 2).
+      # Stacks that CI may apply and whose plan has changes (exit code 2), in the
+      # order of APPLY_STACKS, so network applies before the stacks that read its outputs.
       - name: Pick the stacks
         id: pick
         run: |
           stacks=$(jq -cs --argjson allowed "$APPLY_STACKS" \
-            '[.[] | select(.exitcode == 2) | .stack | select(. as $s | $allowed | index($s))]' \
+            '[.[] | select(.exitcode == 2) | .stack] as $changed
+             | [$allowed[] | select(. as $s | $changed | index($s))]' \
             plan-results/*.json)
           echo "Stacks to apply: ${stacks}"
           echo "stacks=${stacks}" >> "$GITHUB_OUTPUT"
@@ -186,8 +189,10 @@ jobs:
     permissions:
       contents: read
       id-token: write
+    # One stack at a time, in APPLY_STACKS order. If one fails, the stacks after it
+    # are cancelled, because they may depend on its outputs.
     strategy:
-      fail-fast: false
+      fail-fast: true
       max-parallel: 1
       matrix:
         stack: ${{ fromJSON(needs.select-apply.outputs.stacks) }}

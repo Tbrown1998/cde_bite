@@ -96,9 +96,40 @@ data "aws_iam_policy_document" "ci_boundary" {
       [for name in local.ci_role_names : "arn:aws:iam::${local.account_id}:role/${name}"],
       [
         "arn:aws:iam::${local.account_id}:policy/cdebite-ci-boundary",
+        "arn:aws:iam::${local.account_id}:policy/cdebite-workload-boundary",
         "arn:aws:iam::${local.account_id}:oidc-provider/${local.oidc_host}",
       ],
     )
+  }
+
+  # Every role CI creates carries the workload boundary, and CI can't take it off.
+  statement {
+    sid       = "OnlyBoundedRoles"
+    effect    = "Deny"
+    actions   = ["iam:CreateRole", "iam:PutRolePermissionsBoundary"]
+    resources = ["*"]
+
+    condition {
+      test     = "StringNotEquals"
+      variable = "iam:PermissionsBoundary"
+      values   = [aws_iam_policy.workload_boundary.arn]
+    }
+  }
+
+  statement {
+    sid       = "KeepWorkloadBoundary"
+    effect    = "Deny"
+    actions   = ["iam:DeleteRolePermissionsBoundary"]
+    resources = ["*"]
+  }
+
+  # CI builds the workload roles but never becomes one: a workload role can read
+  # secrets and data, which this boundary keeps away from CI.
+  statement {
+    sid       = "NeverAssumeWorkloadRoles"
+    effect    = "Deny"
+    actions   = ["sts:AssumeRole"]
+    resources = ["arn:aws:iam::${local.account_id}:role${var.workload_role_path}*"]
   }
 
   # No long-lived credentials, and no new OIDC trust, from CI.
@@ -164,4 +195,94 @@ resource "aws_iam_policy" "ci_boundary" {
   name        = "cdebite-ci-boundary"
   description = "Upper limit for every GitHub Actions role: Frankfurt only, no data or secret reads, no changes to CI itself or the state store"
   policy      = data.aws_iam_policy_document.ci_boundary.json
+}
+
+# ---- Workload boundary: the most any role CI creates can ever do ----
+# The Airflow host role and Snowflake's landing role get their real
+# permissions from infra/iam. This ceiling makes sure that, whatever CI writes into
+# those roles, they can never manage IAM, reach outside Frankfurt or delete history.
+
+data "aws_iam_policy_document" "workload_boundary" {
+  # checkov:skip=CKV_AWS_107:Boundary ceiling, not a grant
+  # checkov:skip=CKV_AWS_108:Boundary ceiling; the roles' own policies limit reads to named buckets and parameters
+  # checkov:skip=CKV_AWS_109:Boundary ceiling, not a grant
+  # checkov:skip=CKV_AWS_111:Boundary ceiling, not a grant
+  # checkov:skip=CKV_AWS_356:Boundary ceiling, not a grant
+  statement {
+    sid = "Ceiling"
+    actions = [
+      # S3: read, list and add files. No deletes, no bucket settings.
+      "s3:GetObject",
+      "s3:GetObjectVersion",
+      "s3:GetBucketLocation",
+      "s3:ListBucket",
+      "s3:ListBucketMultipartUploads",
+      "s3:ListMultipartUploadParts",
+      "s3:PutObject",
+      "s3:AbortMultipartUpload",
+      # KMS: use keys through services, never manage them.
+      "kms:Decrypt",
+      "kms:DescribeKey",
+      "kms:GenerateDataKey",
+      "kms:GenerateDataKeyWithoutPlaintext",
+      "kms:ReEncryptFrom",
+      "kms:ReEncryptTo",
+      "kms:CreateGrant",
+      # SSM: read parameters and run the agent (Session Manager). No writes to parameters.
+      "ssm:GetParameter",
+      "ssm:GetParameters",
+      "ssm:DescribeAssociation",
+      "ssm:GetDeployablePatchSnapshotForInstance",
+      "ssm:GetDocument",
+      "ssm:DescribeDocument",
+      "ssm:GetManifest",
+      "ssm:ListAssociations",
+      "ssm:ListInstanceAssociations",
+      "ssm:PutInventory",
+      "ssm:PutComplianceItems",
+      "ssm:PutConfigurePackageResult",
+      "ssm:UpdateAssociationStatus",
+      "ssm:UpdateInstanceAssociationStatus",
+      "ssm:UpdateInstanceInformation",
+      "ssmmessages:*",
+      "ec2messages:*",
+      # EC2: find and attach a data volume.
+      "ec2:DescribeVolumes",
+      "ec2:DescribeInstances",
+      "ec2:AttachVolume",
+      # ECR: pull images.
+      "ecr:GetAuthorizationToken",
+      "ecr:BatchCheckLayerAvailability",
+      "ecr:BatchGetImage",
+      "ecr:GetDownloadUrlForLayer",
+      # Logs and metrics.
+      "logs:CreateLogGroup",
+      "logs:CreateLogStream",
+      "logs:DescribeLogStreams",
+      "logs:PutLogEvents",
+      "cloudwatch:PutMetricData",
+      # Identity check (Snowflake workload identity signs this call).
+      "sts:GetCallerIdentity",
+    ]
+    resources = ["*"]
+  }
+
+  statement {
+    sid         = "DenyOutsideFrankfurt"
+    effect      = "Deny"
+    not_actions = ["sts:GetCallerIdentity"]
+    resources   = ["*"]
+
+    condition {
+      test     = "StringNotEquals"
+      variable = "aws:RequestedRegion"
+      values   = [var.region]
+    }
+  }
+}
+
+resource "aws_iam_policy" "workload_boundary" {
+  name        = "cdebite-workload-boundary"
+  description = "Upper limit for every role CI creates for my workloads: read, add and decrypt only, Frankfurt only, no IAM"
+  policy      = data.aws_iam_policy_document.workload_boundary.json
 }

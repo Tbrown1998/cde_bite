@@ -16,3 +16,8 @@ output "oidc_subject_prefix" {
   description = "Start of every token subject the roles accept. Must match what GitHub sends."
   value       = local.sub_prefix
 }
+
+output "workload_boundary_arn" {
+  description = "Permissions boundary every role in infra/iam must carry."
+  value       = aws_iam_policy.workload_boundary.arn
+}

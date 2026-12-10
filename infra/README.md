@@ -10,13 +10,14 @@ Terraform for everything outside the code. Each folder is its own Terraform root
 | `ci/` | GitHub OIDC provider, the plan, apply and image roles, and their permissions boundary | `ci/terraform.tfstate` | Laptop only; CI plans it |
 | `account/` | Account guardrails: S3 public access block, EBS encryption by default, IAM Access Analyzer, cost allocation tags | `account/terraform.tfstate` | CI, after my approval |
 | `network/` | Private VPC: private subnets only, regional NAT gateway with a fixed Elastic IP, S3 gateway endpoint, host security groups, VPC flow logs to S3 (see `network/README.md`) | `network/terraform.tfstate` | CI, after my approval |
+| `iam/` | Workload roles: the Airflow host role with its instance profile and Snowflake's landing role, all under `/cdebite/` with the workload boundary (see `iam/README.md`) | `iam/terraform.tfstate` | CI, after my approval |
 | `storage/` | Data key `alias/cdebite-data`, landing (append-only) and ops buckets, ECR repository, the Airflow host's data volume (see `storage/README.md`) | `storage/terraform.tfstate` | CI, after my approval |
 
 `runtime.json` is the runtime switch: `network/` (and later the host stack) read it to decide whether the NAT gateway and the Airflow host exist.
 
-Still to come (applied by CI): `iam/`, `snowflake/` and the Airflow host.
+Still to come (applied by CI): `snowflake/` and the Airflow host.
 
-Stacks read each other's outputs through `terraform_remote_state`: `storage/` reads `network/`. CI applies them in the order of `APPLY_STACKS`, so a stack always applies after the stacks it reads.
+Stacks read each other's outputs through `terraform_remote_state`: `storage/` reads `network/`, and `iam/` reads `storage/`. CI applies them in the order of `APPLY_STACKS`, so a stack always applies after the stacks it reads.
 
 ## Using a stack
 
@@ -36,7 +37,7 @@ GitHub Actions signs in to AWS with short-lived OIDC tokens; no AWS keys are sto
 
 | When | What runs | Role |
 |---|---|---|
-| Every pull request | `terraform plan` for `account`, `bootstrap`, `ci`, `network` and `storage`, posted as one PR comment per folder | `cdebite-github-plan` (read only, no lock, can't read data or secrets) |
+| Every pull request | `terraform plan` for `account`, `bootstrap`, `ci`, `iam`, `network` and `storage`, posted as one PR comment per folder | `cdebite-github-plan` (read only, no lock, can't read data or secrets) |
 | Merge to `main`, or a manual run on `main` | Plan again; folders listed in `APPLY_STACKS` that have changes wait for my approval in the `production` environment, then apply | `cdebite-github-apply` (only in `production`, only from `main`) |
 | Mondays 05:00 UTC | Plan `main` and fail if AWS has drifted from the code | `cdebite-github-plan` |
 

@@ -1,0 +1,104 @@
+# infra/snowflake
+
+My Snowflake account (AWS eu-central-1) as code: one warehouse, the medallion databases, the access roles, the Airflow service user and the storage integration over my landing bucket.
+
+```mermaid
+flowchart LR
+  subgraph aws["AWS eu-central-1"]
+    landing[("S3 landing bucket")]
+    sfrole["IAM role<br/>cdebite-snowflake-landing"]
+    host["Airflow host<br/>role cdebite-airflow-host"]
+    nat["NAT gateway<br/>Elastic IP"]
+  end
+  subgraph sf["Snowflake"]
+    int["Storage integration<br/>CDEBITE_LANDING_S3"]
+    stage["Stage<br/>CDEBITE_RAW.LANDING.LANDING_FILES"]
+    raw[("CDEBITE_RAW<br/>BRONZE, AUDIT")]
+    prod[("CDEBITE_PROD<br/>SILVER, GOLD")]
+    user["AIRFLOW_HOST<br/>workload identity"]
+  end
+  int -- "assumes, external ID" --> sfrole --> landing
+  stage --> int
+  host --> nat -- "only allowed IP" --> user
+  user -- LOADER --> raw
+  user -- TRANSFORMER --> prod
+```
+
+## What's here
+
+| Object | Name | Settings |
+|---|---|---|
+| Warehouse | `CDEBITE_WH` | X-Small, suspends after 60 idle seconds, resumes on demand, starts suspended, statements cancelled after 1 hour or 10 minutes in the queue |
+| Databases | `CDEBITE_RAW`, `CDEBITE_PROD` | Permanent, 1 day of Time Travel, PUBLIC schema dropped |
+| Databases | `CDEBITE_DEV`, `CDEBITE_CI` | Transient (no Fail-safe, no Time Travel): dbt builds here are throwaway |
+| Database | `CDEBITE_ADMIN` | Holds the `NETWORK` schema with network rules |
+| Schemas | `RAW.LANDING`, `RAW.BRONZE`, `RAW.AUDIT`, `PROD.SILVER`, `PROD.GOLD`, `ADMIN.NETWORK` | Managed access: only `TERRAFORM` grants access to objects inside |
+| Roles | `LOADER`, `TRANSFORMER`, `REPORTER` | See below; all roll up to `SYSADMIN` |
+| Service user | `AIRFLOW_HOST` | Workload identity (AWS role `cdebite-airflow-host`), roles `LOADER` and `TRANSFORMER`, default `TRANSFORMER`, no secondary roles, network policy `AIRFLOW_HOST_ONLY` |
+| Network policy | `AIRFLOW_HOST_ONLY` | Allows only rule `CDEBITE_ADMIN.NETWORK.AIRFLOW_EGRESS_IP` (my NAT gateway's Elastic IP, read from the network stack) |
+| Storage integration | `CDEBITE_LANDING_S3` | Role `cdebite-snowflake-landing`, my external ID from the iam stack, allowed location: the landing bucket only |
+
+## Who can do what
+
+| Role | Used by | Can | Can't |
+|---|---|---|---|
+| `LOADER` | Airflow (loads) | Use the warehouse; read the landing stage; create tables in `RAW.BRONZE` and `RAW.AUDIT` and write to the tables it owns | Read or write `PROD`, `DEV`, `CI`; create stages or integrations |
+| `TRANSFORMER` | Airflow (dbt), me while developing | Use the warehouse; read every table in `RAW.BRONZE` and `RAW.AUDIT`; create tables and views in `PROD.SILVER` and `PROD.GOLD`; create schemas in `PROD`, `DEV` and `CI` | Read the landing stage; write bronze or audit |
+| `REPORTER` | Power BI | Use the warehouse; read every table and view in `PROD.GOLD` and every table in `RAW.AUDIT` | Read bronze or silver; write anything |
+
+Read grants are future grants, so each new table gets them the moment it's created, whoever creates it.
+
+Managed access schemas mean the role that creates a table (LOADER or dbt's TRANSFORMER) owns it but can't share it. Every grant comes from this folder, so access can't drift through ad hoc `GRANT` statements, and the `TERRAFORM` role doesn't need the account-wide `MANAGE GRANTS` privilege.
+
+## How Terraform signs in
+
+No Snowflake password, key pair or token exists anywhere. Snowflake's workload identity federation accepts a login signed by an AWS role and maps that role to one Snowflake user:
+
+| Where | AWS role | Snowflake user |
+|---|---|---|
+| CI plan (PRs, `main`, weekly drift check) | `cdebite-github-plan` | `CI_TERRAFORM_PLAN` |
+| CI apply (after my approval) | `cdebite-github-apply` | `CI_TERRAFORM_APPLY` |
+| My laptop | my Identity Center admin role | `LAPTOP_ADMIN` |
+
+The provider reads the user from `SNOWFLAKE_USER`; the workflow sets it per job. On my laptop:
+
+```bash
+aws sso login
+export SNOWFLAKE_USER=LAPTOP_ADMIN
+cd infra/snowflake
+terraform init -backend-config=../backend.hcl
+terraform plan
+```
+
+GitHub's runner addresses change all the time, so the CI users aren't IP restricted. They have nothing to steal: the only way in is an AWS role that only GitHub Actions in my repo can assume.
+
+The plan user uses the same `TERRAFORM` role as the apply user. Snowflake has no role that can read every object's settings without also being able to change them, so a read-only plan isn't possible here. Only branches in my own repo get an OIDC token, and every change to `main` still waits for my approval.
+
+## What's outside Terraform, and why
+
+`bootstrap/bootstrap.sql`, run once as ACCOUNTADMIN in Snowsight, creates:
+
+- The `TERRAFORM` role with `CREATE DATABASE`, `CREATE WAREHOUSE`, `CREATE ROLE`, `CREATE USER`, `CREATE INTEGRATION` and `CREATE NETWORK POLICY` on the account. Not ACCOUNTADMIN, SECURITYADMIN or SYSADMIN.
+- The three users above. Terraform can't create or change the users it signs in as, the same rule as `infra/ci` for AWS.
+- The `CDEBITE_MONTHLY` resource monitor on the whole account: emails at 50 and 75 percent, suspend at 90, suspend immediately at 100. Only ACCOUNTADMIN can create or assign resource monitors.
+
+```bash
+bash scripts/render-snowflake-bootstrap.sh 30 | clip.exe   # fills in my role ARNs, then paste into Snowsight
+```
+
+## The landing trust, in order
+
+1. This stack creates the integration with the role ARN and external ID from `infra/iam`.
+2. `terraform output storage_aws_iam_user_arn` shows the AWS user Snowflake made for my account.
+3. That value goes into `snowflake_iam_user_arn` in `infra/iam/terraform.tfvars`, so the landing role trusts only that user, and only with my external ID.
+4. The stage over landing is created after that, and `LIST @CDEBITE_RAW.LANDING.LANDING_FILES` works.
+
+## Cost
+
+Nothing here runs all the time. The warehouse bills per second while it's running (60 seconds minimum each time it wakes up), and storage is cents for this data volume. The resource monitor caps the month.
+
+## Proving it
+
+```bash
+bash scripts/check-snowflake.sh
+```

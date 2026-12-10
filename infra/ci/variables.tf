@@ -50,7 +50,7 @@ variable "state_bucket" {
 variable "apply_stacks" {
   description = "Folders under infra/ that the apply role may change. Everything else is applied from my laptop."
   type        = list(string)
-  default     = ["account", "network"]
+  default     = ["account", "network", "storage", "iam"]
 }
 
 variable "ecr_repository_name" {
@@ -63,4 +63,10 @@ variable "max_session_seconds" {
   description = "How long a CI session lasts. One hour is the shortest AWS allows and is plenty for a plan or apply."
   type        = number
   default     = 3600
+}
+
+variable "workload_role_path" {
+  description = "IAM path for the roles my workloads use (the Airflow host, Snowflake). CI may only create and change roles under this path, and only with the workload boundary attached."
+  type        = string
+  default     = "/cdebite/"
 }

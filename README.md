@@ -10,7 +10,7 @@ Airflow runs the whole daily pipeline from one Docker image: dlt extracts the so
 
 | Folder | What lives there | Status |
 |---|---|---|
-| `infra/` | Terraform: state backend, GitHub settings, CI roles, account guardrails, Google, AWS network and storage, Snowflake | State backend, GitHub, CI, account, Google and network done |
+| `infra/` | Terraform: state backend, GitHub settings, CI roles, account guardrails, Google, AWS network and storage, Snowflake | State backend, GitHub, CI, account, Google, network and storage done |
 | `config/` | `sources.yml`, the single list of every source table | Planned |
 | `dbt/` | dbt project: bronze sources, silver, gold | Planned |
 | `airflow/` | DAGs and Airflow settings | Planned |

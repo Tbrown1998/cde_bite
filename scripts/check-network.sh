@@ -171,6 +171,7 @@ expect() {
 A=cdebite-github-apply; P=cdebite-github-plan
 expect $A allowed s3:PutObject         "${STATE}/network/terraform.tfstate" "write network state"
 expect $A allowed ec2:CreateNatGateway "${EC2}:natgateway/*"            "create the NAT gateway (switch on)"
+expect $A allowed iam:CreateServiceLinkedRole "arn:aws:iam::${acct}:role/aws-service-role/ec2-nat-gateway.amazonaws.com/AWSServiceRoleForNATGateway" "create the NAT gateway service role"
 expect $A allowed ec2:DeleteNatGateway "${EC2}:natgateway/nat-0example" "delete my NAT gateway (switch off)" "$REGION" "Project=cdebite"
 expect $A denied  ec2:DeleteNatGateway "${EC2}:natgateway/nat-0example" "delete someone else's NAT gateway" "$REGION" "Project=other"
 expect $A allowed ec2:DeleteRoute      "${EC2}:route-table/rtb-0example" "remove my 0.0.0.0/0 route"     "$REGION" "Project=cdebite"
@@ -184,6 +185,7 @@ expect $A denied  ec2:RunInstances     "${EC2}:instance/*"              "launch 
 expect $A denied  ec2:CreateNatGateway "arn:aws:ec2:us-east-1:${acct}:natgateway/*" "build outside Frankfurt" "us-east-1"
 expect $A allowed s3:CreateBucket      "arn:aws:s3:::cdebite-flow-logs-example" "create the flow log bucket"
 expect $A denied  s3:CreateBucket      "arn:aws:s3:::some-other-bucket" "create other buckets"
+expect $A denied  iam:CreateServiceLinkedRole "arn:aws:iam::${acct}:role/aws-service-role/elasticloadbalancing.amazonaws.com/AWSServiceRoleForElasticLoadBalancing" "create other service roles"
 expect $A denied  s3:DeleteBucket      "arn:aws:s3:::${bucket}"         "delete the flow log bucket"
 expect $P denied  ec2:CreateNatGateway "${EC2}:natgateway/*"            "change the network"
 

@@ -6,8 +6,8 @@
 # connections out, and nothing on the internet can open a connection in.
 
 locals {
-  # The runtime switch, shared with the host stacks: one file in the repo decides
-  # whether the NAT gateway (and later the hosts) exist. Off, I pay only for what
+  # The runtime switch, shared with the host stack: one file in the repo decides
+  # whether the NAT gateway (and later the host) exist. Off, I pay only for what
   # must persist: the Elastic IP, EBS volumes and storage.
   runtime_enabled = jsondecode(file("${path.module}/../runtime.json")).runtime_enabled
 

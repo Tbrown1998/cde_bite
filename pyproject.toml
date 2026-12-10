@@ -1,7 +1,7 @@
 [project]
 name = "cde-bite"
 version = "0.1.0"
-description = "CDEBite data platform: Airbyte, S3, Snowflake, dbt and Airflow on AWS"
+description = "CDEBite data platform: dlt, S3, Snowflake, dbt and Airflow on AWS"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [

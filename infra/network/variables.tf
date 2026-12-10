@@ -11,7 +11,7 @@ variable "vpc_cidr" {
 }
 
 variable "private_subnets" {
-  description = "One private subnet per Availability Zone. The hosts run in the first one; the second exists so a load balancer or database that needs two AZs can be added later without re-addressing."
+  description = "One private subnet per Availability Zone. The Airflow host runs in the first one; the second exists so a load balancer or database that needs two AZs can be added later without re-addressing."
   type        = map(string)
   default = {
     "eu-central-1a" = "10.20.0.0/20"
@@ -20,7 +20,7 @@ variable "private_subnets" {
 }
 
 variable "nat_availability_zone" {
-  description = "The one AZ where the NAT gateway is active (manual mode). Must match the AZ the hosts and their EBS volumes use."
+  description = "The one AZ where the NAT gateway is active (manual mode). Must match the AZ of the Airflow host and its EBS volume."
   type        = string
   default     = "eu-central-1a"
 }

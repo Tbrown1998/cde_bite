@@ -1,5 +1,5 @@
 # Google side of the CDEBite Sheets source.
-# Creates a project, the APIs Airbyte needs, and a service account with NO project roles.
+# Creates a project, the APIs my dlt Sheets pipeline needs, and a service account with NO project roles.
 # I create the JSON key by hand and store it in SSM, so it never lands in Terraform state.
 
 provider "google" {
@@ -11,7 +11,7 @@ provider "google" {
     environment = "shared"
     owner       = "tbrown1998"
     managed_by  = "terraform"
-    component   = "airbyte"
+    component   = "extract"
     repo        = "cde_bite"
   }
 }
@@ -33,8 +33,8 @@ resource "google_project" "this" {
 resource "google_project_service" "apis" {
   for_each = toset([
     "iam.googleapis.com",    # needed to create the service account
-    "sheets.googleapis.com", # Airbyte reads sheet contents
-    "drive.googleapis.com",  # Airbyte lists and opens shared files
+    "sheets.googleapis.com", # dlt reads sheet contents
+    "drive.googleapis.com",  # dlt lists and opens shared files
   ])
 
   project            = google_project.this.project_id
@@ -44,9 +44,9 @@ resource "google_project_service" "apis" {
 
 resource "google_service_account" "sheets_reader" {
   project      = google_project.this.project_id
-  account_id   = "airbyte-sheets-reader"
-  display_name = "Airbyte Sheets reader"
-  description  = "Reads the 4 CDEBite sheets for Airbyte. No project roles; access comes from sharing each sheet as Viewer."
+  account_id   = "cdebite-sheets-reader"
+  display_name = "CDEBite Sheets reader"
+  description  = "Reads the 4 CDEBite sheets for the dlt Sheets pipeline. No project roles; access comes from sharing each sheet as Viewer."
 
   depends_on = [google_project_service.apis]
 }

@@ -14,7 +14,7 @@ output "private_subnet_ids" {
 }
 
 output "host_subnet_id" {
-  description = "Subnet the hosts launch in (same AZ as the NAT gateway and the EBS volumes)."
+  description = "Subnet the Airflow host launches in (same AZ as the NAT gateway and its EBS volume)."
   value       = aws_subnet.private[local.host_subnet_az].id
 }
 
@@ -24,10 +24,6 @@ output "host_availability_zone" {
 
 output "airflow_host_security_group_id" {
   value = aws_security_group.airflow_host.id
-}
-
-output "airbyte_host_security_group_id" {
-  value = aws_security_group.airbyte_host.id
 }
 
 output "s3_gateway_endpoint_id" {

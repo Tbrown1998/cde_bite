@@ -2,7 +2,7 @@
 
 I'm building the data platform for **CDEBite**, a food delivery company, as my Core Data Engineers capstone (Cohort 3).
 
-Airbyte extracts the sources (Supabase Postgres, S3 Parquet events, Google Sheets) into an S3 landing bucket. Snowflake loads them, dbt models them (bronze, silver, gold) and Airflow orchestrates the daily run. All infrastructure is Terraform, in a private AWS network in Frankfurt (eu-central-1).
+Airflow runs the whole daily pipeline from one Docker image: dlt extracts the sources (Supabase Postgres, S3 Parquet events, Google Sheets) as Parquet with load metadata into an S3 landing bucket, Snowflake loads them, and dbt models them (bronze, silver, gold). All infrastructure is Terraform, in a private AWS network in Frankfurt (eu-central-1).
 
 > Work in progress. I add architecture, setup and run instructions as each part lands.
 
@@ -10,7 +10,7 @@ Airbyte extracts the sources (Supabase Postgres, S3 Parquet events, Google Sheet
 
 | Folder | What lives there | Status |
 |---|---|---|
-| `infra/` | Terraform: state backend, GitHub settings, CI roles, account guardrails, Google, AWS network and storage, Snowflake | State backend, GitHub, CI, account and Google done |
+| `infra/` | Terraform: state backend, GitHub settings, CI roles, account guardrails, Google, AWS network and storage, Snowflake | State backend, GitHub, CI, account, Google and network done |
 | `config/` | `sources.yml`, the single list of every source table | Planned |
 | `dbt/` | dbt project: bronze sources, silver, gold | Planned |
 | `airflow/` | DAGs and Airflow settings | Planned |

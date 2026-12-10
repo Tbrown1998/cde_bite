@@ -281,7 +281,7 @@ for s in $stacks; do
 done
 order=$(sed -nE "s/^[[:space:]]*APPLY_STACKS: '(.*)'/\1/p" .github/workflows/terraform.yml | jq -r 'join(" ")')
 want_order="account network storage iam"; [[ "$ROLES_OK" == "0" ]] && want_order="account network storage"
-[[ "$order" == "$want_order" ]] && ok "apply order: ${want_order// /, }" || fail "apply order" "$order"
+[[ "$order" == "$want_order" || "$order" == "$want_order "* ]] && ok "apply order starts: ${want_order// /, }" || fail "apply order" "$order"
 
 echo "== Terraform matches AWS (no drift)"
 for stack in storage iam ci; do

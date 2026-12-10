@@ -1,4 +1,4 @@
-# Optional private endpoints for Session Manager. With them, the SSM agent on each
+# Optional private endpoints for Session Manager. With them, the SSM agent on the
 # host talks to SSM inside the VPC instead of through the NAT gateway.
 #
 # Off by default to save money: 3 endpoints x 0.012 USD per hour in one AZ, only
@@ -11,7 +11,7 @@ locals {
 resource "aws_security_group" "endpoints" {
   # checkov:skip=CKV2_AWS_5:Attached to the interface endpoints when they are on
   name        = "cdebite-vpc-endpoints"
-  description = "Interface endpoints: HTTPS from my hosts only"
+  description = "Interface endpoints: HTTPS from my host only"
   vpc_id      = aws_vpc.main.id
 
   tags = {
@@ -19,21 +19,16 @@ resource "aws_security_group" "endpoints" {
   }
 }
 
-resource "aws_vpc_security_group_ingress_rule" "endpoints_from_hosts" {
-  for_each = {
-    airflow = aws_security_group.airflow_host.id
-    airbyte = aws_security_group.airbyte_host.id
-  }
-
+resource "aws_vpc_security_group_ingress_rule" "endpoints_from_airflow" {
   security_group_id            = aws_security_group.endpoints.id
-  description                  = "HTTPS from the ${each.key} host"
+  description                  = "HTTPS from the Airflow host"
   ip_protocol                  = "tcp"
   from_port                    = 443
   to_port                      = 443
-  referenced_security_group_id = each.value
+  referenced_security_group_id = aws_security_group.airflow_host.id
 
   tags = {
-    Name = "endpoints-in-from-${each.key}"
+    Name = "endpoints-in-from-airflow"
   }
 }
 

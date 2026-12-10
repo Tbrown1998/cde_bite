@@ -5,15 +5,15 @@ Terraform for everything outside the code. Each folder is its own Terraform root
 | Folder | What it manages | State key | Runs from |
 |---|---|---|---|
 | `bootstrap/` | State bucket (versioned, KMS encrypted, public access blocked, TLS only) and its KMS key | `bootstrap/terraform.tfstate` | Laptop, once |
-| `google/` | Google Cloud project, Sheets and Drive APIs, Airbyte's service account (no key) | `google/terraform.tfstate` | Laptop (gcloud) |
+| `google/` | Google Cloud project, Sheets and Drive APIs, the Sheets reader service account for dlt (no key) | `google/terraform.tfstate` | Laptop (gcloud) |
 | `github/` | Repo settings, `protect-main` ruleset with required checks, Dependabot alerts, `production` environment, Actions variable and AWS role secrets | `github/terraform.tfstate` | Laptop (`gh auth token`) |
 | `ci/` | GitHub OIDC provider, the plan, apply and image roles, and their permissions boundary | `ci/terraform.tfstate` | Laptop only; CI plans it |
 | `account/` | Account guardrails: S3 public access block, EBS encryption by default, IAM Access Analyzer, cost allocation tags | `account/terraform.tfstate` | CI, after my approval |
 | `network/` | Private VPC: private subnets only, regional NAT gateway with a fixed Elastic IP, S3 gateway endpoint, host security groups, VPC flow logs to S3 (see `network/README.md`) | `network/terraform.tfstate` | CI, after my approval |
 
-`runtime.json` is the runtime switch: `network/` (and later the host stacks) read it to decide whether the NAT gateway and hosts exist.
+`runtime.json` is the runtime switch: `network/` (and later the host stack) read it to decide whether the NAT gateway and the Airflow host exist.
 
-Still to come (applied by CI): `storage/`, `snowflake/`, `airbyte/` and the hosts.
+Still to come (applied by CI): `storage/`, `iam/`, `snowflake/` and the Airflow host.
 
 ## Using a stack
 

@@ -106,7 +106,7 @@ info "interface endpoints" "$nif (optional, 0.012 USD/hour each)"
 echo "== Security groups: nothing reaches in"
 sgs=$(aws ec2 describe-security-groups --filters "Name=vpc-id,Values=$vpc" --output json)
 sg_id() { jq -r --arg n "$1" '.SecurityGroups[] | select(.GroupName==$n) | .GroupId' <<<"$sgs"; }
-default_sg=$(sg_id default); airflow_sg=$(sg_id cdebite-airflow-host); airbyte_sg=$(sg_id cdebite-airbyte-host)
+default_sg=$(sg_id default); airflow_sg=$(sg_id cdebite-airflow-host)
 rules=$(aws ec2 describe-security-group-rules --filters "Name=group-id,Values=$(jq -r '[.SecurityGroups[].GroupId] | join(",")' <<<"$sgs")" --output json)
 open_in=$(jq -r '[.SecurityGroupRules[] | select(.IsEgress==false and ((.CidrIpv4 // "")=="0.0.0.0/0" or (.CidrIpv6 // "")=="::/0")) | .GroupId] | join(" ")' <<<"$rules")
 [[ -z "$open_in" ]] && ok "no inbound rule from 0.0.0.0/0 or ::/0" || fail "no inbound rule from 0.0.0.0/0 or ::/0" "$open_in"
@@ -114,10 +114,10 @@ nd=$(jq --arg g "$default_sg" '[.SecurityGroupRules[] | select(.GroupId==$g)] | 
 [[ "$nd" == "0" ]] && ok "default security group has no rules" || fail "default security group has no rules" "$nd rules"
 na=$(jq --arg g "$airflow_sg" '[.SecurityGroupRules[] | select(.GroupId==$g and .IsEgress==false)] | length' <<<"$rules")
 [[ "$na" == "0" ]] && ok "cdebite-airflow-host: no inbound rules" || fail "cdebite-airflow-host: no inbound rules" "$na"
-ab_in=$(jq -r --arg g "$airbyte_sg" '[.SecurityGroupRules[] | select(.GroupId==$g and .IsEgress==false) | "\(.IpProtocol)/\(.FromPort)-\(.ToPort) from \(.ReferencedGroupInfo.GroupId // .CidrIpv4 // "?")"] | join(", ")' <<<"$rules")
-[[ "$ab_in" == "tcp/8000-8000 from $airflow_sg" ]] && ok "cdebite-airbyte-host: inbound 8000 from Airflow only" || fail "cdebite-airbyte-host: inbound 8000 from Airflow only" "$ab_in"
-eg=$(jq -r --arg a "$airflow_sg" --arg b "$airbyte_sg" '[.SecurityGroupRules[] | select((.GroupId==$a or .GroupId==$b) and .IsEgress) | "\(.IpProtocol)/\(.FromPort)"] | sort | unique | join(" ")' <<<"$rules")
-[[ "$eg" == "tcp/443 tcp/5432 tcp/8000" ]] && ok "host egress limited to 443, 5432, 8000" || fail "host egress limited to 443, 5432, 8000" "$eg"
+nsg=$(jq '[.SecurityGroups[] | select(.GroupName != "default")] | length' <<<"$sgs")
+[[ "$nsg" == "2" ]] && ok "2 security groups (Airflow host, endpoints)" || fail "2 security groups (Airflow host, endpoints)" "found $nsg"
+eg=$(jq -r --arg a "$airflow_sg" '[.SecurityGroupRules[] | select(.GroupId==$a and .IsEgress) | "\(.IpProtocol)/\(.FromPort)"] | sort | unique | join(" ")' <<<"$rules")
+[[ "$eg" == "tcp/443 tcp/5432" ]] && ok "Airflow host egress limited to 443 and 5432" || fail "Airflow host egress limited to 443 and 5432" "$eg"
 pubeni=$(aws ec2 describe-network-interfaces --filters "Name=vpc-id,Values=$vpc" --output json \
   | jq -r '[.NetworkInterfaces[] | select(.InterfaceType != "nat_gateway" and .Association.PublicIp != null) | .NetworkInterfaceId] | join(" ")')
 [[ -z "$pubeni" ]] && ok "no network interface with a public IP" || fail "no network interface with a public IP" "$pubeni"

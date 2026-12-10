@@ -2,7 +2,7 @@
 # They are my evidence that nothing reaches in and that traffic leaves only through
 # the NAT gateway (or the S3 endpoint). Delivered to S3 as Parquet, partitioned by
 # hour, so Athena can query them later. Cost: about 0.30 USD per GB delivered, and
-# with two small hosts that is cents a month.
+# with one small host that is cents a month.
 
 # The name gets a random suffix from AWS (bucket_prefix), which keeps the account
 # ID out of the name and out of the public repo.

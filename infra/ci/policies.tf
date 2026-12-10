@@ -222,6 +222,21 @@ data "aws_iam_policy_document" "apply_network" {
     }
   }
 
+  # The first regional NAT gateway in an account makes AWS create its service-linked
+  # role (AWSServiceRoleForNATGateway), which lets VPC attach my Elastic IP to it.
+  # Only that one role, for that one service.
+  statement {
+    sid       = "NatGatewayServiceRole"
+    actions   = ["iam:CreateServiceLinkedRole"]
+    resources = ["arn:aws:iam::${local.account_id}:role/aws-service-role/ec2-nat-gateway.amazonaws.com/AWSServiceRoleForNATGateway"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "iam:AWSServiceName"
+      values   = ["ec2-nat-gateway.amazonaws.com"]
+    }
+  }
+
   # Flow logs delivered to S3 use a log delivery behind the scenes. These calls
   # have no resource ARN, so AWS only accepts "*".
   statement {

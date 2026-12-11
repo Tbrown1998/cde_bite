@@ -156,7 +156,8 @@ objs=$(jq -r .objects "$WORK/history.json")
 [[ "$over" == "0" ]] && ok "nothing overwritten" "$objs objects, 1 version each" || fail "nothing overwritten" "$over keys: $(jq -c '.overwritten[:3]' "$WORK/history.json")"
 [[ "$dm" == "0" ]] && ok "nothing deleted" "0 delete markers" || fail "nothing deleted" "$dm delete markers"
 state=$(aws s3 ls "s3://$BUCKET/supabase/_dlt_pipeline_state/" 2>/dev/null | wc -l)
-[[ "$state" -ge 3 ]] && ok "dlt state kept in landing" "$state state files for supabase" || fail "dlt state kept in landing" "$state files"
+# dlt writes a state file only when a cursor moved, so runs with nothing new add none.
+[[ "$state" -ge 1 ]] && ok "dlt state kept in landing" "$state state files for supabase" || fail "dlt state kept in landing" "$state files"
 
 echo "== Cost"
 info "always on" "0 USD added; S3 storage for landing is a few cents a month at this size"

@@ -44,7 +44,12 @@ variable "airflow_secrets" {
 }
 
 variable "snowflake_iam_user_arn" {
-  description = "The AWS IAM user Snowflake uses for my storage integration (DESC INTEGRATION shows it as STORAGE_AWS_IAM_USER_ARN). Empty until the Snowflake integration exists; until then only my own account can assume the role."
+  description = "The AWS IAM user Snowflake uses for my storage integration (DESC INTEGRATION shows it as STORAGE_AWS_IAM_USER_ARN, and infra/snowflake outputs it). Empty until the integration exists; until then only my own account can assume the role."
   type        = string
   default     = ""
+
+  validation {
+    condition     = var.snowflake_iam_user_arn == "" || can(regex("^arn:aws:iam::[0-9]{12}:user/[A-Za-z0-9+=,.@_/-]+$", var.snowflake_iam_user_arn))
+    error_message = "Use the IAM user ARN from: terraform -chdir=infra/snowflake output -raw storage_aws_iam_user_arn"
+  }
 }

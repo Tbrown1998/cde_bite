@@ -14,6 +14,7 @@ Expected values come from the environment, set by the shell script from Terrafor
 from __future__ import annotations
 
 import contextlib
+import json
 import os
 import sys
 import warnings
@@ -286,17 +287,24 @@ def main() -> int:
             wif = rows(
                 cur, "SHOW USER WORKLOAD IDENTITY AUTHENTICATION METHODS FOR USER AIRFLOW_HOST"
             )
-            # The ARN sits inside a JSON column, sometimes with escaped slashes, so I
-            # compare on the account id and role name instead of the exact string.
-            text = " ".join(str(v) for r in wif for v in r.values()).replace("\\", "")
+            # Snowflake keeps the identity as JSON with the account id and the role name
+            # (no path), so I compare those fields instead of the full ARN.
             account_id = AIRFLOW_ROLE_ARN.split(":")[4]
             role_name = AIRFLOW_ROLE_ARN.rsplit("/", 1)[-1]
-            matched = len(wif) == 1 and account_id in text and f"role/{role_name}" in text
+            found = []
+            for r in wif:
+                for v in r.values():
+                    with contextlib.suppress(TypeError, ValueError):
+                        d = json.loads(v)
+                        if isinstance(d, dict) and "iamRole" in d:
+                            found.append((d.get("awsAccount"), d.get("iamRole")))
+            matched = found == [(account_id, role_name)]
+            text = " ".join(str(v) for r in wif for v in r.values())
             check(
                 matched,
                 "signs in only as the cdebite-airflow-host role",
                 "",
-                text if not matched else f"{len(wif)} identity, {role_name}",
+                f"{account_id} {role_name}" if matched else text,
             )
         except snowflake.connector.errors.ProgrammingError as e:
             info("workload identity details", str(e.msg)[:60])

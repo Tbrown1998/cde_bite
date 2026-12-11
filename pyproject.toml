@@ -15,6 +15,14 @@ dev = [
     "ruff>=0.17",
     "sqlfluff>=4.6",
 ]
+profiling = [
+    "boto3>=1.44",
+    "duckdb>=2.0,<2.1",
+    "gspread>=6.2",
+    "ipykernel>=7.4",
+    "pandas>=3.1",
+    "pyarrow>=26",
+]
 
 [tool.uv]
 # This repo is an application, not a library I publish, so uv shouldn't try to build it.
@@ -31,3 +39,7 @@ select = ["E", "W", "F", "I", "B", "UP", "S", "SIM"]
 [tool.ruff.lint.per-file-ignores]
 # assert is fine in tests
 "tests/**" = ["S101"]
+# Profiling builds SQL from my own table and column names, never from outside input
+"analysis/**" = ["S608"]
+# Long SQL lines in notebooks read better unwrapped
+"analysis/**/*.ipynb" = ["E501"]

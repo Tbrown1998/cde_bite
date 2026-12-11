@@ -1,0 +1,55 @@
+{
+  "entities": {
+    "s3.app_events": {
+      "files": 31,
+      "rows": 77490,
+      "size_mb": 6.42
+    },
+    "s3.driver_gps_pings": {
+      "files": 31,
+      "rows": 80073,
+      "size_mb": 7.13
+    },
+    "sheets.courier_shifts_incentives": {
+      "columns": 8,
+      "rows": 3472
+    },
+    "sheets.marketing_campaigns_promos": {
+      "columns": 9,
+      "rows": 5
+    },
+    "sheets.restuarant_commission_contracts": {
+      "columns": 7,
+      "rows": 240
+    },
+    "sheets.support_refunds_disputes": {
+      "columns": 6,
+      "rows": 662
+    },
+    "supabase.couriers": {
+      "max_updated_at": null,
+      "rows": 150
+    },
+    "supabase.order_items": {
+      "max_updated_at": null,
+      "rows": 38754
+    },
+    "supabase.orders": {
+      "max_updated_at": "2026-11-01 00:59:01+00",
+      "rows": 15500
+    },
+    "supabase.payments": {
+      "max_updated_at": "2026-10-31 23:59:55+00",
+      "rows": 17327
+    },
+    "supabase.restaurants": {
+      "max_updated_at": "2026-11-11 00:00:00+00",
+      "rows": 120
+    },
+    "supabase.users": {
+      "max_updated_at": "2026-10-28 05:09:51+00",
+      "rows": 2000
+    }
+  },
+  "taken_at": "2026-12-11T09:54:59+00:00"
+}

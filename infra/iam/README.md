@@ -28,7 +28,8 @@ No AWS managed policies. `AmazonSSMManagedInstanceCore` grants `ssm:GetParameter
 ## The Snowflake trust
 
 - The external ID is generated here (`random_uuid`) and given to Snowflake as `STORAGE_AWS_EXTERNAL_ID`, so recreating the integration doesn't change the trust policy.
-- Until `snowflake_iam_user_arn` is set, the role trusts only my own account (with the same external ID). Once the integration exists, `DESC INTEGRATION` shows `STORAGE_AWS_IAM_USER_ARN`, and that value goes into `terraform.tfvars` here.
+- The role trusts only Snowflake's AWS user for my account (`snowflake_iam_user_arn` in `terraform.tfvars`), and only with my external ID. Snowflake creates that user once per account, so the value stays the same when the integration is recreated. Before it was set, the role trusted only my own account.
+- `infra/snowflake` outputs the value as `storage_aws_iam_user_arn` (the same as `STORAGE_AWS_IAM_USER_ARN` in `DESC INTEGRATION`).
 
 ```bash
 terraform output snowflake_role_arn

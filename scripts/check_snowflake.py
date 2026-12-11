@@ -16,9 +16,13 @@ from __future__ import annotations
 import contextlib
 import os
 import sys
+import warnings
 
 import snowflake.connector
 from snowflake.connector import DictCursor
+
+# The connector warns about future default changes on every run; they don't affect these checks.
+warnings.filterwarnings("ignore", category=FutureWarning)
 
 ACCOUNT = os.environ["SNOWFLAKE_ACCOUNT"]
 EGRESS_IP = os.environ["EXPECT_EGRESS_IP"]
@@ -282,12 +286,17 @@ def main() -> int:
             wif = rows(
                 cur, "SHOW USER WORKLOAD IDENTITY AUTHENTICATION METHODS FOR USER AIRFLOW_HOST"
             )
-            text = " ".join(str(v) for r in wif for v in r.values())
+            # The ARN sits inside a JSON column, sometimes with escaped slashes, so I
+            # compare on the account id and role name instead of the exact string.
+            text = " ".join(str(v) for r in wif for v in r.values()).replace("\\", "")
+            account_id = AIRFLOW_ROLE_ARN.split(":")[4]
+            role_name = AIRFLOW_ROLE_ARN.rsplit("/", 1)[-1]
+            matched = len(wif) == 1 and account_id in text and f"role/{role_name}" in text
             check(
-                AIRFLOW_ROLE_ARN in text,
+                matched,
                 "signs in only as the cdebite-airflow-host role",
                 "",
-                text[:70],
+                text if not matched else f"{len(wif)} identity, {role_name}",
             )
         except snowflake.connector.errors.ProgrammingError as e:
             info("workload identity details", str(e.msg)[:60])

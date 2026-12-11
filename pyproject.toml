@@ -10,13 +10,24 @@ dependencies = [
 ]
 
 [dependency-groups]
+# My dlt pipelines. They run inside Airflow's own Python, so this group must install
+# under Airflow's constraints file (scripts/ci/check-airflow-fit.sh proves it in CI).
+extract = [
+    "dlt[s3,parquet,sql_database]>=1.33,<1.34",
+    "boto3>=1.43",
+    "gspread>=6.2",
+    "psycopg2-binary>=2.9",
+    "pydantic>=2.11",
+    "pyyaml>=6.0",
+]
 dev = [
     "pre-commit>=4.7",
+    "pytest>=9.0",
     "ruff>=0.17",
     "sqlfluff>=4.6",
 ]
 profiling = [
-    "boto3>=1.44",
+    "boto3>=1.43",
     "duckdb>=2.0,<2.1",
     "gspread>=6.2",
     "ipykernel>=7.4",
@@ -27,6 +38,8 @@ profiling = [
 [tool.uv]
 # This repo is an application, not a library I publish, so uv shouldn't try to build it.
 package = false
+# `uv sync` and `uv run` install my tools and the extract pipelines by default.
+default-groups = ["dev", "extract"]
 
 [tool.ruff]
 target-version = "py312"
@@ -43,3 +56,11 @@ select = ["E", "W", "F", "I", "B", "UP", "S", "SIM"]
 "analysis/**" = ["S608"]
 # Long SQL lines in notebooks read better unwrapped
 "analysis/**/*.ipynb" = ["E501"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+filterwarnings = [
+    # SQLite stands in for Postgres in my tests; its datetime adapter warning is noise
+    "ignore:The default datetime adapter is deprecated:DeprecationWarning",
+]

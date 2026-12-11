@@ -1,0 +1,94 @@
+# Every source table my pipeline extracts, in one place.
+#
+# My dlt pipelines (extract/) read this file to know what to pull and how. Airflow
+# maps one extract task per source from it, and dbt declares its sources from the
+# same names. extract/registry.py checks it on every commit and in CI, so a typo
+# fails the pull request instead of the 02:00 run.
+#
+# Load types:
+#   incremental          only rows whose cursor moved past the last run's highest value
+#   full_refresh_append  a full copy every run, added next to the earlier copies
+#                        (nothing is replaced, so I can spot deleted rows downstream)
+#   new_files            only files whose modification time is newer than the last run's
+#
+# Secrets are SSM Parameter Store names under SSM_PREFIX (/cdebite/shared), read at run
+# time. The values never appear in this repo.
+
+version: 1
+
+landing:
+  # Path of every file inside the landing bucket: <source>/<layout>.
+  # The date folders are the load date in UTC, so a COPY can read only recent days.
+  layout: "{table_name}/{YYYY}/{MM}/{DD}/{load_id}.{file_id}.{ext}"
+  file_format: parquet
+
+sources:
+  - name: supabase
+    kind: postgres
+    description: CDEBite app database on Supabase, read through the session pooler
+    schema: cde_capstone_project
+    secrets:
+      credentials: supabase/credentials
+    tables:
+      - name: users
+        primary_key: [user_id]
+        load: incremental
+        cursor: updated_at
+      - name: restaurants
+        primary_key: [restaurant_id]
+        load: incremental
+        cursor: updated_at
+      - name: orders
+        primary_key: [order_id]
+        load: incremental
+        cursor: updated_at
+      - name: order_items
+        primary_key: [order_item_id]
+        load: incremental
+        cursor: created_at # rows never change after insert
+      - name: payments
+        primary_key: [payment_id]
+        load: incremental
+        cursor: updated_at
+      - name: couriers
+        primary_key: [courier_id]
+        load: full_refresh_append # no change column
+
+  - name: bootcamp_s3
+    kind: s3_parquet
+    description: App events and GPS pings the bootcamp drops in its own S3 bucket
+    bucket: cde-capstone-project
+    secrets:
+      access_key_id: bootcamp/aws_access_key_id
+      secret_access_key: bootcamp/aws_secret_access_key
+    tables:
+      # Files land up to 55 days after the day in their path, so I go by
+      # modification time, never by the partition date.
+      - name: app_events
+        prefix: cdebite/app_events/
+        primary_key: [event_id]
+        load: new_files
+      - name: driver_gps_pings
+        prefix: cdebite/driver_gps_pings/
+        primary_key: [ping_id] # repeats inside a file; silver keeps the earliest received_at
+        load: new_files
+
+  - name: sheets
+    kind: google_sheets
+    description: Four operations sheets, read with my read-only Google service account
+    secrets:
+      service_account_key: google/sheets_sa_key
+      sheet_ids: google/sheet_ids # JSON map of table name to sheet ID
+    tables:
+      - name: courier_shifts_incentives
+        primary_key: [shift_id]
+        load: full_refresh_append
+      - name: marketing_campaigns_promos
+        primary_key: [campaign_promo_id]
+        load: full_refresh_append
+      - name: restuarant_commission_contracts # the sheet's own spelling
+        primary_key: [contract_id]
+        load: full_refresh_append
+      - name: support_refunds_disputes
+        primary_key: [ticket_id]
+        load: full_refresh_append

@@ -50,6 +50,17 @@ repos:
     hooks:
       - id: nbstripout                   # commits notebooks without outputs: no source data in a public repo
 
+  # ---- Source registry ----
+  - repo: local
+    hooks:
+      - id: source-registry
+        name: Source registry rules (config/sources.yml)
+        entry: python -m extract.registry
+        language: python
+        additional_dependencies: ["pydantic==2.14.2", "pyyaml==6.0.3"]
+        files: ^(config/sources\.yml|extract/registry\.py)$
+        pass_filenames: false
+
   # ---- SQL (dbt models) ----
   - repo: https://github.com/sqlfluff/sqlfluff
     rev: 4.6.0

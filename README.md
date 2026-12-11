@@ -11,13 +11,14 @@ Airflow runs the whole daily pipeline from one Docker image: dlt extracts the so
 | Folder | What lives there | Status |
 |---|---|---|
 | `infra/` | Terraform: state backend, GitHub settings, CI roles, account guardrails, Google, AWS network and storage, Snowflake | State backend, GitHub, CI, account, Google, network, storage, workload roles and Snowflake done |
+| `analysis/` | Source profiling notebooks (DuckDB) and the row count snapshot | Profiling done |
 | `config/` | `sources.yml`, the single list of every source table | Planned |
 | `dbt/` | dbt project: bronze sources, silver, gold | Planned |
 | `airflow/` | DAGs and Airflow settings | Planned |
 | `docker/` | Dockerfile and Compose files for the published image | Planned |
 | `.github/` | Pull request template, CI/CD workflows | Quality gates and Terraform plan/apply done; image build planned |
 | `scripts/` | Checks I run to prove each part works | Ongoing |
-| `docs/` | Architecture, decisions, runbooks | Planned |
+| `docs/` | Source profile, then architecture, decisions and runbooks | Source profile done |
 
 ## Developer setup
 
@@ -46,3 +47,4 @@ On every pull request GitHub Actions runs the same hooks, scans the whole Git hi
 | `scripts/check-quality-gates.sh` | Repo layout, uv lock, pre-commit hooks, and gitleaks blocking a fake token |
 | `scripts/check-state-and-github.sh` | State bucket settings, encrypted state files, no Terraform drift, GitHub ruleset, a direct push to `main` refused |
 | `scripts/check-ci-oidc.sh` | OIDC provider, exact role trust, each CI role allowed and refused the right actions (IAM policy simulator), production approval gate, required checks, account guardrails applied by CI |
+| `scripts/check-source-profile.sh` | Profiling files and findings complete, notebooks stored without outputs, no emails or phone numbers committed, live source row counts compared with the snapshot |

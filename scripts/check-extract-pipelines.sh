@@ -45,8 +45,13 @@ echo "== Code"
 uv lock --check >/dev/null 2>&1 && ok "uv.lock matches pyproject.toml" || fail "uv.lock matches pyproject.toml" "run: uv lock"
 uv sync --quiet >/dev/null 2>&1 && ok "uv sync (dev + extract groups)" || fail "uv sync (dev + extract groups)"
 out=$(uv run --no-sync python -m extract.registry 2>&1) && ok "registry rules" "${out#OK   }" || fail "registry rules" "$out"
-out=$(uv run --no-sync pytest -q 2>&1 | tail -1)
-[[ "$out" == *passed* && "$out" != *failed* ]] && ok "pytest (fake sources)" "$out" || fail "pytest (fake sources)" "$out"
+# Judge pytest by its exit code. addopts="" drops the -q from pyproject.toml, so the last
+# line is the summary ("23 passed in 5.0s") instead of a row of dots.
+if uv run --no-sync pytest -o addopts="" -q >"$WORK/pytest.log" 2>&1; then
+  ok "pytest (fake sources)" "$(tail -1 "$WORK/pytest.log")"
+else
+  fail "pytest (fake sources)" "$(tail -3 "$WORK/pytest.log" | tr '\n' ' ')"
+fi
 out=$(bash scripts/ci/check-airflow-fit.sh 2>&1)
 [[ "$out" == OK* ]] && ok "fits Airflow constraints" "$(head -1 <<<"$out" | sed 's/.*fit //')" || fail "fits Airflow constraints" "$(head -3 <<<"$out")"
 grep -q "id: source-registry" .pre-commit-config.yaml && ok "registry hook in pre-commit" || fail "registry hook in pre-commit"
@@ -67,9 +72,14 @@ want=$(uv run --no-sync python -c "from extract.registry import load_registry as
 echo "== Airflow host role (IAM policy simulator)"
 ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
 ROLE="arn:aws:iam::${ACCOUNT}:role/cdebite/cdebite-airflow-host"
+# The role's permissions boundary only allows requests in my region from my own roles, so
+# the simulator needs those two request facts, or it reports an explicit deny for everything.
 sim() {  # action resource -> allowed | implicitDeny | explicitDeny
   aws iam simulate-principal-policy --policy-source-arn "$ROLE" --action-names "$1" \
-    --resource-arns "$2" --query 'EvaluationResults[0].EvalDecision' --output text 2>/dev/null
+    --resource-arns "$2" \
+    --context-entries "ContextKeyName=aws:RequestedRegion,ContextKeyValues=${AWS_REGION},ContextKeyType=string" \
+                      "ContextKeyName=aws:PrincipalArn,ContextKeyValues=${ROLE},ContextKeyType=string" \
+    --query 'EvaluationResults[0].EvalDecision' --output text 2>/dev/null
 }
 d=$(sim ssm:GetParameter "arn:aws:ssm:eu-central-1:${ACCOUNT}:parameter/cdebite/shared/google/sheet_ids")
 [[ "$d" == "allowed" ]] && ok "host may read google/sheet_ids" || fail "host may read google/sheet_ids" "$d: is infra/iam applied?"

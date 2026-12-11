@@ -12,7 +12,9 @@ Airflow runs the whole daily pipeline from one Docker image: dlt extracts the so
 |---|---|---|
 | `infra/` | Terraform: state backend, GitHub settings, CI roles, account guardrails, Google, AWS network and storage, Snowflake | State backend, GitHub, CI, account, Google, network, storage, workload roles and Snowflake done |
 | `analysis/` | Source profiling notebooks (DuckDB) and the row count snapshot | Profiling done |
-| `config/` | `sources.yml`, the single list of every source table | Planned |
+| `config/` | `sources.yml`, the single list of every source table | Done |
+| `extract/` | dlt pipelines: Supabase, the bootcamp S3 bucket and Google Sheets into landing | Done |
+| `tests/` | pytest for the extract pipelines, on fake sources | Done |
 | `dbt/` | dbt project: bronze sources, silver, gold | Planned |
 | `airflow/` | DAGs and Airflow settings | Planned |
 | `docker/` | Dockerfile and Compose files for the published image | Planned |
@@ -34,9 +36,9 @@ How I run the Terraform folders is in [infra/README.md](infra/README.md).
 
 ## Quality gates
 
-Every commit runs file hygiene checks, gitleaks (secrets), ruff (Python), sqlfluff (SQL), shellcheck, terraform fmt/validate, tflint, actionlint (workflows), Checkov and hadolint. Direct commits and pushes to `main` are blocked; every change goes through a squash-merged pull request.
+Every commit runs file hygiene checks, gitleaks (secrets), ruff (Python), the source registry rules, sqlfluff (SQL), shellcheck, terraform fmt/validate, tflint, actionlint (workflows), Checkov and hadolint. Direct commits and pushes to `main` are blocked; every change goes through a squash-merged pull request.
 
-On every pull request GitHub Actions runs the same hooks, scans the whole Git history with gitleaks, and posts a `terraform plan` for each AWS folder as a PR comment. Three checks must pass before a PR can merge: `quality-gates`, `secret-scan` and `terraform-plan`. After the merge, Terraform changes wait for my approval in the `production` environment before they are applied. CI signs in to AWS with short-lived OIDC tokens, so no AWS keys are stored in GitHub. Details in [infra/README.md](infra/README.md#how-changes-reach-aws).
+On every pull request GitHub Actions runs the same hooks, the extract tests, a check that my extract libraries fit Airflow's constraints, scans the whole Git history with gitleaks, and posts a `terraform plan` for each AWS folder as a PR comment. Three checks must pass before a PR can merge: `quality-gates`, `secret-scan` and `terraform-plan`. After the merge, Terraform changes wait for my approval in the `production` environment before they are applied. CI signs in to AWS with short-lived OIDC tokens, so no AWS keys are stored in GitHub. Details in [infra/README.md](infra/README.md#how-changes-reach-aws).
 
 ## Checks
 
@@ -48,3 +50,4 @@ On every pull request GitHub Actions runs the same hooks, scans the whole Git hi
 | `scripts/check-state-and-github.sh` | State bucket settings, encrypted state files, no Terraform drift, GitHub ruleset, a direct push to `main` refused |
 | `scripts/check-ci-oidc.sh` | OIDC provider, exact role trust, each CI role allowed and refused the right actions (IAM policy simulator), production approval gate, required checks, account guardrails applied by CI |
 | `scripts/check-source-profile.sh` | Profiling files and findings complete, notebooks stored without outputs, no emails or phone numbers committed, live source row counts compared with the snapshot |
+| `scripts/check-extract-pipelines.sh` | Registry valid, tests pass, libraries fit Airflow, every pipeline lands Parquet with load columns, a second run only brings new rows, nothing in landing deleted or overwritten, a fresh dlt folder carries on |

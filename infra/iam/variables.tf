@@ -32,12 +32,13 @@ variable "ssm_prefix" {
 # decrypt exactly these and nothing else. The values are set by hand (never in
 # Terraform, so they never reach state) and encrypted with my data key.
 variable "airflow_secrets" {
-  description = "SSM parameters the Airflow host reads: the Slack webhook for alerts and the source credentials my dlt pipelines use."
+  description = "SSM parameters the Airflow host reads: the Slack webhook for alerts, and the source credentials and sheet IDs my dlt pipelines use."
   type        = list(string)
   default = [
     "slack/alerts_webhook_url",
     "supabase/credentials",
     "google/sheets_sa_key",
+    "google/sheet_ids",
     "bootcamp/aws_access_key_id",
     "bootcamp/aws_secret_access_key",
   ]

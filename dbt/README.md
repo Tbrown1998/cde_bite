@@ -45,6 +45,35 @@ DBT_TARGET=prod uv run dbt build          # production schemas
 
 `bash scripts/check-dbt-models.sh` proves the whole thing end to end.
 
+## Pull request builds
+
+Every pull request that changes a model, test, seed or a macro a model uses gets a real build
+on Snowflake before it can merge ([`.github/workflows/dbt.yml`](../.github/workflows/dbt.yml),
+required check `dbt-pr-build`):
+
+1. dbt parses `main` for the prod target: that manifest is what production runs.
+2. `dbt ls --select state:modified+` compares the pull request with it: the changed nodes and
+   everything downstream. Nothing selected means nothing signs in, and the check passes.
+3. Elementary's tables, then `dbt build --select state:modified+ --defer` into
+   `CDEBITE_CI.PR_<number>_*`. Models the pull request didn't change are read from production
+   (`--defer`), not rebuilt, so a one-model change builds one model and its tests.
+4. When the pull request closes, merged or not, `dbt-pr-cleanup` runs
+   `dbt run-operation drop_pr_schemas` and every `PR_<number>*` schema is gone.
+
+CI signs in as `CI_DBT` through the `cdebite-github-dbt` AWS role (no password, no key). Its
+role, `CI_TRANSFORMER`, reads bronze and production but can only build in `CDEBITE_CI`.
+`bash scripts/check-dbt-pr-builds.sh` proves it with a throwaway pull request.
+
+The same comparison on my laptop, to see what a pull request would build:
+
+```bash
+git worktree add /tmp/main main
+(cd /tmp/main/dbt && uv sync --quiet && uv run dbt deps --quiet && \
+  DBT_TARGET=prod SNOWFLAKE_ACCOUNT=parse-only SNOWFLAKE_USER=parse-only uv run dbt parse --quiet)
+uv run dbt ls --select state:modified+ --state /tmp/main/dbt/target
+git worktree remove /tmp/main
+```
+
 ## Contracts, tests and Elementary
 
 Every gold model has an enforced contract (column names, data types, `not_null`

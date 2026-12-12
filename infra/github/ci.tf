@@ -52,6 +52,12 @@ resource "github_actions_secret" "image_role_arn" {
   value       = data.terraform_remote_state.ci.outputs.image_role_arn
 }
 
+resource "github_actions_secret" "dbt_role_arn" {
+  repository  = github_repository.this.name
+  secret_name = "AWS_DBT_ROLE_ARN"
+  value       = data.terraform_remote_state.ci.outputs.dbt_role_arn
+}
+
 # Only jobs running in the production environment can even read this one.
 resource "github_actions_environment_secret" "apply_role_arn" {
   repository  = github_repository.this.name

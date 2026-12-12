@@ -39,3 +39,9 @@ variable "statement_timeout_seconds" {
   type        = number
   default     = 3600
 }
+
+variable "ci_dbt_role_name" {
+  description = "AWS role pull request dbt builds sign in with. Must match dbt_role_name in infra/ci."
+  type        = string
+  default     = "cdebite-github-dbt"
+}

@@ -7,11 +7,11 @@ Terraform for everything outside the code. Each folder is its own Terraform root
 | `bootstrap/` | State bucket (versioned, KMS encrypted, public access blocked, TLS only) and its KMS key | `bootstrap/terraform.tfstate` | Laptop, once |
 | `google/` | Google Cloud project, Sheets and Drive APIs, the Sheets reader service account for dlt (no key) | `google/terraform.tfstate` | Laptop (gcloud) |
 | `github/` | Repo settings, `protect-main` ruleset with required checks, Dependabot alerts, `production` environment, Actions variable and AWS role secrets | `github/terraform.tfstate` | Laptop (`gh auth token`) |
-| `ci/` | GitHub OIDC provider, the plan, apply and image roles, and their permissions boundary | `ci/terraform.tfstate` | Laptop only; CI plans it |
+| `ci/` | GitHub OIDC provider, the plan, apply, image and dbt roles, and their permissions boundary | `ci/terraform.tfstate` | Laptop only; CI plans it |
 | `account/` | Account guardrails: S3 public access block, EBS encryption by default, IAM Access Analyzer, cost allocation tags | `account/terraform.tfstate` | CI, after my approval |
 | `network/` | Private VPC: private subnets only, regional NAT gateway with a fixed Elastic IP, S3 gateway endpoint, host security groups, VPC flow logs to S3 (see `network/README.md`) | `network/terraform.tfstate` | CI, after my approval |
 | `iam/` | Workload roles: the Airflow host role with its instance profile and Snowflake's landing role, all under `/cdebite/` with the workload boundary (see `iam/README.md`) | `iam/terraform.tfstate` | CI, after my approval |
-| `snowflake/` | Snowflake warehouse, RAW, PROD, DEV, CI and ADMIN databases, LOADER, TRANSFORMER and REPORTER roles, the Airflow service user with its IP-locked network policy, the storage integration and stage over landing (see `snowflake/README.md`) | `snowflake/terraform.tfstate` | CI, after my approval |
+| `snowflake/` | Snowflake warehouse, RAW, PROD, DEV, CI and ADMIN databases, LOADER, TRANSFORMER, CI_TRANSFORMER and REPORTER roles, the Airflow service user with its IP-locked network policy, the CI_DBT user for pull request builds, the storage integration and stage over landing (see `snowflake/README.md`) | `snowflake/terraform.tfstate` | CI, after my approval |
 | `storage/` | Data key `alias/cdebite-data`, landing (append-only) and ops buckets, ECR repository, the Airflow host's data volume (see `storage/README.md`) | `storage/terraform.tfstate` | CI, after my approval |
 
 `runtime.json` is the runtime switch: `network/` (and later the host stack) read it to decide whether the NAT gateway and the Airflow host exist.

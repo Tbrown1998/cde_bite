@@ -15,6 +15,11 @@ output "airflow_user" {
   value       = snowflake_service_user.airflow_host.name
 }
 
+output "ci_dbt_user" {
+  description = "Snowflake user pull request dbt builds sign in as (workload identity)."
+  value       = snowflake_service_user.ci_dbt.name
+}
+
 output "storage_integration" {
   value = snowflake_storage_integration_aws.landing.name
 }

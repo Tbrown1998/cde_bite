@@ -33,8 +33,9 @@ flowchart LR
 | Databases | `CDEBITE_DEV`, `CDEBITE_CI` | Transient (no Fail-safe, no Time Travel): dbt builds here are throwaway |
 | Database | `CDEBITE_ADMIN` | Holds the `NETWORK` schema with network rules |
 | Schemas | `RAW.LANDING`, `RAW.BRONZE`, `RAW.AUDIT`, `PROD.SILVER`, `PROD.GOLD`, `ADMIN.NETWORK` | Managed access: only `TERRAFORM` grants access to objects inside |
-| Roles | `LOADER`, `TRANSFORMER`, `REPORTER` | See below; all roll up to `SYSADMIN` |
+| Roles | `LOADER`, `TRANSFORMER`, `CI_TRANSFORMER`, `REPORTER` | See below; all roll up to `SYSADMIN` |
 | Service user | `AIRFLOW_HOST` | Workload identity (AWS role `cdebite-airflow-host`), roles `LOADER` and `TRANSFORMER`, default `TRANSFORMER`, no secondary roles, network policy `AIRFLOW_HOST_ONLY` |
+| Service user | `CI_DBT` | Workload identity (AWS role `cdebite-github-dbt`, pull requests only), role `CI_TRANSFORMER`, no secondary roles, no network policy (GitHub's addresses change) |
 | Network policy | `AIRFLOW_HOST_ONLY` | Allows only rule `CDEBITE_ADMIN.NETWORK.AIRFLOW_EGRESS_IP` (my NAT gateway's Elastic IP, read from the network stack) |
 | Storage integration | `CDEBITE_LANDING_S3` | Role `cdebite-snowflake-landing`, my external ID from the iam stack, allowed location: the landing bucket only |
 | File format | `CDEBITE_RAW.LANDING.PARQUET_FILES` | Parquet with logical types on, used by the bronze loader (`load/`) for INFER_SCHEMA and COPY INTO; only `LOADER` may use it |
@@ -44,10 +45,11 @@ flowchart LR
 | Role | Used by | Can | Can't |
 |---|---|---|---|
 | `LOADER` | Airflow (loads) | Use the warehouse; read the landing stage and its file format; create tables in `RAW.BRONZE` and `RAW.AUDIT` and write to the tables it owns | Read or write `PROD`, `DEV`, `CI`; create stages or integrations |
-| `TRANSFORMER` | Airflow (dbt), me while developing | Use the warehouse; read every table in `RAW.BRONZE` and `RAW.AUDIT`; create tables and views in `PROD.SILVER` and `PROD.GOLD`; create schemas in `PROD`, `DEV` and `CI` | Read the landing stage; write bronze or audit |
+| `TRANSFORMER` | Airflow (dbt), me while developing | Use the warehouse; read every table in `RAW.BRONZE` and `RAW.AUDIT`; create tables and views in `PROD.SILVER` and `PROD.GOLD`; create schemas in `PROD` and `DEV` | Read the landing stage; write bronze or audit; build in `CI` |
+| `CI_TRANSFORMER` | Pull request dbt builds (GitHub Actions) | Use the warehouse; read every table in `RAW.BRONZE`, `RAW.AUDIT` and `PROD.SILVER`, every table and view in `PROD.GOLD`; create schemas in `CI` | Write anything outside `CI`: unreviewed code never touches bronze, production or my dev schemas |
 | `REPORTER` | Power BI | Use the warehouse; read every table and view in `PROD.GOLD` and every table in `RAW.AUDIT` | Read bronze or silver; write anything |
 
-Read grants are future grants, so each new table gets them the moment it's created, whoever creates it.
+Read grants are future grants, so each new table gets them the moment it's created, whoever creates it. `CI_TRANSFORMER` came after its tables, so it also gets SELECT on the ones that already existed.
 
 Managed access schemas mean the role that creates a table (LOADER or dbt's TRANSFORMER) owns it but can't share it. Every grant comes from this folder, so access can't drift through ad hoc `GRANT` statements, and the `TERRAFORM` role doesn't need the account-wide `MANAGE GRANTS` privilege.
 
@@ -60,6 +62,7 @@ No Snowflake password, key pair or token exists anywhere. Snowflake's workload i
 | CI plan (PRs, `main`, weekly drift check) | `cdebite-github-plan` | `CI_TERRAFORM_PLAN` |
 | CI apply (after my approval) | `cdebite-github-apply` | `CI_TERRAFORM_APPLY` |
 | My laptop | my Identity Center admin role | `LAPTOP_ADMIN` |
+| Pull request dbt builds (not Terraform) | `cdebite-github-dbt` | `CI_DBT` |
 
 The provider reads the user from `SNOWFLAKE_USER`; the workflow sets it per job. On my laptop:
 

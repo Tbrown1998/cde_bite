@@ -100,6 +100,10 @@ resource "github_repository_ruleset" "protect_main" {
         context        = "image-build"
         integration_id = 15368
       }
+      required_check {
+        context        = "dbt-pr-build"
+        integration_id = 15368
+      }
     }
   }
 }

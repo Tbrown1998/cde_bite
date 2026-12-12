@@ -12,6 +12,10 @@ output "image_role_arn" {
   value = aws_iam_role.image.arn
 }
 
+output "dbt_role_arn" {
+  value = aws_iam_role.dbt.arn
+}
+
 output "oidc_subject_prefix" {
   description = "Start of every token subject the roles accept. Must match what GitHub sends."
   value       = local.sub_prefix

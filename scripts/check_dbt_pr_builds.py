@@ -1,6 +1,7 @@
 """Snowflake half of scripts/check-dbt-pr-builds.sh. Run that script, not this file.
 
-Signs in as LAPTOP_ADMIN with my AWS session (workload identity, no password).
+Signs in as LAPTOP_ADMIN with my AWS session (workload identity, no password), as TERRAFORM
+for the user and role checks and as SYSADMIN for the schema and table lookups.
 
     access          CI_DBT and CI_TRANSFORMER are set up as designed, and CI_TRANSFORMER is
                     refused every write outside CDEBITE_CI (tried for real, as that role)
@@ -39,13 +40,13 @@ def rows(cur: DictCursor, sql: str, params: tuple = ()) -> list[dict]:
     return [{k.lower(): v for k, v in r.items()} for r in cur.fetchall()]
 
 
-def connect() -> snowflake.connector.SnowflakeConnection:
+def connect(role: str) -> snowflake.connector.SnowflakeConnection:
     return snowflake.connector.connect(
         account=os.environ["SNOWFLAKE_ACCOUNT"],
         user="LAPTOP_ADMIN",
         authenticator="WORKLOAD_IDENTITY",
         workload_identity_provider="AWS",
-        role="SYSADMIN",
+        role=role,
         warehouse="CDEBITE_WH",
         login_timeout=60,
     )
@@ -109,7 +110,9 @@ def access(cur: DictCursor) -> None:
         ok("TRANSFORMER no longer builds in CDEBITE_CI")
 
     # Tried for real, as CI_TRANSFORMER (SYSADMIN inherits it). Every one must be refused.
+    # Secondary roles off, or my own admin roles would quietly allow what CI_TRANSFORMER can't.
     cur.execute("USE ROLE CI_TRANSFORMER")
+    cur.execute("USE SECONDARY ROLES NONE")
     tries = {
         "create a table in CDEBITE_PROD.GOLD": "CREATE TABLE CDEBITE_PROD.GOLD.CI_PROBE (x INT)",
         "create a table in CDEBITE_PROD.SILVER": (
@@ -121,9 +124,12 @@ def access(cur: DictCursor) -> None:
     for label, sql in tries.items():
         no, why = refused(cur, sql)
         (ok if no else fail)(f"CI_TRANSFORMER can't {label}", why)
+        if not no:  # it got through: remove what it made
+            drop = sql.split(" (")[0].replace("CREATE TABLE", "DROP TABLE IF EXISTS")
+            cur.execute(drop.replace("CREATE SCHEMA", "DROP SCHEMA IF EXISTS"))
     no, why = refused(cur, "SELECT COUNT(*) FROM CDEBITE_PROD.GOLD.DIM_DATE")
     (fail if no else ok)("CI_TRANSFORMER reads production gold (for --defer)", why if no else "")
-    cur.execute("USE ROLE SYSADMIN")
+    cur.execute("USE ROLE TERRAFORM")
 
 
 def schemas(cur: DictCursor, pr: str) -> None:
@@ -161,8 +167,10 @@ def altered(cur: DictCursor, model: str) -> None:
 
 def main() -> int:
     mode = sys.argv[1] if len(sys.argv) > 1 else "access"
+    # TERRAFORM owns CI_DBT and the roles, so only it may describe them. SYSADMIN inherits
+    # CI_TRANSFORMER and TRANSFORMER, so it sees the PR schemas and production's tables.
     try:
-        conn = connect()
+        conn = connect("TERRAFORM" if mode == "access" else "SYSADMIN")
     except Exception as e:  # any sign-in failure ends the check
         fail("LAPTOP_ADMIN signs in", str(e).splitlines()[0][:80])
         return 1

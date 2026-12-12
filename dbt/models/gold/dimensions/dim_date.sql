@@ -24,3 +24,4 @@ final as (
 )
 
 {{ contract_columns('final') }}
+-- drill: a pull request that changes this model (never merged)

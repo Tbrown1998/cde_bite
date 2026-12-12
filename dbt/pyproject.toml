@@ -11,5 +11,13 @@ dependencies = [
     "dbt-snowflake>=1.12.6,<1.13",
 ]
 
+# Elementary's CLI (edr) turns the test history dbt writes to the ELEMENTARY schema into
+# an HTML report, and can post failures to Slack. It's only needed where reports are
+# made, so it's a separate group:  uv sync --project dbt --group report
+[dependency-groups]
+report = [
+    "elementary-data[dbt1-snowflake]>=0.26.2,<0.27",
+]
+
 [tool.uv]
 package = false

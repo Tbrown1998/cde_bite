@@ -37,9 +37,13 @@ models:
     silver:
       +schema: silver
       +materialized: table
+    # Gold is what reports read, so its shape is a promise: every model has an enforced
+    # contract (column names, data types, not_null constraints) in its YAML.
     gold:
       +schema: gold
       +materialized: table
+      +contract:
+        enforced: true
   elementary:
     +schema: elementary
 

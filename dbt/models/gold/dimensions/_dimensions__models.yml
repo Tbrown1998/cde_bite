@@ -2,48 +2,223 @@ version: 2
 
 # Conformed dimensions. Every one has an "unknown" row with key '-1', so a fact with a
 # missing link (an order with no courier yet, no promo code) still joins.
+#
+# Every gold model has an enforced contract (dbt_project.yml): each column below is
+# built with exactly this name and data type, and a not_null constraint is checked by
+# Snowflake while the table is written. primary_key is recorded on the table for BI
+# tools and catalogs, but Snowflake doesn't enforce it, so the unique test stays.
 
 models:
   - name: dim_date
     description: One row per calendar day, 2026 and 2027. date_key is YYYYMMDD of the Lisbon date.
     columns:
       - name: date_key
-        data_tests: [unique, not_null]
+        description: YYYYMMDD of the day, for example 20261017. Every fact's date_key points here.
+        data_type: number(8, 0)
+        constraints: [{type: not_null}, {type: primary_key}]
+        data_tests: [unique]
+      - name: date_day
+        description: The calendar day.
+        data_type: date
+        constraints: [{type: not_null}]
+        data_tests:
+          - unique
+          - dbt_utils.sequential_values:
+              name: dim_date_has_no_missing_days
+              arguments: {interval: 1, datepart: day}
+      - name: year_number
+        description: Calendar year.
+        data_type: number(4, 0)
+        constraints: [{type: not_null}]
+      - name: quarter_number
+        description: Calendar quarter, 1 to 4.
+        data_type: number(1, 0)
+        constraints: [{type: not_null}]
+      - name: month_number
+        description: Month, 1 to 12.
+        data_type: number(2, 0)
+        constraints: [{type: not_null}]
+      - name: month_name
+        description: Short month name (Jan, Feb, ...).
+        data_type: varchar
+        constraints: [{type: not_null}]
+      - name: year_month
+        description: YYYY-MM, sorts correctly as text.
+        data_type: varchar
+        constraints: [{type: not_null}]
+      - name: iso_week_number
+        description: ISO week of the year, 1 to 53.
+        data_type: number(2, 0)
+        constraints: [{type: not_null}]
+      - name: iso_day_of_week
+        description: ISO day of the week, 1 (Monday) to 7 (Sunday).
+        data_type: number(1, 0)
+        constraints: [{type: not_null}]
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 1, max_value: 7}
+      - name: day_name
+        description: Short day name (Mon, Tue, ...).
+        data_type: varchar
+        constraints: [{type: not_null}]
+      - name: is_weekend
+        description: True on Saturday and Sunday.
+        data_type: boolean
+        constraints: [{type: not_null}]
 
   - name: dim_city
-    description: The cities CDEBite operates in.
+    description: The cities CDEBite operates in, one spelling per city across every source.
+    data_tests:
+      - dbt_expectations.expect_table_row_count_to_be_between:
+          arguments: {min_value: 2}
     columns:
       - name: city_key
-        data_tests: [unique, not_null]
+        description: Surrogate key (MD5 of the city name), '-1' for unknown.
+        data_type: varchar
+        constraints: [{type: not_null}, {type: primary_key}]
+        data_tests: [unique]
       - name: city_name
-        data_tests: [unique, not_null]
+        description: City name, capitalised (Lisbon, Porto, ...).
+        data_type: varchar
+        constraints: [{type: not_null}]
+        data_tests: [unique]
+      - name: country_name
+        description: Country of the city. Every city is in Portugal today.
+        data_type: varchar
+        constraints: [{type: not_null}]
 
   - name: dim_users
     description: Customers, current state (SCD1). No names, emails or phone numbers.
     columns:
       - name: user_key
-        data_tests: [unique, not_null]
+        description: Surrogate key (MD5 of user_id), '-1' for unknown.
+        data_type: varchar
+        constraints: [{type: not_null}, {type: primary_key}]
+        data_tests:
+          - unique
+          - dbt_utils.expression_is_true:
+              name: dim_users_user_key_is_a_hash
+              arguments:
+                expression: "rlike '^([0-9a-f]{32}|-1)$'"
+      - name: user_id
+        description: The user's ID in the app database. NULL on the unknown row.
+        data_type: varchar
+        data_tests:
+          - unique
+          - not_null:
+              config:
+                where: "user_key != '-1'"
       - name: city_key
+        description: The user's home city.
+        data_type: varchar
+        constraints: [{type: not_null}]
         data_tests:
           - relationships:
+              arguments: {to: ref('dim_city'), field: city_key}
+      - name: city
+        description: The user's home city as text.
+        data_type: varchar
+      - name: signup_at
+        description: When the user signed up (UTC).
+        data_type: timestamp_tz
+      - name: signup_date_key
+        description: Lisbon date of the signup, points at dim_date.
+        data_type: number(8, 0)
+      - name: account_status
+        description: active, suspended, deleted, or unknown for the unknown row.
+        data_type: varchar
+        constraints: [{type: not_null}]
+        data_tests:
+          - accepted_values:
               arguments:
-                to: ref('dim_city')
-                field: city_key
+                values: ["active", "suspended", "deleted", "unknown"]
+      - name: email_domain
+        description: Domain of the user's email (example.com). The address itself stays in silver.
+        data_type: varchar
+      - name: has_phone_extension
+        description: True when the user's phone number has an extension.
+        data_type: boolean
 
   - name: dim_restaurants
-    description: Restaurants with history (SCD2). Pick the version where valid_from <= time < valid_to.
+    description: >
+      Restaurants with history (SCD2), one row per version. A fact picks the version that
+      was valid at its event time: valid_from <= time < valid_to. A new version appears
+      only when a tracked column (name, cuisine, address, prep time, active) changes.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [restaurant_id, valid_from]
+      - dbt_utils.mutually_exclusive_ranges:
+          arguments:
+            lower_bound_column: valid_from
+            upper_bound_column: valid_to
+            partition_by: restaurant_id
+            gaps: not_allowed
+          config:
+            where: "restaurant_key != '-1'"
     columns:
       - name: restaurant_key
-        data_tests: [unique, not_null]
+        description: Surrogate key of one version (MD5 of restaurant_id and valid_from), '-1' for unknown.
+        data_type: varchar
+        constraints: [{type: not_null}, {type: primary_key}]
+        data_tests: [unique]
+      - name: restaurant_id
+        description: The restaurant's ID in the app database. NULL on the unknown row.
+        data_type: varchar
+      - name: restaurant_name
+        description: Restaurant name.
+        data_type: varchar
+      - name: cuisine_type
+        description: Cuisine (pizza, sushi, ...).
+        data_type: varchar
       - name: city_key
+        description: The restaurant's city.
+        data_type: varchar
+        constraints: [{type: not_null}]
         data_tests:
           - relationships:
-              arguments:
-                to: ref('dim_city')
-                field: city_key
+              arguments: {to: ref('dim_city'), field: city_key}
+      - name: city
+        description: The restaurant's city as text.
+        data_type: varchar
+      - name: street_address
+        description: Street address. A business address, not personal data.
+        data_type: varchar
+      - name: latitude
+        description: Latitude of the restaurant, degrees.
+        data_type: number(9, 6)
+      - name: longitude
+        description: Longitude of the restaurant, degrees.
+        data_type: number(9, 6)
+      - name: avg_prep_time_mins
+        description: The preparation time the restaurant promises, minutes.
+        data_type: number(6, 2)
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 180}
+      - name: is_active
+        description: True while the restaurant takes orders.
+        data_type: boolean
+      - name: created_at
+        description: When the restaurant joined CDEBite (UTC).
+        data_type: timestamp_tz
+      - name: valid_from
+        description: Start of this version (UTC, inclusive). The first version starts 1900-01-01.
+        data_type: timestamp_tz
+        constraints: [{type: not_null}]
+      - name: valid_to
+        description: End of this version (UTC, exclusive). 9999-12-31 for the current version.
+        data_type: timestamp_tz
+        constraints: [{type: not_null}]
+      - name: is_current
+        description: True on the version valid now. Exactly one per restaurant.
+        data_type: boolean
+        constraints: [{type: not_null}]
 
   - name: dim_restaurant_contracts
-    description: Commission contracts with history (SCD2) from the sheet's effective dates. valid_to is the day after the last contract day.
+    description: >
+      Commission contracts with history (SCD2) from the sheet's own effective dates.
+      valid_to is the day after the last contract day, so valid_from <= date < valid_to.
     data_tests:
       - dbt_utils.mutually_exclusive_ranges:
           arguments:
@@ -55,18 +230,126 @@ models:
             where: "contract_key != '-1'"
     columns:
       - name: contract_key
-        data_tests: [unique, not_null]
+        description: Surrogate key (MD5 of contract_id), '-1' for unknown.
+        data_type: varchar
+        constraints: [{type: not_null}, {type: primary_key}]
+        data_tests: [unique]
+      - name: contract_id
+        description: The contract's ID in the contracts sheet.
+        data_type: varchar
+      - name: restaurant_id
+        description: The restaurant the contract belongs to.
+        data_type: varchar
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_restaurants'), field: restaurant_id}
       - name: commission_rate
         description: Share of the order subtotal CDEBite keeps, as a rate (0.20 = 20 %).
+        data_type: number(6, 4)
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 1}
+      - name: onboarding_fee
+        description: One-off fee the restaurant paid to join, EUR. Not part of order margin.
+        data_type: number(12, 2)
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+      - name: valid_from
+        description: First day of the contract (inclusive).
+        data_type: date
+        constraints: [{type: not_null}]
+      - name: valid_to
+        description: Day after the last contract day (exclusive).
+        data_type: date
+        constraints: [{type: not_null}]
+      - name: is_current
+        description: True when today falls inside the contract.
+        data_type: boolean
 
   - name: dim_couriers
     description: Couriers, current state (SCD1). No names or phone numbers.
     columns:
       - name: courier_key
-        data_tests: [unique, not_null]
+        description: Surrogate key (MD5 of courier_id), '-1' for not assigned.
+        data_type: varchar
+        constraints: [{type: not_null}, {type: primary_key}]
+        data_tests: [unique]
+      - name: courier_id
+        description: The courier's ID in the app database. NULL on the unknown row.
+        data_type: varchar
+      - name: city_key
+        description: The city the courier works in.
+        data_type: varchar
+        constraints: [{type: not_null}]
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_city'), field: city_key}
+      - name: city
+        description: The courier's city as text.
+        data_type: varchar
+      - name: vehicle_type
+        description: scooter, bicycle or motorcycle; 'not assigned' on the unknown row.
+        data_type: varchar
+        constraints: [{type: not_null}]
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["scooter", "bicycle", "motorcycle", "not assigned"]
+      - name: joined_at
+        description: When the courier joined (UTC).
+        data_type: timestamp_tz
 
   - name: dim_promotions
-    description: Promo codes and their campaign terms (SCD1).
+    description: Promo codes and their campaign terms (SCD1). '-1' is the "no promo" row.
+    data_tests:
+      - dbt_utils.expression_is_true:
+          name: dim_promotions_campaign_ends_after_it_starts
+          arguments:
+            expression: "end_date >= start_date"
     columns:
       - name: promo_key
-        data_tests: [unique, not_null]
+        description: Surrogate key (MD5 of the lower-case promo code), '-1' for no promo.
+        data_type: varchar
+        constraints: [{type: not_null}, {type: primary_key}]
+        data_tests: [unique]
+      - name: campaign_promo_id
+        description: The campaign's ID in the marketing sheet.
+        data_type: varchar
+      - name: campaign_name
+        description: Campaign name, 'No promo' on the unknown row.
+        data_type: varchar
+      - name: promo_code
+        description: The code customers type, lower case.
+        data_type: varchar
+        constraints: [{type: not_null}]
+        data_tests: [unique]
+      - name: discount_type
+        description: percentage or fixed_amount.
+        data_type: varchar
+      - name: discount_value
+        description: Percent off (for percentage) or EUR off (for fixed_amount).
+        data_type: number(12, 2)
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+          - dbt_utils.accepted_range:
+              name: dim_promotions_percentage_is_at_most_100
+              arguments: {max_value: 100}
+              config:
+                where: "discount_type = 'percentage'"
+      - name: min_order_subtotal
+        description: Smallest subtotal the code works on, EUR.
+        data_type: number(12, 2)
+      - name: start_date
+        description: First day of the campaign.
+        data_type: date
+      - name: end_date
+        description: Last day of the campaign.
+        data_type: date
+      - name: target_city
+        description: The only city the code works in, NULL when it works everywhere.
+        data_type: varchar
+      - name: is_all_cities
+        description: True when the code works in every city.
+        data_type: boolean

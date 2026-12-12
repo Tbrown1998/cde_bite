@@ -107,6 +107,7 @@ joined as (
         coalesce(courier_cost.courier_cost, 0) as courier_cost,
         courier_cost.is_peak_delivery,
         courier_cost.has_shift as courier_had_shift,
+        courier_cost.rate_source as courier_rate_source,
         greatest_ignore_nulls(
             orders._changed_at, payments._changed_at, items._changed_at, refunds._changed_at,
             deliveries._changed_at, courier_cost._changed_at, contracts._changed_at
@@ -128,67 +129,72 @@ joined as (
     left join refunds on orders.order_id = refunds.order_id
     left join deliveries on orders.order_id = deliveries.order_id
     left join courier_cost on orders.order_id = courier_cost.order_id
+),
+
+final as (
+    select
+        -- keys
+        order_id,
+        {{ date_key('placed_at') }} as date_key,
+        {{ dim_key('restaurant_city') }} as city_key,
+        {{ dim_key('user_id') }} as user_key,
+        coalesce(restaurant_key, {{ unknown_key() }}) as restaurant_key,
+        {{ dim_key('contract_id') }} as contract_key,
+        {{ dim_key('courier_id') }} as courier_key,
+        {{ dim_key('promo_code') }} as promo_key,
+
+        -- status and lifecycle (UTC)
+        order_status,
+        order_status in ('delivered', 'cancelled') as is_final,
+        placed_at,
+        preparing_at,
+        picked_up_at,
+        delivered_at,
+        cancelled_at,
+        {{ business_hour('placed_at') }} as placed_hour_lisbon,
+        {{ is_peak('placed_at') }} as is_peak_order,
+
+        -- where the time went (minutes)
+        round(datediff('second', placed_at, preparing_at) / 60, 2) as minutes_to_accept,
+        round(datediff('second', preparing_at, picked_up_at) / 60, 2) as minutes_to_prepare,
+        round(datediff('second', picked_up_at, delivered_at) / 60, 2) as minutes_in_transit,
+        round(datediff('second', placed_at, delivered_at) / 60, 2) as minutes_to_deliver,
+        round(datediff('second', preparing_at, picked_up_at) / 60 - avg_prep_time_mins, 2) as prep_minutes_over_promise,
+        distance_km,
+        delivery_latitude,
+        delivery_longitude,
+
+        -- items and payments
+        item_lines,
+        item_quantity,
+        payment_attempts,
+        failed_payment_attempts,
+        is_paid,
+        paid_amount,
+
+        -- money (EUR)
+        subtotal_amount,
+        delivery_fee,
+        discount_amount,
+        total_amount,
+        commission_rate,
+        iff(order_status = 'delivered', round(subtotal_amount * commission_rate, 2), 0) as commission_amount,
+        courier_cost,
+        coalesce(is_peak_delivery, false) as is_peak_delivery,
+        coalesce(courier_had_shift, false) as courier_had_shift,
+        courier_rate_source,
+        approved_refund_amount,
+        has_pending_refund,
+        -- CDEBite's take minus what the order cost CDEBite. Open orders have no margin yet.
+        case
+            when order_status = 'delivered'
+                then commission_amount + delivery_fee - discount_amount - courier_cost - approved_refund_amount
+            when order_status = 'cancelled'
+                then -approved_refund_amount
+        end as net_contribution_margin,
+
+        order_changed_at as _changed_at
+    from joined
 )
 
-select
-    -- keys
-    order_id,
-    {{ date_key('placed_at') }} as date_key,
-    {{ dim_key('restaurant_city') }} as city_key,
-    {{ dim_key('user_id') }} as user_key,
-    coalesce(restaurant_key, {{ unknown_key() }}) as restaurant_key,
-    {{ dim_key('contract_id') }} as contract_key,
-    {{ dim_key('courier_id') }} as courier_key,
-    {{ dim_key('promo_code') }} as promo_key,
-
-    -- status and lifecycle (UTC)
-    order_status,
-    order_status in ('delivered', 'cancelled') as is_final,
-    placed_at,
-    preparing_at,
-    picked_up_at,
-    delivered_at,
-    cancelled_at,
-    {{ business_hour('placed_at') }} as placed_hour_lisbon,
-    {{ is_peak('placed_at') }} as is_peak_order,
-
-    -- where the time went (minutes)
-    round(datediff('second', placed_at, preparing_at) / 60, 2) as minutes_to_accept,
-    round(datediff('second', preparing_at, picked_up_at) / 60, 2) as minutes_to_prepare,
-    round(datediff('second', picked_up_at, delivered_at) / 60, 2) as minutes_in_transit,
-    round(datediff('second', placed_at, delivered_at) / 60, 2) as minutes_to_deliver,
-    round(datediff('second', preparing_at, picked_up_at) / 60 - avg_prep_time_mins, 2) as prep_minutes_over_promise,
-    distance_km,
-    delivery_latitude,
-    delivery_longitude,
-
-    -- items and payments
-    item_lines,
-    item_quantity,
-    payment_attempts,
-    failed_payment_attempts,
-    is_paid,
-    paid_amount,
-
-    -- money (EUR)
-    subtotal_amount,
-    delivery_fee,
-    discount_amount,
-    total_amount,
-    commission_rate,
-    iff(order_status = 'delivered', round(subtotal_amount * commission_rate, 2), 0) as commission_amount,
-    courier_cost,
-    coalesce(is_peak_delivery, false) as is_peak_delivery,
-    coalesce(courier_had_shift, false) as courier_had_shift,
-    approved_refund_amount,
-    has_pending_refund,
-    -- CDEBite's take minus what the order cost CDEBite. Open orders have no margin yet.
-    case
-        when order_status = 'delivered'
-            then commission_amount + delivery_fee - discount_amount - courier_cost - approved_refund_amount
-        when order_status = 'cancelled'
-            then -approved_refund_amount
-    end as net_contribution_margin,
-
-    order_changed_at as _changed_at
-from joined
+{{ contract_columns('final') }}

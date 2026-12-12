@@ -45,6 +45,24 @@ DBT_TARGET=prod uv run dbt build          # production schemas
 
 `bash scripts/check-dbt-models.sh` proves the whole thing end to end.
 
+## Contracts, tests and Elementary
+
+Every gold model has an enforced contract (column names, data types, `not_null`
+constraints) in its YAML; `macros/contracts.sql` casts the final select to those types.
+Failing test rows land in `<schema>_TEST_FAILURES`, one table per test.
+
+Elementary (the dbt package) writes every run and test result to `<schema>_ELEMENTARY`.
+Its CLI turns that into an HTML report:
+
+```bash
+uv sync --project dbt --group report     # adds edr, kept out of the main group
+cd dbt
+uv run edr report --profiles-dir . --profile-target dev --config-dir edr
+explorer.exe "$(wslpath -w edr_target/elementary_report.html)"
+```
+
+`uv run dbt docs generate && uv run dbt docs serve` shows the docs site with lineage.
+
 ## How the incremental facts work
 
 Every intermediate model carries `_changed_at`: when the row's current content first
@@ -68,4 +86,7 @@ cost - approved refund (delivered orders), or minus the approved refund (cancell
 - Discounts are paid by CDEBite, not the restaurant.
 - Peak hours are 12:00 to 14:00 and 19:00 to 21:00 Lisbon time (`peak_hours` in
   `dbt_project.yml`).
-- A shift's base pay is split evenly over the orders the courier delivered in it.
+- Courier cost is the time from pickup to delivery at the courier's hourly rate, plus
+  the peak bonus. The rate comes from the shift covering the delivery, else the
+  courier's first shift that Lisbon day, else their average rate. Idle shift time isn't
+  charged to orders; `fct_courier_shifts.pay_not_charged_to_orders` shows it.

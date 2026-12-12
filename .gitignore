@@ -33,6 +33,8 @@ override.tf.json
 dbt/target/
 dbt/dbt_packages/
 dbt/logs/
+dbt/edr_target/
+dbt/edr/.user_id
 dbt/.user.yml
 
 # ---- Airflow (local runs) ----

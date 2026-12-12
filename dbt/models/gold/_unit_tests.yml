@@ -1,0 +1,48 @@
+version: 2
+
+# Unit tests for the gold logic a report would get wrong without anyone noticing.
+
+unit_tests:
+  - name: orders_pick_the_restaurant_version_and_margin
+    description: >
+      A restaurant changed on 10 Oct. An order placed before the change points at the old
+      version and one placed after points at the new one. The margin follows the business
+      rule for a delivered, a cancelled and a still open order.
+    model: fct_orders
+    overrides:
+      macros:
+        is_incremental: false
+    given:
+      - input: ref('int_orders__current')
+        rows:
+          - {order_id: o1, restaurant_id: r1, user_id: u1, order_status: delivered, placed_at: "2026-10-05 12:00:00 +0000", delivered_at: "2026-10-05 12:40:00 +0000", subtotal_amount: 20, delivery_fee: 3, discount_amount: 2, total_amount: 21, _changed_at: "2026-12-12 02:00:00 +0000"}
+          - {order_id: o2, restaurant_id: r1, user_id: u1, order_status: cancelled, placed_at: "2026-10-12 12:00:00 +0000", cancelled_at: "2026-10-12 12:10:00 +0000", subtotal_amount: 20, delivery_fee: 3, discount_amount: 2, total_amount: 21, _changed_at: "2026-12-12 02:00:00 +0000"}
+          - {order_id: o3, restaurant_id: r1, user_id: u1, order_status: preparing, placed_at: "2026-10-12 13:00:00 +0000", subtotal_amount: 10, delivery_fee: 3, discount_amount: 0, total_amount: 13, _changed_at: "2026-12-12 02:00:00 +0000"}
+      - input: ref('int_restaurants__versions')
+        rows:
+          - {restaurant_key: rk_old, restaurant_id: r1, city: Lisbon, avg_prep_time_mins: 15, valid_from: "1900-01-01 00:00:00 +0000", valid_to: "2026-10-10 10:00:00 +0000"}
+          - {restaurant_key: rk_new, restaurant_id: r1, city: Lisbon, avg_prep_time_mins: 25, valid_from: "2026-10-10 10:00:00 +0000", valid_to: "9999-12-31 00:00:00 +0000"}
+      - input: ref('int_restaurant_contracts__current')
+        rows:
+          - {contract_id: c1, restaurant_id: r1, commission_rate: 0.2, effective_from: "2026-09-01", effective_to: "2099-12-31", _changed_at: "2026-12-12 02:00:00 +0000"}
+      - input: ref('int_payments__current')
+        rows: []
+      - input: ref('int_order_items__current')
+        rows: []
+      - input: ref('int_refunds__current')
+        rows:
+          - {order_id: o1, status: approved, refund_amount: 1, _changed_at: "2026-12-12 02:00:00 +0000"}
+          - {order_id: o2, status: approved, refund_amount: 21, _changed_at: "2026-12-12 02:00:00 +0000"}
+      - input: ref('int_deliveries__from_pings')
+        rows: []
+      - input: ref('int_orders__courier_cost')
+        rows:
+          - {order_id: o1, courier_cost: 5, has_shift: true, is_peak_delivery: false, _changed_at: "2026-12-12 02:00:00 +0000"}
+    expect:
+      rows:
+        # o1: 20 x 0.20 + 3 - 2 - 5 - 1 = -1
+        - {order_id: o1, restaurant_key: rk_old, is_final: true, commission_amount: 4, net_contribution_margin: -1}
+        # o2: cancelled, CDEBite paid back 21
+        - {order_id: o2, restaurant_key: rk_new, is_final: true, commission_amount: 0, net_contribution_margin: -21}
+        # o3: still open, no margin yet
+        - {order_id: o3, restaurant_key: rk_new, is_final: false, commission_amount: 0, net_contribution_margin: null}

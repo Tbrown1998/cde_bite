@@ -2,7 +2,19 @@ version: 2
 
 # Facts. Each is incremental (merge on its key) and carries _changed_at, the watermark
 # the next run starts from. Every key points at a dimension row; '-1' means unknown.
-
+#
+# Contracts: every column has a fixed name and data type (dbt_project.yml enforces it).
+# Keys and _changed_at have a not_null constraint, which Snowflake checks while it
+# writes, so a fact with a NULL key can't be built at all.
+#
+# Test severity: error for rules the business can't live without (money adds up, keys
+# join, rates are rates), warn for plausibility ranges I picked myself (how long a
+# delivery can take, how fast a scooter goes).
+#
+# Every failing row is stored in the TEST_FAILURES schema, one table per test. I use
+# dbt_utils.accepted_range and expression_is_true for row rules because they store the
+# whole failing row (which order, which shift); the dbt_expectations versions store only
+# a true/false column. dbt_expectations covers the table-level checks.
 
 models:
   - name: fct_orders
@@ -12,116 +24,777 @@ models:
       approved refund for delivered orders; minus the approved refund for cancelled
       orders; NULL while an order is still open.
     data_tests:
+      - dbt_expectations.expect_table_row_count_to_be_between: &never_empty
+          arguments: {min_value: 1}
       - dbt_utils.expression_is_true:
+          name: fct_orders_total_is_subtotal_plus_fee_minus_discount
           arguments:
             expression: "subtotal_amount + delivery_fee - discount_amount = total_amount"
       - dbt_utils.expression_is_true:
+          name: fct_orders_delivered_after_placed
           arguments:
             expression: "delivered_at >= placed_at"
           config:
             where: "delivered_at is not null"
+      - dbt_utils.expression_is_true:
+          name: fct_orders_only_final_orders_have_a_margin
+          arguments:
+            expression: "(net_contribution_margin is not null) = is_final"
+      - dbt_utils.expression_is_true:
+          name: fct_orders_delivered_orders_are_paid
+          arguments:
+            expression: "is_paid"
+          config:
+            where: "order_status = 'delivered'"
+            severity: warn
+      - dbt_utils.expression_is_true:
+          name: fct_orders_picked_up_after_preparing
+          arguments:
+            expression: "picked_up_at >= preparing_at"
+          config: {severity: warn}
+      - dbt_utils.expression_is_true:
+          name: fct_orders_refund_not_more_than_the_order
+          arguments:
+            expression: "total_amount >= approved_refund_amount"
+          config: {severity: warn}
       - dbt_utils.equal_rowcount:
           arguments:
             compare_model: ref('int_orders__current')
+      - elementary.volume_anomalies:
+          config: {severity: warn, store_failures: false}
     columns:
       - name: order_id
-        data_tests: [unique, not_null]
+        description: The order's ID in the app database. Grain and merge key.
+        data_type: varchar
+        constraints: [{type: not_null}, {type: primary_key}]
+        data_tests: [unique]
       - name: date_key
+        description: Lisbon date the order was placed.
+        data_type: number(8, 0)
         data_tests:
+          - not_null
           - relationships:
               arguments: {to: ref('dim_date'), field: date_key}
       - name: city_key
+        description: City of the restaurant (version valid when the order was placed).
+        data_type: varchar
+        constraints: [{type: not_null}]
         data_tests:
           - relationships:
               arguments: {to: ref('dim_city'), field: city_key}
       - name: user_key
+        description: The customer.
+        data_type: varchar
+        constraints: [{type: not_null}]
         data_tests:
           - relationships:
               arguments: {to: ref('dim_users'), field: user_key}
       - name: restaurant_key
+        description: The restaurant version valid when the order was placed (SCD2).
+        data_type: varchar
+        constraints: [{type: not_null}]
         data_tests:
-          - not_null
           - relationships:
               arguments: {to: ref('dim_restaurants'), field: restaurant_key}
       - name: contract_key
+        description: The commission contract valid on the Lisbon day the order was placed.
+        data_type: varchar
+        constraints: [{type: not_null}]
         data_tests:
           - relationships:
               arguments: {to: ref('dim_restaurant_contracts'), field: contract_key}
       - name: courier_key
+        description: The courier, '-1' while no courier is assigned.
+        data_type: varchar
+        constraints: [{type: not_null}]
         data_tests:
           - relationships:
               arguments: {to: ref('dim_couriers'), field: courier_key}
       - name: promo_key
+        description: The promo code used, '-1' for none.
+        data_type: varchar
+        constraints: [{type: not_null}]
         data_tests:
           - relationships:
               arguments: {to: ref('dim_promotions'), field: promo_key}
+      - name: order_status
+        description: placed, preparing, picked_up, delivered or cancelled.
+        data_type: varchar
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["placed", "preparing", "picked_up", "delivered", "cancelled"]
+      - name: is_final
+        description: True once the order is delivered or cancelled.
+        data_type: boolean
+      - name: placed_at
+        description: When the customer placed the order (UTC).
+        data_type: timestamp_tz
+      - name: preparing_at
+        description: When the restaurant accepted it (UTC).
+        data_type: timestamp_tz
+      - name: picked_up_at
+        description: When the courier picked it up (UTC).
+        data_type: timestamp_tz
+      - name: delivered_at
+        description: When it was delivered (UTC).
+        data_type: timestamp_tz
+      - name: cancelled_at
+        description: When it was cancelled (UTC).
+        data_type: timestamp_tz
+      - name: placed_hour_lisbon
+        description: Hour of day the order was placed, Lisbon time (0 to 23).
+        data_type: number(2, 0)
+      - name: is_peak_order
+        description: Placed in a peak hour (12:00 to 14:00 or 19:00 to 21:00 Lisbon).
+        data_type: boolean
+      - name: minutes_to_accept
+        description: Placed to accepted by the restaurant.
+        data_type: number(10, 2)
+      - name: minutes_to_prepare
+        description: Accepted to picked up.
+        data_type: number(10, 2)
+      - name: minutes_in_transit
+        description: Picked up to delivered.
+        data_type: number(10, 2)
+      - name: minutes_to_deliver
+        description: Placed to delivered, what the customer waited.
+        data_type: number(10, 2)
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 240}
+              config: {severity: warn}
+      - name: prep_minutes_over_promise
+        description: Preparation minutes minus the restaurant's promised prep time. Positive means late.
+        data_type: number(10, 2)
+      - name: distance_km
+        description: Courier's tracked distance from GPS pings, km. NULL without pings.
+        data_type: number(10, 3)
+      - name: delivery_latitude
+        description: Latitude of the delivery address, degrees.
+        data_type: number(9, 6)
+      - name: delivery_longitude
+        description: Longitude of the delivery address, degrees.
+        data_type: number(9, 6)
+      - name: item_lines
+        description: Item lines on the order.
+        data_type: number(10, 0)
+      - name: item_quantity
+        description: Total items on the order.
+        data_type: number(10, 0)
       - name: payment_attempts
         description: Payment attempts on the order. No order may have two successful ones.
+        data_type: number(10, 0)
+      - name: failed_payment_attempts
+        description: Attempts that failed.
+        data_type: number(10, 0)
+      - name: is_paid
+        description: True when at least one attempt succeeded.
+        data_type: boolean
+      - name: paid_amount
+        description: EUR taken by successful attempts.
+        data_type: number(12, 2)
+      - name: subtotal_amount
+        description: EUR, the food before fees and discounts.
+        data_type: number(12, 2)
+        data_tests: &non_negative_money
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+      - name: delivery_fee
+        description: EUR the customer paid for delivery.
+        data_type: number(12, 2)
+        data_tests: *non_negative_money
+      - name: discount_amount
+        description: EUR off from a promo code. Paid by CDEBite.
+        data_type: number(12, 2)
+        data_tests: *non_negative_money
+      - name: total_amount
+        description: EUR the customer paid (subtotal + delivery fee - discount).
+        data_type: number(12, 2)
+        data_tests: *non_negative_money
+      - name: commission_rate
+        description: Contract rate used for this order (0.20 = 20 %).
+        data_type: number(6, 4)
+        data_tests:
+          - dbt_utils.accepted_range:
+              name: fct_orders_commission_rate_is_a_rate
+              arguments: {min_value: 0, max_value: 1}
+      - name: commission_amount
+        description: EUR CDEBite keeps from the subtotal, delivered orders only.
+        data_type: number(12, 2)
+      - name: courier_cost
+        description: EUR this order cost in courier pay (minutes from pickup to delivery at the courier's hourly rate, plus the peak bonus).
+        data_type: number(12, 2)
+        data_tests: *non_negative_money
+      - name: is_peak_delivery
+        description: Delivered in a peak hour, so the courier earned the peak bonus.
+        data_type: boolean
+      - name: courier_had_shift
+        description: True when a shift of the courier in the shifts sheet covers the delivery time.
+        data_type: boolean
+      - name: courier_rate_source
+        description: Where the courier's hourly rate came from (shift, same_day_shift, courier_average). NULL for undelivered orders.
+        data_type: varchar
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["shift", "same_day_shift", "courier_average"]
+      - name: approved_refund_amount
+        description: EUR refunded on approved support tickets.
+        data_type: number(12, 2)
+        data_tests: *non_negative_money
+      - name: has_pending_refund
+        description: True while a refund ticket is still pending.
+        data_type: boolean
       - name: net_contribution_margin
-        description: EUR. CDEBite's take minus what the order cost CDEBite.
+        description: EUR. CDEBite's take minus what the order cost CDEBite. NULL while open.
+        data_type: number(12, 2)
+      - name: _changed_at
+        description: Newest time any input of this order changed in bronze. The next run starts after the largest one.
+        data_type: timestamp_tz
+        constraints: [{type: not_null}]
 
   - name: fct_order_items
     description: One row per order item line.
+    data_tests:
+      - dbt_expectations.expect_table_row_count_to_be_between: *never_empty
+      - dbt_utils.expression_is_true:
+          name: fct_order_items_line_total_is_quantity_times_price
+          arguments:
+            expression: "line_total = quantity * unit_price"
+      - dbt_utils.equal_rowcount:
+          arguments:
+            compare_model: ref('int_order_items__current')
     columns:
       - name: order_item_id
-        data_tests: [unique, not_null]
+        description: The item line's ID in the app database. Grain and merge key.
+        data_type: varchar
+        constraints: [{type: not_null}, {type: primary_key}]
+        data_tests: [unique]
+      - name: order_id
+        description: The order the line belongs to.
+        data_type: varchar
+        constraints: [{type: not_null}]
+        data_tests:
+          - relationships:
+              arguments: {to: ref('fct_orders'), field: order_id}
+      - name: date_key
+        description: Lisbon date the order was placed.
+        data_type: number(8, 0)
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('dim_date'), field: date_key}
+      - name: city_key
+        description: City of the restaurant.
+        data_type: varchar
+        constraints: [{type: not_null}]
+      - name: user_key
+        description: The customer.
+        data_type: varchar
+        constraints: [{type: not_null}]
       - name: restaurant_key
+        description: The restaurant version valid when the order was placed.
+        data_type: varchar
+        constraints: [{type: not_null}]
         data_tests:
           - relationships:
               arguments: {to: ref('dim_restaurants'), field: restaurant_key}
+      - name: item_name
+        description: Menu item name.
+        data_type: varchar
+      - name: item_category
+        description: Menu category of the item.
+        data_type: varchar
+      - name: quantity
+        description: How many of the item.
+        data_type: number(10, 0)
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 1}
+      - name: unit_price
+        description: EUR per item.
+        data_type: number(12, 2)
+        data_tests: *non_negative_money
+      - name: line_total
+        description: EUR, quantity x unit price.
+        data_type: number(12, 2)
+      - name: created_at
+        description: When the line was added (UTC).
+        data_type: timestamp_tz
+      - name: _changed_at
+        description: When this line's current content first reached bronze.
+        data_type: timestamp_tz
+        constraints: [{type: not_null}]
 
   - name: fct_payments
-    description: One row per payment attempt.
+    description: One row per payment attempt. A failed attempt followed by a retry is two rows.
+    data_tests:
+      - dbt_expectations.expect_table_row_count_to_be_between: *never_empty
+      - dbt_utils.equal_rowcount:
+          arguments:
+            compare_model: ref('int_payments__current')
     columns:
       - name: payment_id
-        data_tests: [unique, not_null]
-      - name: date_key
+        description: The attempt's ID in the app database. Grain and merge key.
+        data_type: varchar
+        constraints: [{type: not_null}, {type: primary_key}]
+        data_tests: [unique]
+      - name: order_id
+        description: The order being paid.
+        data_type: varchar
+        constraints: [{type: not_null}]
         data_tests:
           - relationships:
+              arguments: {to: ref('fct_orders'), field: order_id}
+      - name: date_key
+        description: Lisbon date of the attempt.
+        data_type: number(8, 0)
+        data_tests:
+          - not_null
+          - relationships:
               arguments: {to: ref('dim_date'), field: date_key}
+      - name: city_key
+        description: City of the restaurant.
+        data_type: varchar
+        constraints: [{type: not_null}]
+      - name: user_key
+        description: The customer.
+        data_type: varchar
+        constraints: [{type: not_null}]
+      - name: restaurant_key
+        description: The restaurant version valid when the order was placed.
+        data_type: varchar
+        constraints: [{type: not_null}]
+      - name: payment_method
+        description: card, bank_transfer, cash_on_delivery or wallet.
+        data_type: varchar
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["card", "bank_transfer", "cash_on_delivery", "wallet"]
+      - name: payment_status
+        description: succeeded or failed.
+        data_type: varchar
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["succeeded", "failed"]
+      - name: is_success
+        description: True when the attempt went through.
+        data_type: boolean
+      - name: attempt_number
+        description: 1 for the first attempt on the order, 2 for the first retry, and so on.
+        data_type: number(10, 0)
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 1}
+      - name: is_retry
+        description: True from the second attempt on.
+        data_type: boolean
+      - name: amount
+        description: EUR charged in this attempt.
+        data_type: number(12, 2)
+        data_tests: *non_negative_money
+      - name: currency
+        description: Always EUR today.
+        data_type: varchar
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["EUR"]
+      - name: created_at
+        description: When the attempt started (UTC).
+        data_type: timestamp_tz
+      - name: updated_at
+        description: Last change to the attempt in the app database (UTC).
+        data_type: timestamp_tz
+      - name: _changed_at
+        description: When this attempt's current content first reached bronze.
+        data_type: timestamp_tz
+        constraints: [{type: not_null}]
 
   - name: fct_app_events
     description: One row per app event with its funnel step (1 app_opened to 5 order_placed).
+    data_tests:
+      - dbt_expectations.expect_table_row_count_to_be_between: *never_empty
+      - dbt_utils.equal_rowcount:
+          arguments:
+            compare_model: ref('int_app_events__deduped')
     columns:
       - name: event_id
-        data_tests: [unique, not_null]
-      - name: funnel_step
-        data_tests: [not_null]
+        description: The event's ID from the app. Grain and merge key.
+        data_type: varchar
+        constraints: [{type: not_null}, {type: primary_key}]
+        data_tests: [unique]
+      - name: session_id
+        description: App session the event belongs to.
+        data_type: varchar
+      - name: date_key
+        description: Lisbon date of the event.
+        data_type: number(8, 0)
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('dim_date'), field: date_key}
+      - name: city_key
+        description: City the app reported.
+        data_type: varchar
+        constraints: [{type: not_null}]
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_city'), field: city_key}
       - name: user_key
+        description: The customer, '-1' when the app sent no user.
+        data_type: varchar
+        constraints: [{type: not_null}]
         data_tests:
           - relationships:
               arguments: {to: ref('dim_users'), field: user_key}
+      - name: restaurant_key
+        description: The restaurant version valid at event time, '-1' when the event has no restaurant.
+        data_type: varchar
+        constraints: [{type: not_null}]
       - name: promo_key
+        description: Promo code on the event, '-1' for none.
+        data_type: varchar
+        constraints: [{type: not_null}]
         data_tests:
           - relationships:
               arguments: {to: ref('dim_promotions'), field: promo_key}
+      - name: order_id
+        description: The order placed, on order_placed events.
+        data_type: varchar
+      - name: event_name
+        description: app_opened, restaurant_viewed, item_added, checkout_started or order_placed.
+        data_type: varchar
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["app_opened", "restaurant_viewed", "item_added", "checkout_started", "order_placed"]
+      - name: funnel_step
+        description: 1 (app_opened) to 5 (order_placed), for funnel charts.
+        data_type: number(1, 0)
+        constraints: [{type: not_null}]
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 1, max_value: 5}
+      - name: device_platform
+        description: android, ios or web.
+        data_type: varchar
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["android", "ios", "web"]
+      - name: app_version
+        description: App version that sent the event.
+        data_type: varchar
+      - name: event_at
+        description: When it happened on the device (UTC).
+        data_type: timestamp_tz
+      - name: ingested_at
+        description: When the event pipeline received it (UTC).
+        data_type: timestamp_tz
+      - name: ingest_lag_seconds
+        description: Seconds from event to ingest.
+        data_type: number(12, 0)
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: event_hour_lisbon
+        description: Hour of day of the event, Lisbon time (0 to 23).
+        data_type: number(2, 0)
+      - name: cart_value
+        description: EUR in the cart, on cart events.
+        data_type: number(12, 2)
+        data_tests: *non_negative_money
+      - name: item_count
+        description: Items in the cart, on cart events.
+        data_type: number(10, 0)
+      - name: _changed_at
+        description: When this event first reached bronze.
+        data_type: timestamp_tz
+        constraints: [{type: not_null}]
 
   - name: fct_deliveries
     description: One row per order with GPS pings (distance, timing, battery).
+    data_tests:
+      - dbt_expectations.expect_table_row_count_to_be_between: *never_empty
+      - dbt_utils.expression_is_true:
+          name: fct_deliveries_last_ping_after_first
+          arguments:
+            expression: "last_ping_at >= first_ping_at"
+      - dbt_utils.equal_rowcount:
+          arguments:
+            compare_model: ref('int_deliveries__from_pings')
     columns:
       - name: order_id
-        data_tests: [unique, not_null]
+        description: The order the courier was delivering. Grain and merge key.
+        data_type: varchar
+        constraints: [{type: not_null}, {type: primary_key}]
+        data_tests:
+          - unique
+          - relationships:
+              arguments: {to: ref('fct_orders'), field: order_id}
+      - name: date_key
+        description: Lisbon date the order was placed (first ping when the order is missing).
+        data_type: number(8, 0)
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('dim_date'), field: date_key}
+      - name: city_key
+        description: City of the restaurant.
+        data_type: varchar
+        constraints: [{type: not_null}]
+      - name: user_key
+        description: The customer.
+        data_type: varchar
+        constraints: [{type: not_null}]
+      - name: restaurant_key
+        description: The restaurant version valid when the order was placed.
+        data_type: varchar
+        constraints: [{type: not_null}]
       - name: courier_key
+        description: The courier who sent the pings.
+        data_type: varchar
+        constraints: [{type: not_null}]
         data_tests:
           - relationships:
               arguments: {to: ref('dim_couriers'), field: courier_key}
+      - name: ping_count
+        description: Pings kept after dropping repeats.
+        data_type: number(10, 0)
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 1}
+      - name: duplicate_pings_dropped
+        description: Pings the phone sent twice, dropped in silver.
+        data_type: number(10, 0)
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+      - name: first_ping_at
+        description: First ping (UTC).
+        data_type: timestamp_tz
+      - name: last_ping_at
+        description: Last ping (UTC).
+        data_type: timestamp_tz
+      - name: tracked_minutes
+        description: First to last ping.
+        data_type: number(10, 2)
+      - name: distance_km
+        description: Straight-line distance between consecutive pings, added up, km.
+        data_type: number(10, 3)
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 100}
+              config: {severity: warn}
+      - name: avg_speed_kmh
+        description: Average speed the phone reported, km/h.
+        data_type: number(8, 2)
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 120}
+              config: {severity: warn}
+      - name: min_battery_pct
+        description: Lowest phone battery during the trip, percent.
+        data_type: number(5, 2)
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 100}
+              config: {severity: warn}
+      - name: worst_accuracy_m
+        description: Worst GPS accuracy reported, metres.
+        data_type: number(10, 2)
+      - name: _changed_at
+        description: When the newest of the order's pings first reached bronze.
+        data_type: timestamp_tz
+        constraints: [{type: not_null}]
 
   - name: fct_courier_shifts
     description: One row per courier shift with orders delivered and pay.
+    data_tests:
+      - dbt_expectations.expect_table_row_count_to_be_between: *never_empty
+      - dbt_utils.expression_is_true:
+          name: fct_courier_shifts_end_after_start
+          arguments:
+            expression: "shift_end_at > shift_start_at"
+      - dbt_utils.expression_is_true:
+          name: fct_courier_shifts_peak_orders_within_orders
+          arguments:
+            expression: "orders_delivered >= peak_orders"
+      - dbt_utils.expression_is_true:
+          name: fct_courier_shifts_total_is_base_plus_bonus
+          arguments:
+            expression: "total_pay = base_pay + bonus_pay"
+      - dbt_utils.equal_rowcount:
+          arguments:
+            compare_model: ref('int_courier_shifts__current')
     columns:
       - name: shift_id
-        data_tests: [unique, not_null]
+        description: The shift's ID in the shifts sheet. Grain and merge key.
+        data_type: varchar
+        constraints: [{type: not_null}, {type: primary_key}]
+        data_tests: [unique]
+      - name: date_key
+        description: Lisbon date the shift started.
+        data_type: number(8, 0)
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('dim_date'), field: date_key}
+      - name: city_key
+        description: City of the shift.
+        data_type: varchar
+        constraints: [{type: not_null}]
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_city'), field: city_key}
       - name: courier_key
+        description: The courier.
+        data_type: varchar
+        constraints: [{type: not_null}]
         data_tests:
           - relationships:
               arguments: {to: ref('dim_couriers'), field: courier_key}
+      - name: vehicle_type
+        description: Vehicle used on the shift.
+        data_type: varchar
+      - name: shift_start_at
+        description: Shift start (UTC; typed in Lisbon time in the sheet).
+        data_type: timestamp_tz
+      - name: shift_end_at
+        description: Shift end (UTC).
+        data_type: timestamp_tz
+      - name: shift_hours
+        description: Hours worked.
+        data_type: number(6, 2)
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 16}
+              config: {severity: warn}
+      - name: base_hourly_rate
+        description: EUR per hour for the shift.
+        data_type: number(8, 2)
+        data_tests: *non_negative_money
+      - name: peak_bonus_per_order
+        description: EUR per order delivered in a peak hour.
+        data_type: number(8, 2)
+        data_tests: *non_negative_money
+      - name: orders_delivered
+        description: Orders the courier delivered inside the shift.
+        data_type: number(10, 0)
+      - name: peak_orders
+        description: Of those, delivered in a peak hour.
+        data_type: number(10, 0)
+      - name: base_pay
+        description: EUR, hours x hourly rate.
+        data_type: number(12, 2)
+        data_tests: *non_negative_money
+      - name: bonus_pay
+        description: EUR, peak orders x bonus.
+        data_type: number(12, 2)
+        data_tests: *non_negative_money
+      - name: total_pay
+        description: EUR, base + bonus.
+        data_type: number(12, 2)
+      - name: pay_charged_to_orders
+        description: EUR charged to the orders delivered inside the shift (their courier_cost).
+        data_type: number(12, 2)
+      - name: pay_not_charged_to_orders
+        description: EUR of the shift's pay no order carries (idle or waiting time). Negative when orders took longer than the shift.
+        data_type: number(12, 2)
+      - name: _changed_at
+        description: Newest change to the shift or to an order delivered in it.
+        data_type: timestamp_tz
+        constraints: [{type: not_null}]
 
   - name: fct_refunds
     description: One row per support ticket.
+    data_tests:
+      - dbt_expectations.expect_table_row_count_to_be_between: *never_empty
+      - dbt_utils.expression_is_true:
+          name: fct_refunds_is_approved_matches_status
+          arguments:
+            expression: "is_approved = (status = 'approved')"
+      - dbt_utils.equal_rowcount:
+          arguments:
+            compare_model: ref('int_refunds__current')
     columns:
       - name: ticket_id
-        data_tests: [unique, not_null]
+        description: The ticket's ID in the support sheet. Grain and merge key.
+        data_type: varchar
+        constraints: [{type: not_null}, {type: primary_key}]
+        data_tests: [unique]
+      - name: order_id
+        description: The order the ticket is about.
+        data_type: varchar
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('fct_orders'), field: order_id}
+      - name: date_key
+        description: Lisbon date the ticket was opened.
+        data_type: number(8, 0)
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('dim_date'), field: date_key}
+      - name: city_key
+        description: City of the restaurant.
+        data_type: varchar
+        constraints: [{type: not_null}]
       - name: user_key
+        description: The customer.
+        data_type: varchar
+        constraints: [{type: not_null}]
         data_tests:
           - relationships:
               arguments: {to: ref('dim_users'), field: user_key}
+      - name: restaurant_key
+        description: The restaurant version valid when the order was placed.
+        data_type: varchar
+        constraints: [{type: not_null}]
+      - name: courier_key
+        description: The courier who delivered the order.
+        data_type: varchar
+        constraints: [{type: not_null}]
+      - name: reason
+        description: cold_food, wrong_order, missing_item or late_delivery.
+        data_type: varchar
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["cold_food", "wrong_order", "missing_item", "late_delivery"]
+      - name: status
+        description: approved or pending.
+        data_type: varchar
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["approved", "pending"]
+      - name: is_approved
+        description: True when the refund was approved.
+        data_type: boolean
+      - name: refund_amount
+        description: EUR asked for (paid when approved).
+        data_type: number(12, 2)
+        data_tests: *non_negative_money
+      - name: created_at
+        description: When the ticket was opened (UTC; typed in Lisbon time in the sheet).
+        data_type: timestamp_tz
+      - name: hours_from_delivery
+        description: Hours from delivery to ticket. NULL for undelivered orders.
+        data_type: number(10, 2)
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0}
+              config: {severity: warn}
+      - name: _changed_at
+        description: When this ticket's current content first reached bronze.
+        data_type: timestamp_tz
+        constraints: [{type: not_null}]

@@ -51,3 +51,35 @@ cde_bite:
       threads: 4
       query_tag: '{"app": "cdebite-dbt", "target": "prod"}'
       reuse_connections: true
+
+# Elementary's CLI (edr) reads the test and run history from the ELEMENTARY schema of
+# the same database, signed in the same way.
+#   uv run --no-sync edr report --profiles-dir . --profile-target dev
+elementary:
+  target: "{{ env_var('DBT_TARGET', 'dev') }}"
+  outputs:
+    dev:
+      type: snowflake
+      account: "{{ env_var('SNOWFLAKE_ACCOUNT') }}"
+      user: "{{ env_var('SNOWFLAKE_USER') }}"
+      authenticator: workload_identity
+      workload_identity_provider: AWS
+      role: TRANSFORMER
+      warehouse: "{{ env_var('SNOWFLAKE_WAREHOUSE', '') or 'CDEBITE_WH' }}"
+      database: CDEBITE_DEV
+      schema: "DBT_{{ env_var('DBT_DEV_NAME', 'TOSIN') | upper }}_ELEMENTARY"
+      threads: 4
+      query_tag: '{"app": "cdebite-elementary", "target": "dev"}'
+
+    prod:
+      type: snowflake
+      account: "{{ env_var('SNOWFLAKE_ACCOUNT') }}"
+      user: "{{ env_var('SNOWFLAKE_USER') }}"
+      authenticator: workload_identity
+      workload_identity_provider: AWS
+      role: TRANSFORMER
+      warehouse: "{{ env_var('SNOWFLAKE_WAREHOUSE', '') or 'CDEBITE_WH' }}"
+      database: CDEBITE_PROD
+      schema: ELEMENTARY
+      threads: 4
+      query_tag: '{"app": "cdebite-elementary", "target": "prod"}'

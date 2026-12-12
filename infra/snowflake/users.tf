@@ -48,3 +48,27 @@ resource "snowflake_grant_account_role" "airflow_host" {
   role_name = snowflake_account_role.this[each.key].name
   user_name = snowflake_service_user.airflow_host.name
 }
+
+# Pull request dbt builds. GitHub Actions gets a short-lived OIDC session on the
+# cdebite-github-dbt AWS role (pull requests from my own repo only, no AWS permissions),
+# and Snowflake maps that role to this user. No network policy: GitHub's runner addresses
+# change all the time, and the only way in is that role.
+resource "snowflake_service_user" "ci_dbt" {
+  name                           = "CI_DBT"
+  comment                        = "Pull request dbt builds from GitHub Actions. Workload identity, no password. ${local.managed}"
+  default_role                   = snowflake_account_role.this["CI_TRANSFORMER"].name
+  default_warehouse              = snowflake_warehouse.main.name
+  default_secondary_roles_option = "NONE"
+
+  default_workload_identity {
+    aws {
+      # The CI roles have no IAM path, so the account ID comes from any of my role ARNs.
+      arn = "arn:aws:iam::${split(":", local.iam.airflow_host_role_arn)[4]}:role/${var.ci_dbt_role_name}"
+    }
+  }
+}
+
+resource "snowflake_grant_account_role" "ci_dbt" {
+  role_name = snowflake_account_role.this["CI_TRANSFORMER"].name
+  user_name = snowflake_service_user.ci_dbt.name
+}

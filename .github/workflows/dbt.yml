@@ -1,0 +1,175 @@
+# dbt on pull requests, against real Snowflake data.
+#   Opened or updated: build only the models the pull request changes, plus everything
+#     downstream of them, with their tests, into CDEBITE_CI.PR_<number>_* schemas. Models
+#     it didn't change are read from production instead of rebuilt (dbt "slim CI": state
+#     comparison with main's manifest, and --defer). If no model, test, seed or macro a
+#     model uses changed, nothing signs in and the check passes in about a minute.
+#   Closed (merged or not): drop every PR_<number>* schema it built.
+# Sign-in: a short-lived OIDC session on cdebite-github-dbt (pull requests from my own repo
+# only, no AWS permissions), which Snowflake maps to the CI_DBT user (workload identity).
+# CI_DBT's role reads bronze, audit and production, and can only build in CDEBITE_CI, so
+# unreviewed code never writes anywhere else. No Snowflake password or key exists.
+name: dbt
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+
+permissions:
+  contents: read
+
+# A new push cancels the PR's running build; closing it cancels the build, then cleans up.
+concurrency:
+  group: dbt-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  UV_VERSION: "0.13.13"
+  AWS_REGION: eu-central-1
+  # Not secrets: my account identifier and the user CI signs in as.
+  SNOWFLAKE_ACCOUNT: ZKFALNQ-WD90724
+  SNOWFLAKE_USER: CI_DBT
+  SNOWFLAKE_WAREHOUSE: CDEBITE_WH
+  DBT_TARGET: ci
+  PR_NUMBER: ${{ github.event.pull_request.number }}
+  DBT_SEND_ANONYMOUS_USAGE_STATS: "false"
+
+jobs:
+  dbt-pr-build:
+    name: dbt-pr-build
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write # lets the job request an OIDC token for AWS
+    defaults:
+      run:
+        working-directory: dbt
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2 # the PR's merge commit and main
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: dbt/uv.lock
+
+      # What production runs: main as it is now, parsed for the prod target. Parsing needs
+      # no Snowflake sign-in. Its manifest tells dbt what changed and where production
+      # keeps the models this PR leaves alone.
+      - name: Production manifest from main
+        run: |
+          git worktree add --quiet "$RUNNER_TEMP/main" HEAD^1
+          cd "$RUNNER_TEMP/main/dbt"
+          uv sync --locked --quiet
+          uv run --no-sync dbt deps --quiet
+          DBT_TARGET=prod uv run --no-sync dbt parse --no-partial-parse --quiet
+          mkdir -p "$GITHUB_WORKSPACE/dbt/prod-state"
+          cp target/manifest.json "$GITHUB_WORKSPACE/dbt/prod-state/"
+
+      - name: Pick what to build
+        id: select
+        run: |
+          uv sync --locked --quiet
+          uv run --no-sync dbt deps --quiet
+          uv run --no-sync dbt --quiet ls --select state:modified+ --state prod-state \
+            --resource-type model seed snapshot test unit_test > "$RUNNER_TEMP/selected.txt"
+          n=$(grep -c . "$RUNNER_TEMP/selected.txt" || true)
+          echo "count=$n" >> "$GITHUB_OUTPUT"
+          if [[ "$n" == "0" ]]; then
+            echo "No model, test, seed or macro a model uses changed. Nothing to build in Snowflake."
+          else
+            echo "$n nodes to build (changed, and everything downstream):"
+            cat "$RUNNER_TEMP/selected.txt"
+          fi
+
+      - name: Sign in to AWS (OIDC)
+        if: steps.select.outputs.count != '0'
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ secrets.AWS_DBT_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      # Elementary's on-run-end hooks record every result in PR_<number>_ELEMENTARY, so its
+      # own tables come first, the same as in production.
+      - name: Build Elementary's tables
+        if: steps.select.outputs.count != '0'
+        run: uv run --no-sync dbt run --select package:elementary
+
+      - name: Build and test the changes in CDEBITE_CI.PR_${{ env.PR_NUMBER }}_*
+        if: steps.select.outputs.count != '0'
+        run: uv run --no-sync dbt build --select state:modified+ --state prod-state --defer
+
+      - name: Summary
+        if: always() && steps.select.outputs.count != '0'
+        run: |
+          [[ -f target/run_results.json ]] || exit 0
+          {
+            echo "### dbt build for PR $PR_NUMBER"
+            echo
+            echo "Schemas: \`CDEBITE_CI.PR_${PR_NUMBER}_*\` (dropped when the PR closes)"
+            echo
+            echo "| Status | Count |"
+            echo "|---|---|"
+            jq -r '[.results[] | select(.unique_id | startswith("model.elementary") or startswith("operation.") | not) | .status]
+              | group_by(.) | .[] | "| \(.[0]) | \(length) |"' target/run_results.json
+            echo
+            failed=$(jq -r '.results[] | select(.status == "error" or .status == "fail") | "- `\(.unique_id)`: \(.message // "" | gsub("\n"; " ") | .[0:200])"' target/run_results.json)
+            [[ -n "$failed" ]] && { echo "Failures:"; echo "$failed"; }
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the run results
+        if: always() && steps.select.outputs.count != '0'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dbt-pr-${{ env.PR_NUMBER }}
+          path: |
+            dbt/target/run_results.json
+            dbt/logs/dbt.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  dbt-pr-cleanup:
+    name: dbt-pr-cleanup
+    if: github.event.action == 'closed'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: dbt
+    steps:
+      # main, not the PR: a merged PR's merge ref may already be gone, and main's macro
+      # is the reviewed one.
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.ref }}
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: dbt/uv.lock
+
+      - name: Sign in to AWS (OIDC)
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ secrets.AWS_DBT_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Drop the PR's schemas
+        run: |
+          uv sync --locked --quiet
+          uv run --no-sync dbt deps --quiet
+          uv run --no-sync dbt run-operation drop_pr_schemas --args "{pr_number: $PR_NUMBER}"

@@ -59,6 +59,12 @@ variable "ecr_repository_name" {
   default     = "cdebite-airflow"
 }
 
+variable "dbt_role_name" {
+  description = "Role pull request dbt builds sign in to Snowflake with. infra/snowflake maps the CI_DBT user to this name, so the two must match."
+  type        = string
+  default     = "cdebite-github-dbt"
+}
+
 variable "max_session_seconds" {
   description = "How long a CI session lasts. One hour is the shortest AWS allows and is plenty for a plan or apply."
   type        = number

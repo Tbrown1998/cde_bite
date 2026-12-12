@@ -61,8 +61,9 @@ declare -A WANT_SUBS=(
   [cdebite-github-plan]="${expected_prefix}:pull_request ${expected_prefix}:ref:refs/heads/main"
   [cdebite-github-apply]="${expected_prefix}:environment:production"
   [cdebite-github-image]="${expected_prefix}:ref:refs/heads/main"
+  [cdebite-github-dbt]="${expected_prefix}:pull_request"
 )
-for role in cdebite-github-plan cdebite-github-apply cdebite-github-image; do
+for role in cdebite-github-plan cdebite-github-apply cdebite-github-image cdebite-github-dbt; do
   r=$(aws iam get-role --role-name "$role" --output json 2>/dev/null)
   if [[ -z "$r" ]]; then fail "$role" "missing"; continue; fi
   b=$(jq -r '.Role.PermissionsBoundary.PermissionsBoundaryArn // "none"' <<<"$r")
@@ -127,6 +128,13 @@ expect cdebite-github-apply denied  kms:ScheduleKeyDeletion "$KEY_ARN"          
 expect cdebite-github-image allowed ecr:PutImage   "arn:aws:ecr:${REGION}:${acct}:repository/cdebite-airflow" "$REGION" "push to cdebite-airflow"
 expect cdebite-github-image denied  ecr:PutImage   "arn:aws:ecr:${REGION}:${acct}:repository/other" "$REGION" "push anywhere else"
 expect cdebite-github-image denied  s3:GetObject   "${S3}/ci/terraform.tfstate"         "$REGION" "read state"
+expect cdebite-github-dbt   denied  s3:GetObject   "${S3}/snowflake/terraform.tfstate"  "$REGION" "read state"
+expect cdebite-github-dbt   denied  s3:GetObject   "arn:aws:s3:::cdebite-landing-2ffeba90/x.parquet" "$REGION" "read landing files"
+expect cdebite-github-dbt   denied  ssm:GetParameter "arn:aws:ssm:${REGION}:${acct}:parameter/cdebite/shared/slack/alerts_webhook_url" "$REGION" "read SSM secrets"
+expect cdebite-github-dbt   denied  ecr:PutImage   "arn:aws:ecr:${REGION}:${acct}:repository/cdebite-airflow" "$REGION" "push images"
+n=$(aws iam list-attached-role-policies --role-name cdebite-github-dbt --query 'length(AttachedPolicies)' --output text 2>/dev/null)
+i=$(aws iam list-role-policies --role-name cdebite-github-dbt --query 'length(PolicyNames)' --output text 2>/dev/null)
+[[ "$n" == "0" && "$i" == "0" ]] && ok "dbt: no AWS permissions at all" "0 attached, 0 inline" || fail "dbt: no AWS permissions at all" "${n:-?} attached, ${i:-?} inline"
 
 echo "== GitHub: production environment and secrets"
 env_json=$(gh api "repos/$REPO/environments/production" 2>/dev/null)
@@ -155,7 +163,7 @@ if [[ -z "$rc" ]]; then
   fail "ruleset protect-main: required_status_checks" "missing"
 else
   [[ "$(jq -r .strict_required_status_checks_policy <<<"$rc")" == "true" ]] && ok "branch must be up to date with main" || fail "branch must be up to date with main"
-  for c in quality-gates secret-scan terraform-plan; do
+  for c in quality-gates secret-scan terraform-plan image-build dbt-pr-build; do
     app=$(jq -r --arg c "$c" '.required_status_checks[] | select(.context==$c) | .integration_id' <<<"$rc")
     [[ "$app" == "$ACTIONS_APP_ID" ]] && ok "required check $c" "from GitHub Actions only" || fail "required check $c" "${app:-missing}"
   done

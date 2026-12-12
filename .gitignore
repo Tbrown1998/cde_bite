@@ -31,6 +31,7 @@ override.tf.json
 
 # ---- dbt ----
 dbt/target/
+dbt/prod-state/
 dbt/dbt_packages/
 dbt/logs/
 dbt/edr_target/

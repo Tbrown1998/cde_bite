@@ -36,8 +36,11 @@ locals {
   image_subjects = [
     "${local.sub_prefix}:ref:refs/heads/main", # images are pushed from main only
   ]
+  dbt_subjects = [
+    "${local.sub_prefix}:pull_request", # dbt builds a pull request's changes, then drops them
+  ]
 
-  ci_role_names = ["cdebite-github-plan", "cdebite-github-apply", "cdebite-github-image"]
+  ci_role_names = ["cdebite-github-plan", "cdebite-github-apply", "cdebite-github-image", var.dbt_role_name]
 }
 
 # AWS no longer checks thumbprints for GitHub's OIDC endpoint (it trusts the
@@ -52,6 +55,7 @@ data "aws_iam_policy_document" "trust" {
     plan  = local.plan_subjects
     apply = local.apply_subjects
     image = local.image_subjects
+    dbt   = local.dbt_subjects
   }
 
   statement {
@@ -97,6 +101,19 @@ resource "aws_iam_role" "image" {
   name                 = "cdebite-github-image"
   description          = "CD image push from main to my ECR repository"
   assume_role_policy   = data.aws_iam_policy_document.trust["image"].json
+  permissions_boundary = aws_iam_policy.ci_boundary.arn
+  max_session_duration = var.max_session_seconds
+}
+
+# Signs pull request dbt builds in to Snowflake, and nothing else. It has no AWS
+# permissions at all: Snowflake's workload identity only needs a signed
+# sts:GetCallerIdentity call, which AWS allows for every role. Snowflake maps this
+# role's name to the CI_DBT user (infra/snowflake), whose role can build only in
+# CDEBITE_CI and read bronze and production, never write them.
+resource "aws_iam_role" "dbt" {
+  name                 = var.dbt_role_name
+  description          = "Pull request dbt builds: signs in to Snowflake as CI_DBT. No AWS permissions."
+  assume_role_policy   = data.aws_iam_policy_document.trust["dbt"].json
   permissions_boundary = aws_iam_policy.ci_boundary.arn
   max_session_duration = var.max_session_seconds
 }

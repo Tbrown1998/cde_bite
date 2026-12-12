@@ -20,6 +20,11 @@ extract = [
     "pydantic>=2.11",
     "pyyaml>=6.0",
 ]
+# My bronze loader (load/). Like the extract group it runs inside Airflow's own Python,
+# so the Snowflake connector stays on the version Airflow's constraints pin.
+load = [
+    "snowflake-connector-python>=4.8,<4.9",
+]
 dev = [
     "pre-commit>=4.7",
     "pytest>=9.0",
@@ -38,8 +43,8 @@ profiling = [
 [tool.uv]
 # This repo is an application, not a library I publish, so uv shouldn't try to build it.
 package = false
-# `uv sync` and `uv run` install my tools and the extract pipelines by default.
-default-groups = ["dev", "extract"]
+# `uv sync` and `uv run` install my tools, the extract pipelines and the bronze loader by default.
+default-groups = ["dev", "extract", "load"]
 
 [tool.ruff]
 target-version = "py312"
@@ -54,6 +59,11 @@ select = ["E", "W", "F", "I", "B", "UP", "S", "SIM"]
 "tests/**" = ["S101"]
 # Profiling builds SQL from my own table and column names, never from outside input
 "analysis/**" = ["S608"]
+# The bronze loader builds COPY and DDL from registry names, each checked against a strict
+# identifier pattern first (load/bronze.py _ident and _path). Values always go in as binds.
+"load/bronze.py" = ["S608"]
+# My bronze check queries my own tables by name; values go in as binds.
+"scripts/check_bronze.py" = ["S608"]
 # Long SQL lines in notebooks read better unwrapped
 "analysis/**/*.ipynb" = ["E501"]
 

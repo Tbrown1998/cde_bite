@@ -37,12 +37,13 @@ flowchart LR
 | Service user | `AIRFLOW_HOST` | Workload identity (AWS role `cdebite-airflow-host`), roles `LOADER` and `TRANSFORMER`, default `TRANSFORMER`, no secondary roles, network policy `AIRFLOW_HOST_ONLY` |
 | Network policy | `AIRFLOW_HOST_ONLY` | Allows only rule `CDEBITE_ADMIN.NETWORK.AIRFLOW_EGRESS_IP` (my NAT gateway's Elastic IP, read from the network stack) |
 | Storage integration | `CDEBITE_LANDING_S3` | Role `cdebite-snowflake-landing`, my external ID from the iam stack, allowed location: the landing bucket only |
+| File format | `CDEBITE_RAW.LANDING.PARQUET_FILES` | Parquet with logical types on, used by the bronze loader (`load/`) for INFER_SCHEMA and COPY INTO; only `LOADER` may use it |
 
 ## Who can do what
 
 | Role | Used by | Can | Can't |
 |---|---|---|---|
-| `LOADER` | Airflow (loads) | Use the warehouse; read the landing stage; create tables in `RAW.BRONZE` and `RAW.AUDIT` and write to the tables it owns | Read or write `PROD`, `DEV`, `CI`; create stages or integrations |
+| `LOADER` | Airflow (loads) | Use the warehouse; read the landing stage and its file format; create tables in `RAW.BRONZE` and `RAW.AUDIT` and write to the tables it owns | Read or write `PROD`, `DEV`, `CI`; create stages or integrations |
 | `TRANSFORMER` | Airflow (dbt), me while developing | Use the warehouse; read every table in `RAW.BRONZE` and `RAW.AUDIT`; create tables and views in `PROD.SILVER` and `PROD.GOLD`; create schemas in `PROD`, `DEV` and `CI` | Read the landing stage; write bronze or audit |
 | `REPORTER` | Power BI | Use the warehouse; read every table and view in `PROD.GOLD` and every table in `RAW.AUDIT` | Read bronze or silver; write anything |
 

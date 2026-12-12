@@ -1,0 +1,53 @@
+# How dbt signs in to Snowflake. No password or key anywhere: the connector signs a
+# request with my current AWS credentials and Snowflake maps the AWS role to a user
+# (workload identity federation).
+#   laptop        SNOWFLAKE_USER=LAPTOP_ADMIN   (after: eval "$(aws configure export-credentials --format env)")
+#   Airflow host  SNOWFLAKE_USER=AIRFLOW_HOST
+# Every target runs as TRANSFORMER, the only role allowed to build silver and gold.
+cde_bite:
+  target: "{{ env_var('DBT_TARGET', 'dev') }}"
+  outputs:
+    # My development builds: CDEBITE_DEV.DBT_<name>_SILVER and _GOLD (transient database).
+    dev:
+      type: snowflake
+      account: "{{ env_var('SNOWFLAKE_ACCOUNT') }}"
+      user: "{{ env_var('SNOWFLAKE_USER') }}"
+      authenticator: workload_identity
+      workload_identity_provider: AWS
+      role: TRANSFORMER
+      warehouse: "{{ env_var('SNOWFLAKE_WAREHOUSE', '') or 'CDEBITE_WH' }}"
+      database: CDEBITE_DEV
+      schema: "DBT_{{ env_var('DBT_DEV_NAME', 'TOSIN') | upper }}"
+      threads: 4
+      query_tag: '{"app": "cdebite-dbt", "target": "dev"}'
+      reuse_connections: true
+
+    # Pull request builds: CDEBITE_CI.PR_<number>_SILVER and _GOLD.
+    ci:
+      type: snowflake
+      account: "{{ env_var('SNOWFLAKE_ACCOUNT') }}"
+      user: "{{ env_var('SNOWFLAKE_USER') }}"
+      authenticator: workload_identity
+      workload_identity_provider: AWS
+      role: TRANSFORMER
+      warehouse: "{{ env_var('SNOWFLAKE_WAREHOUSE', '') or 'CDEBITE_WH' }}"
+      database: CDEBITE_CI
+      schema: "PR_{{ env_var('PR_NUMBER', '0') }}"
+      threads: 4
+      query_tag: '{"app": "cdebite-dbt", "target": "ci"}'
+      reuse_connections: true
+
+    # The daily production run from Airflow: CDEBITE_PROD.SILVER and GOLD.
+    prod:
+      type: snowflake
+      account: "{{ env_var('SNOWFLAKE_ACCOUNT') }}"
+      user: "{{ env_var('SNOWFLAKE_USER') }}"
+      authenticator: workload_identity
+      workload_identity_provider: AWS
+      role: TRANSFORMER
+      warehouse: "{{ env_var('SNOWFLAKE_WAREHOUSE', '') or 'CDEBITE_WH' }}"
+      database: CDEBITE_PROD
+      schema: SILVER
+      threads: 4
+      query_tag: '{"app": "cdebite-dbt", "target": "prod"}'
+      reuse_connections: true

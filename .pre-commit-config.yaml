@@ -37,6 +37,10 @@ repos:
     rev: 0.13.13
     hooks:
       - id: uv-lock                      # keeps uv.lock in step with pyproject.toml
+      - id: uv-lock                      # the same for dbt's own project
+        name: uv-lock (dbt)
+        args: [--project, dbt]
+        files: ^dbt/(pyproject\.toml|uv\.lock)$
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.17.6
     hooks:

@@ -1,0 +1,15 @@
+# dbt lives in its own uv project and virtual environment (dbt/.venv).
+# dbt-core 1.12 pins pathspec below 1.1, and Airflow 3.4's constraints pin 1.1.1,
+# so dbt can't share a Python environment with Airflow, dlt and the loader.
+[project]
+name = "cde-bite-dbt"
+version = "0.1.0"
+description = "dbt project for CDEBite: bronze sources, silver and gold on Snowflake"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "dbt-core>=1.12.8,<1.13",
+    "dbt-snowflake>=1.12.6,<1.13",
+]
+
+[tool.uv]
+package = false

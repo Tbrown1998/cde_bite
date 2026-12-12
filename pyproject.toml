@@ -4,10 +4,9 @@ version = "0.1.0"
 description = "CDEBite data platform: dlt, S3, Snowflake, dbt and Airflow on AWS"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
-dependencies = [
-    "dbt-core>=1.12,<1.13",
-    "dbt-snowflake>=1.12,<1.13",
-]
+# dbt is its own uv project in dbt/ (its own .venv): dbt-core 1.12 and Airflow 3.4 need
+# different versions of pathspec, so they can't share an environment.
+dependencies = []
 
 [dependency-groups]
 # My dlt pipelines. They run inside Airflow's own Python, so this group must install
@@ -64,6 +63,11 @@ select = ["E", "W", "F", "I", "B", "UP", "S", "SIM"]
 "load/bronze.py" = ["S608"]
 # My bronze check queries my own tables by name; values go in as binds.
 "scripts/check_bronze.py" = ["S608"]
+# My dbt check queries my own gold and silver tables by name, nothing from outside input.
+# Its SQL strings read better on one line each than split to fit 100 characters.
+"scripts/check_dbt.py" = ["S608", "E501"]
+# Lint-time stand-ins for dbt_utils macros: they build SQL text from my own model literals.
+"dbt/sqlfluff_libs/**" = ["S608"]
 # Long SQL lines in notebooks read better unwrapped
 "analysis/**/*.ipynb" = ["E501"]
 

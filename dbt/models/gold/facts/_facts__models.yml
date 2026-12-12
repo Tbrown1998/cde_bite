@@ -1,0 +1,127 @@
+version: 2
+
+# Facts. Each is incremental (merge on its key) and carries _changed_at, the watermark
+# the next run starts from. Every key points at a dimension row; '-1' means unknown.
+
+
+models:
+  - name: fct_orders
+    description: >
+      One row per order (accumulating snapshot) with status times, delays and money.
+      net_contribution_margin = commission + delivery fee - discount - courier cost -
+      approved refund for delivered orders; minus the approved refund for cancelled
+      orders; NULL while an order is still open.
+    data_tests:
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "subtotal_amount + delivery_fee - discount_amount = total_amount"
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "delivered_at >= placed_at"
+          config:
+            where: "delivered_at is not null"
+      - dbt_utils.equal_rowcount:
+          arguments:
+            compare_model: ref('int_orders__current')
+    columns:
+      - name: order_id
+        data_tests: [unique, not_null]
+      - name: date_key
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_date'), field: date_key}
+      - name: city_key
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_city'), field: city_key}
+      - name: user_key
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_users'), field: user_key}
+      - name: restaurant_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('dim_restaurants'), field: restaurant_key}
+      - name: contract_key
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_restaurant_contracts'), field: contract_key}
+      - name: courier_key
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_couriers'), field: courier_key}
+      - name: promo_key
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_promotions'), field: promo_key}
+      - name: payment_attempts
+        description: Payment attempts on the order. No order may have two successful ones.
+      - name: net_contribution_margin
+        description: EUR. CDEBite's take minus what the order cost CDEBite.
+
+  - name: fct_order_items
+    description: One row per order item line.
+    columns:
+      - name: order_item_id
+        data_tests: [unique, not_null]
+      - name: restaurant_key
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_restaurants'), field: restaurant_key}
+
+  - name: fct_payments
+    description: One row per payment attempt.
+    columns:
+      - name: payment_id
+        data_tests: [unique, not_null]
+      - name: date_key
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_date'), field: date_key}
+
+  - name: fct_app_events
+    description: One row per app event with its funnel step (1 app_opened to 5 order_placed).
+    columns:
+      - name: event_id
+        data_tests: [unique, not_null]
+      - name: funnel_step
+        data_tests: [not_null]
+      - name: user_key
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_users'), field: user_key}
+      - name: promo_key
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_promotions'), field: promo_key}
+
+  - name: fct_deliveries
+    description: One row per order with GPS pings (distance, timing, battery).
+    columns:
+      - name: order_id
+        data_tests: [unique, not_null]
+      - name: courier_key
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_couriers'), field: courier_key}
+
+  - name: fct_courier_shifts
+    description: One row per courier shift with orders delivered and pay.
+    columns:
+      - name: shift_id
+        data_tests: [unique, not_null]
+      - name: courier_key
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_couriers'), field: courier_key}
+
+  - name: fct_refunds
+    description: One row per support ticket.
+    columns:
+      - name: ticket_id
+        data_tests: [unique, not_null]
+      - name: user_key
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_users'), field: user_key}

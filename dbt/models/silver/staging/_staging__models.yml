@@ -1,0 +1,176 @@
+version: 2
+
+# Staging: one table per bronze table. Renames, casts and cleaning only; no joins, no
+# filters, every version of every row kept. Keys are not unique here on purpose
+# (a row lands again each time it changes); the intermediate models make them unique.
+
+models:
+  - name: stg_supabase__users
+    description: Users, every extracted version. Email trimmed and lower-cased; phone split into digits and extension.
+    columns:
+      - name: user_id
+        data_tests: [not_null]
+      - name: email
+        description: Trimmed, lower case. Personal data, silver only.
+      - name: phone_digits
+        description: Phone number with everything but digits removed, extension cut off first.
+      - name: account_status
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["active", "suspended", "deleted"]
+
+  - name: stg_supabase__restaurants
+    description: Restaurants, every extracted version.
+    columns:
+      - name: restaurant_id
+        data_tests: [not_null]
+
+  - name: stg_supabase__orders
+    description: Orders, every extracted version. Promo code trimmed and lower-cased.
+    columns:
+      - name: order_id
+        data_tests: [not_null]
+      - name: order_status
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["placed", "preparing", "picked_up", "delivered", "cancelled"]
+
+  - name: stg_supabase__order_items
+    description: Order item lines.
+    columns:
+      - name: order_item_id
+        data_tests: [not_null]
+
+  - name: stg_supabase__payments
+    description: Payment attempts, every extracted version.
+    columns:
+      - name: payment_id
+        data_tests: [not_null]
+      - name: payment_status
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["succeeded", "failed"]
+      - name: payment_method
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["card", "bank_transfer", "cash_on_delivery", "wallet"]
+      - name: currency
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["EUR"]
+
+  - name: stg_supabase__couriers
+    description: Couriers, one full copy per extract.
+    columns:
+      - name: courier_id
+        data_tests: [not_null]
+      - name: vehicle_type
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["scooter", "bicycle", "motorcycle"]
+
+  - name: stg_bootcamp_s3__app_events
+    description: App events with event_properties parsed into cart_value and item_count.
+    columns:
+      - name: event_id
+        data_tests: [not_null]
+      - name: event_name
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["app_opened", "restaurant_viewed", "item_added", "checkout_started", "order_placed"]
+      - name: device_platform
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["android", "ios", "web"]
+
+  - name: stg_bootcamp_s3__driver_gps_pings
+    description: GPS pings as received, retries included.
+    columns:
+      - name: ping_id
+        data_tests: [not_null]
+      - name: courier_status
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["delivering", "delivered"]
+      - name: latitude
+        data_tests:
+          - dbt_expectations.expect_column_values_to_be_between:
+              arguments:
+                min_value: 36
+                max_value: 43
+                row_condition: "latitude is not null"
+      - name: longitude
+        data_tests:
+          - dbt_expectations.expect_column_values_to_be_between:
+              arguments:
+                min_value: -10
+                max_value: -6
+                row_condition: "longitude is not null"
+
+  - name: stg_sheets__courier_shifts_incentives
+    description: Courier shifts. Lisbon text times converted to UTC.
+    columns:
+      - name: shift_id
+        data_tests: [not_null]
+      - name: shift_start_at
+        description: Shift start in UTC. NULL here means the sheet text didn't parse.
+        data_tests: [not_null]
+      - name: shift_end_at
+        data_tests: [not_null]
+
+  - name: stg_sheets__marketing_campaigns_promos
+    description: Promo codes. Codes lower case; target_city NULL means every city.
+    columns:
+      - name: campaign_promo_id
+        data_tests: [not_null]
+      - name: discount_type
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["percentage", "fixed_amount"]
+
+  - name: stg_sheets__restaurant_commission_contracts
+    description: Commission contracts. commission_pct / 100 as commission_rate.
+    columns:
+      - name: contract_id
+        data_tests: [not_null]
+      - name: commission_rate
+        data_tests:
+          - not_null
+          - dbt_expectations.expect_column_values_to_be_between:
+              arguments:
+                min_value: 0
+                max_value: 0.5
+      - name: effective_from
+        data_tests: [not_null]
+      - name: effective_to
+        data_tests: [not_null]
+
+  - name: stg_sheets__support_refunds_disputes
+    description: Support tickets. Order IDs trimmed, '#' removed, lower case; times to UTC.
+    columns:
+      - name: ticket_id
+        data_tests: [not_null]
+      - name: created_at
+        data_tests: [not_null]
+      - name: status
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["approved", "pending"]
+      - name: reason
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["cold_food", "wrong_order", "missing_item", "late_delivery"]
+      - name: refund_amount
+        data_tests: [not_null]

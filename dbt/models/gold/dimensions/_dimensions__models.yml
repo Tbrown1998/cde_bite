@@ -1,0 +1,72 @@
+version: 2
+
+# Conformed dimensions. Every one has an "unknown" row with key '-1', so a fact with a
+# missing link (an order with no courier yet, no promo code) still joins.
+
+models:
+  - name: dim_date
+    description: One row per calendar day, 2026 and 2027. date_key is YYYYMMDD of the Lisbon date.
+    columns:
+      - name: date_key
+        data_tests: [unique, not_null]
+
+  - name: dim_city
+    description: The cities CDEBite operates in.
+    columns:
+      - name: city_key
+        data_tests: [unique, not_null]
+      - name: city_name
+        data_tests: [unique, not_null]
+
+  - name: dim_users
+    description: Customers, current state (SCD1). No names, emails or phone numbers.
+    columns:
+      - name: user_key
+        data_tests: [unique, not_null]
+      - name: city_key
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_city')
+                field: city_key
+
+  - name: dim_restaurants
+    description: Restaurants with history (SCD2). Pick the version where valid_from <= time < valid_to.
+    columns:
+      - name: restaurant_key
+        data_tests: [unique, not_null]
+      - name: city_key
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_city')
+                field: city_key
+
+  - name: dim_restaurant_contracts
+    description: Commission contracts with history (SCD2) from the sheet's effective dates. valid_to is the day after the last contract day.
+    data_tests:
+      - dbt_utils.mutually_exclusive_ranges:
+          arguments:
+            lower_bound_column: valid_from
+            upper_bound_column: valid_to
+            partition_by: restaurant_id
+            gaps: not_allowed
+          config:
+            where: "contract_key != '-1'"
+    columns:
+      - name: contract_key
+        data_tests: [unique, not_null]
+      - name: commission_rate
+        description: Share of the order subtotal CDEBite keeps, as a rate (0.20 = 20 %).
+
+  - name: dim_couriers
+    description: Couriers, current state (SCD1). No names or phone numbers.
+    columns:
+      - name: courier_key
+        data_tests: [unique, not_null]
+
+  - name: dim_promotions
+    description: Promo codes and their campaign terms (SCD1).
+    columns:
+      - name: promo_key
+        data_tests: [unique, not_null]

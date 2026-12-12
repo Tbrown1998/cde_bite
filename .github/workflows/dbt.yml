@@ -121,7 +121,12 @@ jobs:
               | group_by(.) | .[] | "| \(.[0]) | \(length) |"' target/run_results.json
             echo
             failed=$(jq -r '.results[] | select(.status == "error" or .status == "fail") | "- `\(.unique_id)`: \(.message // "" | gsub("\n"; " ") | .[0:200])"' target/run_results.json)
-            [[ -n "$failed" ]] && { echo "Failures:"; echo "$failed"; }
+            # An if, not `[[ ... ]] && ...`: on a clean build that line returns 1, and as the
+            # last command it would fail this step.
+            if [[ -n "$failed" ]]; then
+              echo "Failures:"
+              echo "$failed"
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Keep the run results

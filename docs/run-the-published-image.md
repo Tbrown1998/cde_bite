@@ -16,7 +16,8 @@ records it in `AUDIT.PIPELINE_RUNS`, so each run traces back to the exact code i
 
 ## Start it on any machine
 
-Needs Docker with Compose v2 and Git, nothing else. About 3 GB to download the first time.
+Needs Docker with Compose v2, Git, Bash and Python 3 (the helper script uses it to generate
+Airflow's secrets), nothing else. About 3 GB to download the first time.
 
 ```bash
 git clone https://github.com/Tbrown1998/cde_bite.git

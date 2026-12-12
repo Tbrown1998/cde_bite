@@ -19,8 +19,8 @@ Airflow runs the whole daily pipeline from one Docker image: dlt extracts the so
 | `tests/` | pytest for the extract pipelines, the bronze loader and the run audit and alerts, on fakes | Done |
 | `dbt/` | dbt project (its own uv environment): bronze sources, silver staging and intermediate, gold star schema | Done |
 | `airflow/` | The daily DAG: extract and load per table, freshness, dbt through Cosmos, alerts and run audit | Done |
-| `docker/` | The pipeline image (Airflow 3 to orchestrate, my pipeline and dbt each in its own environment) and Docker Compose | Image and Compose done; publishing planned |
-| `.github/` | Pull request template, CI/CD workflows | Quality gates and Terraform plan/apply done; image build planned |
+| `docker/` | The pipeline image (Airflow 3 to orchestrate, my pipeline and dbt each in its own environment) and Docker Compose | Image, Compose and publishing done |
+| `.github/` | Pull request template, CI/CD workflows | Quality gates, Terraform plan/apply and image build/publish done |
 | `scripts/` | Checks I run to prove each part works | Ongoing |
 | `docs/` | Source profile, data model, then architecture, decisions and runbooks | Source profile and data model done |
 
@@ -48,11 +48,14 @@ Airflow is then at http://localhost:8080 (user `admin`, password from
 `bash scripts/airflow-local.sh password`). The DAG and its choices are in
 [airflow/README.md](airflow/README.md), the image in [docker/README.md](docker/README.md).
 
+The same image is published to Docker Hub on every merge, so it runs on any machine with
+Docker and nothing built: [docs/run-the-published-image.md](docs/run-the-published-image.md).
+
 ## Quality gates
 
 Every commit runs file hygiene checks, gitleaks (secrets), ruff (Python), the source registry rules, sqlfluff (SQL), shellcheck, terraform fmt/validate, tflint, actionlint (workflows), Checkov and hadolint. Direct commits and pushes to `main` are blocked; every change goes through a squash-merged pull request.
 
-On every pull request GitHub Actions runs the same hooks, the extract, loader and run audit tests, a check that Cosmos fits Airflow's constraints (and that `docker/requirements.txt` matches), a parse of the whole dbt project, scans the whole Git history with gitleaks, and posts a `terraform plan` for each AWS folder as a PR comment. Three checks must pass before a PR can merge: `quality-gates`, `secret-scan` and `terraform-plan`. After the merge, Terraform changes wait for my approval in the `production` environment before they are applied. CI signs in to AWS with short-lived OIDC tokens, so no AWS keys are stored in GitHub. Details in [infra/README.md](infra/README.md#how-changes-reach-aws).
+On every pull request GitHub Actions runs the same hooks, the extract, loader and run audit tests, a check that Cosmos fits Airflow's constraints (and that `docker/requirements.txt` matches), a parse of the whole dbt project, scans the whole Git history with gitleaks, and posts a `terraform plan` for each AWS folder as a PR comment. Four checks must pass before a PR can merge: `quality-gates`, `secret-scan`, `terraform-plan` and `image-build` (the image builds and passes its checks). After a merge that changes the image, CD builds it for amd64 and arm64 and publishes it to ECR and Docker Hub with the same digest. After the merge, Terraform changes wait for my approval in the `production` environment before they are applied. CI signs in to AWS with short-lived OIDC tokens, so no AWS keys are stored in GitHub. Details in [infra/README.md](infra/README.md#how-changes-reach-aws).
 
 ## Checks
 
@@ -67,4 +70,5 @@ On every pull request GitHub Actions runs the same hooks, the extract, loader an
 | `scripts/check-extract-pipelines.sh` | Registry valid, tests pass, libraries fit Airflow, every pipeline lands Parquet with load columns, a second run only brings new rows, nothing in landing deleted or overwritten, a fresh dlt folder carries on |
 | `scripts/check-bronze-load.sh` | Every landing file is in bronze with the same row count, a second load adds 0 files, a corrupt file is skipped and recorded in `AUDIT.FILE_LOADS`, a new source column appears with no code change, no Terraform drift |
 | `scripts/check-airflow-dag.sh` | Quick (default): the image keeps dlt, the connector and dbt out of Airflow's Python, every container is healthy, the DAG has extract, branch and load tasks per table. `--smoke`: one table extracted and loaded from the container. `--full`: a full DAG run is green and audited, a second run leaves gold unchanged, a forced failure alerts Slack and is recorded |
+| `scripts/check-image-publishing.sh` | The newest image on `main` is in ECR and on Docker Hub with the same digest, for amd64 and arm64, with its commit baked in, a provenance attestation and an SBOM, no critical ECR scan findings, `image-build` required; then a fresh clone pulls it anonymously and starts Airflow with no build and no credentials |
 | `scripts/check-dbt-models.sh` | dbt builds silver and gold with every test passing, gold row counts match the sources, no personal data in gold, an incremental rerun merges 0 rows, a full refresh gives identical facts; with `--prod`, REPORTER reads gold and is refused silver |

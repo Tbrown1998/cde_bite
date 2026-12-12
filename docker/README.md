@@ -54,10 +54,22 @@ None are in the image. Compose reads three git-ignored files from the repo root:
 
 Every task signs in to SSM, S3 and Snowflake (workload identity) with those AWS credentials.
 
+## Published image
+
+CD builds this image on every merge to `main` that changes it and publishes it, for
+`linux/amd64` and `linux/arm64`, to ECR (`cdebite-airflow:<commit>`, private, for the Airflow
+host) and Docker Hub (`tbrown98/cde_bite:<commit>` and `:latest`, public). Both registries serve
+the same digest. Pull requests build it and run [`scripts/ci/check-image.sh`](../scripts/ci/check-image.sh)
+on it without pushing anything (`image-build`, a required check). How to run the published
+image, and how it gets there: [docs/run-the-published-image.md](../docs/run-the-published-image.md).
+
+To run the published image here instead of building, put `CDEBITE_IMAGE=tbrown98/cde_bite:latest`
+in `.env`; `airflow-local.sh up` then pulls instead of building.
+
 ## Commands
 
 ```bash
-bash scripts/airflow-local.sh up            # build, start, wait until healthy
+bash scripts/airflow-local.sh up            # build (or pull, with CDEBITE_IMAGE), start, wait until healthy
 bash scripts/airflow-local.sh password      # admin password for http://localhost:8080
 bash scripts/airflow-local.sh refresh-aws   # after aws sso login
 bash scripts/airflow-local.sh airflow dags list

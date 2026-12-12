@@ -87,6 +87,8 @@ echo "CDEBite Airflow check: $MODE"
 echo "== Tools and sign-ins"
 [[ -f .env ]] && ok ".env present" || { fail ".env present" "cp .env.example .env and fill it in"; exit 1; }
 set -a; source .env; set +a
+# A pulled image (CDEBITE_IMAGE in .env) is checked instead of my local build.
+IMAGE=${CDEBITE_IMAGE:-$IMAGE}
 # AWS_PROFILE comes from .env, so a new terminal doesn't need it exported.
 caller=$(aws sts get-caller-identity --query Arn --output text 2>"$WORK/aws.err")
 [[ -n "$caller" ]] && ok "AWS session" "${AWS_PROFILE:-default profile}: ${caller##*/}" \
@@ -108,25 +110,9 @@ if bash scripts/airflow-local.sh up > "$WORK/up.log" 2>&1; then
 else
   fail "image built and Airflow started" "see ${WORK#"$ROOT"/}/up.log"; tail -20 "$WORK/up.log"; exit 1
 fi
-size=$(docker image inspect "$IMAGE" --format '{{.Size}}' | awk '{printf "%.2f GB", $1/1e9}')
-info "image size" "$size"
-v=$(in_image 'airflow version')
-[[ "$v" == "3.4.1" ]] && ok "Airflow version" "$v" || fail "Airflow version" "$v"
-u=$(in_image 'id -u')
-[[ -n "$u" && "$u" != "0" ]] && ok "runs as a non-root user" "uid $u" || fail "runs as a non-root user" "uid $u"
-v=$(in_image '$DBT_VENV/bin/dbt --version' | awk '/installed:/ {print $3; exit}')
-[[ "$v" == 1.12.* ]] && ok "dbt in its own environment (/opt/dbt-venv)" "$v" || fail "dbt in its own environment (/opt/dbt-venv)" "$v"
-in_image 'python -c "import dbt.version"' && fail "dbt kept out of Airflow's Python" "importable" || ok "dbt kept out of Airflow's Python"
-v=$(in_image 'python -c "import cosmos; print(cosmos.__version__)"')
-[[ -n "$v" ]] && ok "Cosmos in Airflow's Python" "$v" || fail "Cosmos in Airflow's Python"
-in_image 'python -c "import dlt.common"' && fail "dlt kept out of Airflow's Python" "importable" || ok "dlt kept out of Airflow's Python"
-in_image 'python -c "import snowflake.connector"' && fail "Snowflake connector kept out of Airflow's Python" "importable" || ok "Snowflake connector kept out of Airflow's Python"
-v=$(in_image 'cd $CDEBITE_HOME && $PIPELINE_VENV/bin/python -c "import dlt, snowflake.connector as s, extract.registry, load.bronze, orchestration.run_audit; print(dlt.__version__, s.__version__)"')
-[[ -n "$v" ]] && ok "dlt, connector and my commands in /opt/pipeline-venv" "$v" || fail "dlt, connector and my commands in /opt/pipeline-venv"
-in_image 'python -c "import orchestration.runner"' && ok "the DAG's runner imports in Airflow's Python" || fail "the DAG's runner imports in Airflow's Python"
-n=$(in_image 'ls $DBT_PROJECT_DIR/dbt_packages | wc -l')
-[[ "${n:-0}" -ge 4 ]] && ok "dbt packages baked in" "$n packages" || fail "dbt packages baked in" "${n:-0}"
-in_image 'test -s $DBT_PROJECT_DIR/target/manifest.json' && ok "dbt manifest baked in (Cosmos reads it)" || fail "dbt manifest baked in (Cosmos reads it)"
+# The same image checks CI runs on every build (versions, the three environments, dbt
+# packages and manifest, the DAG parsing), so my laptop and CI can't drift apart.
+bash scripts/ci/check-image.sh "$IMAGE" | sed '/^$/d; /^IMAGE /d; /^== Image/d' || FAILED=1
 
 echo "== Docker Compose"
 for s in postgres airflow-apiserver airflow-scheduler airflow-dag-processor airflow-triggerer; do

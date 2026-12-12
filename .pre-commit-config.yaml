@@ -81,6 +81,7 @@ repos:
     hooks:
       - id: terraform_fmt
       - id: terraform_validate
+        require_serial: true             # one init at a time, the provider cache is shared
       - id: terraform_tflint
         args:
           - --args=--config=__GIT_WORKING_DIR__/.tflint.hcl

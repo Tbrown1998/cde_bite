@@ -1,0 +1,71 @@
+version: 2
+
+# Bronze tables, loaded by my COPY INTO loader (load/). Every row carries:
+#   _LANDING_FILE      the landing file it came from
+#   _LANDING_FILE_ROW  its row number in that file
+#   _LOADED_AT         when Snowflake loaded that file
+# plus dlt's _DLT_LOAD_ID and _DLT_ID. Names follow config/sources.yml.
+
+sources:
+  - name: supabase
+    description: CDEBite's app database (Supabase Postgres), extracted incrementally with dlt.
+    database: CDEBITE_RAW
+    schema: BRONZE
+    tables:
+      - name: users
+        identifier: SUPABASE__USERS
+      - name: restaurants
+        identifier: SUPABASE__RESTAURANTS
+      - name: orders
+        identifier: SUPABASE__ORDERS
+      - name: order_items
+        identifier: SUPABASE__ORDER_ITEMS
+      - name: payments
+        identifier: SUPABASE__PAYMENTS
+      - name: couriers
+        identifier: SUPABASE__COURIERS
+        description: Full copy on every extract, so a load that stops shows up as stale.
+        config:
+          loaded_at_field: _LOADED_AT
+          freshness:
+            warn_after: {count: 26, period: hour}
+            error_after: {count: 50, period: hour}
+
+  - name: bootcamp_s3
+    description: App events and courier GPS pings from the bootcamp's S3 bucket, by new file.
+    database: CDEBITE_RAW
+    schema: BRONZE
+    tables:
+      - name: app_events
+        identifier: BOOTCAMP_S3__APP_EVENTS
+      - name: driver_gps_pings
+        identifier: BOOTCAMP_S3__DRIVER_GPS_PINGS
+
+  - name: sheets
+    description: Four operations sheets, a full copy on every extract.
+    database: CDEBITE_RAW
+    schema: BRONZE
+    config:
+      loaded_at_field: _LOADED_AT
+      freshness:
+        warn_after: {count: 26, period: hour}
+        error_after: {count: 50, period: hour}
+    tables:
+      - name: courier_shifts_incentives
+        identifier: SHEETS__COURIER_SHIFTS_INCENTIVES
+      - name: marketing_campaigns_promos
+        identifier: SHEETS__MARKETING_CAMPAIGNS_PROMOS
+      - name: restuarant_commission_contracts
+        identifier: SHEETS__RESTUARANT_COMMISSION_CONTRACTS
+        description: The sheet's own spelling. Silver uses "restaurant".
+      - name: support_refunds_disputes
+        identifier: SHEETS__SUPPORT_REFUNDS_DISPUTES
+
+  - name: audit
+    description: Load records written by my bronze loader.
+    database: CDEBITE_RAW
+    schema: AUDIT
+    tables:
+      - name: file_loads
+        identifier: FILE_LOADS
+        description: One row per landing file per COPY attempt (STATUS LOADED or LOAD_FAILED).

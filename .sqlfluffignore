@@ -1,0 +1,5 @@
+# Macro files hold Jinja, not runnable SQL; the models that call them are linted.
+dbt/macros/
+# Installed packages and build output
+dbt/dbt_packages/
+dbt/target/

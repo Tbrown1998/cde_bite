@@ -1,1 +1,71 @@
-dbt project: bronze sources, silver staging and intermediate models, gold star schema.
+# dbt project
+
+Turns bronze (`CDEBITE_RAW.BRONZE`, loaded by `load/`) into silver and gold on Snowflake.
+The model design, the bus matrix and the ERD are in [docs/data-model.md](../docs/data-model.md).
+
+| Layer | Folder | Prod schema | Materialized |
+|---|---|---|---|
+| Sources | `models/silver/staging/_bronze__sources.yml` | `CDEBITE_RAW.BRONZE`, `AUDIT` | n/a |
+| Staging | `models/silver/staging/<source>/stg_*` | `CDEBITE_PROD.SILVER` | tables |
+| Intermediate | `models/silver/intermediate/int_*` | `CDEBITE_PROD.SILVER` | tables |
+| Dimensions | `models/gold/dimensions/dim_*` | `CDEBITE_PROD.GOLD` | tables |
+| Facts | `models/gold/facts/fct_*` | `CDEBITE_PROD.GOLD` | incremental, merge |
+
+In dev and CI the schemas get a prefix (`DBT_TOSIN_SILVER`, `PR_12_GOLD`), set in
+`macros/generate_schema_name.sql`. Failing test rows land in `..._TEST_FAILURES`.
+
+## Its own environment
+
+dbt-core 1.12 needs `pathspec<1.1` and Airflow 3.4 pins 1.1.1, so dbt can't share
+Airflow's Python. This folder is its own uv project with its own `.venv` and `uv.lock`.
+
+```bash
+uv sync --project dbt          # from the repo root, creates dbt/.venv
+cd dbt
+uv run dbt deps                # dbt_utils, dbt_expectations, elementary
+```
+
+I stay on dbt Core 1.12: dbt v2 (the `dbt` binary) can't sign in to Snowflake with
+workload identity yet, and every login in this project is keyless.
+
+## Running it on my laptop
+
+dbt signs in with my AWS session as `LAPTOP_ADMIN` and works as `TRANSFORMER`
+(see `profiles.yml`). No password or key.
+
+```bash
+eval "$(aws configure export-credentials --format env)"
+export SNOWFLAKE_ACCOUNT=ZKFALNQ-WD90724 SNOWFLAKE_USER=LAPTOP_ADMIN
+cd dbt
+uv run dbt build                          # every model, data test and unit test, into CDEBITE_DEV
+uv run dbt build --select +fct_orders     # one fact and everything it needs
+uv run dbt source freshness               # are the daily full-copy sources fresh?
+DBT_TARGET=prod uv run dbt build          # production schemas
+```
+
+`bash scripts/check-dbt-models.sh` proves the whole thing end to end.
+
+## How the incremental facts work
+
+Every intermediate model carries `_changed_at`: when the row's current content first
+reached bronze. A fact keeps the newest `_changed_at` it has merged, and the next run
+only reads rows past it, then merges on the fact's key.
+
+I use `_changed_at` instead of bronze `_LOADED_AT` because couriers and the four sheets
+land a full copy every day: by `_LOADED_AT` every row would look new on every run.
+`_changed_at` only moves when a value really changes, and files that land weeks late
+still count as new, because the filter is on load time, never on event time.
+
+`fct_orders` is an accumulating snapshot that depends on payments, items, refunds,
+pings, shifts and contracts. It collects every order touched by any of them since the
+last run and rebuilds just those orders.
+
+## Assumptions in the margin
+
+`fct_orders.net_contribution_margin` = commission + delivery fee - discount - courier
+cost - approved refund (delivered orders), or minus the approved refund (cancelled).
+
+- Discounts are paid by CDEBite, not the restaurant.
+- Peak hours are 12:00 to 14:00 and 19:00 to 21:00 Lisbon time (`peak_hours` in
+  `dbt_project.yml`).
+- A shift's base pay is split evenly over the orders the courier delivered in it.

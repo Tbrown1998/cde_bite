@@ -9,3 +9,5 @@ quiet: true
 skip-path:
   - .terraform
   - .venv
+  - dbt_packages          # third-party dbt packages that `dbt deps` downloads
+  - dbt/target

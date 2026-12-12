@@ -98,6 +98,19 @@ jobs:
       - name: Check the extract and loader libraries fit Airflow's constraints
         run: bash scripts/ci/check-airflow-fit.sh
 
+      # dbt has its own environment (dbt/.venv). Parsing reads the whole project, so a
+      # broken ref, macro, test or YAML key fails the pull request here. No Snowflake
+      # sign-in: a full dbt build per pull request needs one, which this job doesn't have.
+      - name: Parse the dbt project
+        working-directory: dbt
+        env:
+          SNOWFLAKE_ACCOUNT: parse-only
+          SNOWFLAKE_USER: parse-only
+        run: |
+          uv sync --locked
+          uv run --no-sync dbt deps
+          uv run --no-sync dbt parse --no-partial-parse
+
   secret-scan:
     name: secret-scan
     runs-on: ubuntu-24.04

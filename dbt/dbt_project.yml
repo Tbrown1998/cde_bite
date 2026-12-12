@@ -1,0 +1,53 @@
+# My dbt project: bronze tables in, silver (cleaned) and gold (star schema) out.
+# The model design and its reasoning are in docs/data-model.md.
+name: cde_bite
+version: "1.0.0"
+config-version: 2
+profile: cde_bite
+
+# Pinned to the 1.12 line. dbt v2 can't sign in to Snowflake with workload identity yet.
+require-dbt-version: [">=1.12.0", "<1.13.0"]
+
+model-paths: ["models"]
+macro-paths: ["macros"]
+test-paths: ["tests"]
+seed-paths: ["seeds"]
+analysis-paths: ["analyses"]
+snapshot-paths: ["snapshots"]
+target-path: "target"
+clean-targets: ["target", "dbt_packages"]
+
+vars:
+  # CDEBite runs in Portugal: Lisbon is the business day for every date key.
+  business_timezone: "Europe/Lisbon"
+  # Hours (Lisbon, 0 to 23) that count as peak for courier bonuses. No source defines
+  # peak, so this is my assumption: lunch 12:00 to 14:00, dinner 19:00 to 21:00.
+  peak_hours: [12, 13, 19, 20]
+  # Range of the date dimension.
+  date_spine_start: "2026-01-01"
+  date_spine_end: "2028-01-01"
+
+models:
+  cde_bite:
+    +persist_docs:
+      relation: true
+      columns: true
+    # Silver is always tables: cleaned data is stored once, gold and anyone reading
+    # silver get the same rows, and a gold build never re-runs the cleaning.
+    silver:
+      +schema: silver
+      +materialized: table
+    gold:
+      +schema: gold
+      +materialized: table
+  elementary:
+    +schema: elementary
+
+data_tests:
+  cde_bite:
+    # Failing rows land in a table, so I can query exactly what broke.
+    +store_failures: true
+    +schema: test_failures
+
+flags:
+  send_anonymous_usage_stats: false

@@ -32,8 +32,9 @@ echo "== Python (uv)"
 uv lock --check >/dev/null 2>&1 && ok "uv.lock matches pyproject" || fail "uv.lock matches pyproject" "run: uv lock"
 py=$(uv run python -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null)
 [[ "$py" == "3.12" ]] && ok "project Python" "$py" || fail "project Python" "${py:-none}"
-dbtv=$(uv run dbt --version 2>/dev/null | awk '/installed:/ {print $NF; exit}')
-[[ -n "$dbtv" ]] && ok "dbt-core in .venv" "$dbtv" || fail "dbt-core in .venv" "run: uv sync"
+uv lock --check --project dbt >/dev/null 2>&1 && ok "dbt/uv.lock matches dbt/pyproject" || fail "dbt/uv.lock matches dbt/pyproject" "run: uv lock --project dbt"
+dbtv=$(uv run --project dbt dbt --version 2>/dev/null | awk '/installed:/ {print $NF; exit}')
+[[ -n "$dbtv" ]] && ok "dbt-core in dbt/.venv" "$dbtv" || fail "dbt-core in dbt/.venv" "run: uv sync --project dbt"
 
 echo "== pre-commit"
 [[ -f .git/hooks/pre-commit ]] && ok "git hook installed" || fail "git hook installed" "run: uv run pre-commit install"

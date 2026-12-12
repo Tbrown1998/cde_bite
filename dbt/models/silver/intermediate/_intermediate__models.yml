@@ -1,0 +1,218 @@
+version: 2
+
+# Intermediate: one current row per key, history and derived tables that gold reads.
+# _changed_at on each row is when its current content first reached bronze; the
+# incremental facts filter on it.
+
+# Cross-source mapping: every ID one source uses for another source's entity must
+# exist there. These relationships tests are what prove the sources line up (app events
+# and GPS pings from S3, contracts, shifts and refunds from the sheets, all against
+# Supabase).
+
+models:
+  - name: int_users__current
+    description: Latest version of each user.
+    columns:
+      - name: user_id
+        data_tests: [unique, not_null]
+
+  - name: int_orders__current
+    description: Latest version of each order.
+    data_tests:
+      # money adds up on every order
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "subtotal_amount + delivery_fee - discount_amount = total_amount"
+    columns:
+      - name: order_id
+        data_tests: [unique, not_null]
+      - name: user_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('int_users__current')
+                field: user_id
+      - name: restaurant_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('int_restaurants__versions')
+                field: restaurant_id
+      - name: courier_id
+        description: NULL while an order is still placed (no courier yet).
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('int_couriers__current')
+                field: courier_id
+      - name: promo_code
+        description: Lower case, so the 10 raw spellings match the 5 codes in the campaigns sheet.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('int_promotions__current')
+                field: promo_code
+
+  - name: int_order_items__current
+    description: One row per order item.
+    data_tests:
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "quantity * unit_price = line_total"
+    columns:
+      - name: order_item_id
+        data_tests: [unique, not_null]
+      - name: order_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('int_orders__current')
+                field: order_id
+
+  - name: int_payments__current
+    description: Latest version of each payment attempt.
+    columns:
+      - name: payment_id
+        data_tests: [unique, not_null]
+      - name: order_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('int_orders__current')
+                field: order_id
+
+  - name: int_couriers__current
+    description: Couriers from the newest full copy.
+    columns:
+      - name: courier_id
+        data_tests: [unique, not_null]
+
+  - name: int_app_events__deduped
+    description: One row per app event.
+    columns:
+      - name: event_id
+        data_tests: [unique, not_null]
+      - name: user_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('int_users__current')
+                field: user_id
+      - name: order_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('int_orders__current')
+                field: order_id
+      - name: restaurant_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('int_restaurants__versions')
+                field: restaurant_id
+      - name: promo_code
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('int_promotions__current')
+                field: promo_code
+
+  - name: int_gps_pings__deduped
+    description: One row per GPS ping, keeping the first one received.
+    columns:
+      - name: ping_id
+        data_tests: [unique, not_null]
+      - name: courier_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('int_couriers__current')
+                field: courier_id
+      - name: order_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('int_orders__current')
+                field: order_id
+
+  - name: int_courier_shifts__current
+    description: Shifts from the newest copy of the sheet.
+    data_tests:
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "shift_end_at > shift_start_at"
+    columns:
+      - name: shift_id
+        data_tests: [unique, not_null]
+      - name: courier_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('int_couriers__current')
+                field: courier_id
+
+  - name: int_promotions__current
+    description: Promo codes from the newest copy of the sheet.
+    columns:
+      - name: campaign_promo_id
+        data_tests: [unique, not_null]
+      - name: promo_code
+        data_tests: [unique, not_null]
+
+  - name: int_restaurant_contracts__current
+    description: Contracts from the newest copy of the sheet.
+    columns:
+      - name: contract_id
+        data_tests: [unique, not_null]
+      - name: restaurant_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('int_restaurants__versions')
+                field: restaurant_id
+
+  - name: int_refunds__current
+    description: Support tickets from the newest copy of the sheet.
+    columns:
+      - name: ticket_id
+        data_tests: [unique, not_null]
+      - name: order_id
+        description: Matches an order after cleaning (all 662 did when I profiled).
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('int_orders__current')
+                field: order_id
+
+  - name: int_restaurants__versions
+    description: Restaurant history (SCD2). valid_from inclusive, valid_to exclusive; the first version starts 1900-01-01.
+    data_tests:
+      - dbt_utils.mutually_exclusive_ranges:
+          arguments:
+            lower_bound_column: valid_from
+            upper_bound_column: valid_to
+            partition_by: restaurant_id
+            gaps: not_allowed
+    columns:
+      - name: restaurant_key
+        data_tests: [unique, not_null]
+
+  - name: int_deliveries__from_pings
+    description: One row per order with GPS pings.
+    columns:
+      - name: order_id
+        data_tests: [unique, not_null]
+
+  - name: int_orders__courier_cost
+    description: Courier pay per delivered order (base pay share plus peak bonus).
+    columns:
+      - name: order_id
+        data_tests: [unique, not_null]
+      - name: has_shift
+        description: False when no shift of the courier covers the delivery time.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [true]
+              config:
+                severity: warn

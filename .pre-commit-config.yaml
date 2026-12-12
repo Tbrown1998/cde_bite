@@ -85,7 +85,12 @@ repos:
     hooks:
       - id: terraform_fmt
       - id: terraform_validate
-        require_serial: true             # one init at a time, the provider cache is shared
+        # One folder at a time. The hook runs its own inits in parallel, and parallel
+        # terraform init into the shared plugin cache (TF_PLUGIN_CACHE_DIR in CI) races and
+        # fails at random with "text file busy". require_serial alone doesn't stop that.
+        require_serial: true
+        args:
+          - --hook-config=--parallelism-limit=1
       - id: terraform_tflint
         args:
           - --args=--config=__GIT_WORKING_DIR__/.tflint.hcl

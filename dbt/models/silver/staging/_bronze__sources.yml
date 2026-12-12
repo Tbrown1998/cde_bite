@@ -14,16 +14,26 @@ sources:
     tables:
       - name: users
         identifier: SUPABASE__USERS
+        # Bronze takes new columns on its own (schema evolution). This doesn't stop
+        # anything, it records each added, removed or retyped column so I see it.
+        data_tests: &watch_bronze_columns
+          - elementary.schema_changes:
+              config: {severity: warn, store_failures: false}
       - name: restaurants
         identifier: SUPABASE__RESTAURANTS
+        data_tests: *watch_bronze_columns
       - name: orders
         identifier: SUPABASE__ORDERS
+        data_tests: *watch_bronze_columns
       - name: order_items
         identifier: SUPABASE__ORDER_ITEMS
+        data_tests: *watch_bronze_columns
       - name: payments
         identifier: SUPABASE__PAYMENTS
+        data_tests: *watch_bronze_columns
       - name: couriers
         identifier: SUPABASE__COURIERS
+        data_tests: *watch_bronze_columns
         description: Full copy on every extract, so a load that stops shows up as stale.
         config:
           loaded_at_field: _LOADED_AT
@@ -38,8 +48,10 @@ sources:
     tables:
       - name: app_events
         identifier: BOOTCAMP_S3__APP_EVENTS
+        data_tests: *watch_bronze_columns
       - name: driver_gps_pings
         identifier: BOOTCAMP_S3__DRIVER_GPS_PINGS
+        data_tests: *watch_bronze_columns
 
   - name: sheets
     description: Four operations sheets, a full copy on every extract.
@@ -53,13 +65,17 @@ sources:
     tables:
       - name: courier_shifts_incentives
         identifier: SHEETS__COURIER_SHIFTS_INCENTIVES
+        data_tests: *watch_bronze_columns
       - name: marketing_campaigns_promos
         identifier: SHEETS__MARKETING_CAMPAIGNS_PROMOS
+        data_tests: *watch_bronze_columns
       - name: restuarant_commission_contracts
         identifier: SHEETS__RESTUARANT_COMMISSION_CONTRACTS
+        data_tests: *watch_bronze_columns
         description: The sheet's own spelling. Silver uses "restaurant".
       - name: support_refunds_disputes
         identifier: SHEETS__SUPPORT_REFUNDS_DISPUTES
+        data_tests: *watch_bronze_columns
 
   - name: audit
     description: Load records written by my bronze loader.

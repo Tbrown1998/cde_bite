@@ -4,7 +4,16 @@
                           data and ownership in my dev gold schema, then saves a
                           fingerprint (HASH_AGG) of every fact table to <file>
   compare <file> <label>  fingerprints the facts again and compares with <file>
+  contracts <manifest>    gold in Snowflake matches its contracts: column comments
+                          (persist_docs), primary keys and NOT NULL columns
+  elementary              Elementary recorded the build's runs and test results
+  review                  courier cost by rate source, shift pay charged vs idle, and
+                          contract names that differ from Supabase
+  drill-break             sets one order's commission_rate to 1.5 in my dev gold and
+                          prints its order_id (the drill's broken row)
+  drill-verify <order_id> the broken row is in TEST_FAILURES and Elementary saw the fail
   reporter                after a prod build: REPORTER reads gold and is refused silver
+  prod-keys               after a prod build: every prod gold table has its primary key
 
 Signs in as LAPTOP_ADMIN with my AWS session (workload identity, no password) and works
 as TRANSFORMER (REPORTER for the last mode), with secondary roles off so only that
@@ -26,6 +35,9 @@ DEV_NAME = os.environ.get("DBT_DEV_NAME", "TOSIN").upper()
 DEV_DB = "CDEBITE_DEV"
 GOLD = f"{DEV_DB}.DBT_{DEV_NAME}_GOLD"
 SILVER = f"{DEV_DB}.DBT_{DEV_NAME}_SILVER"
+ELEMENTARY = f"{DEV_DB}.DBT_{DEV_NAME}_ELEMENTARY"
+FAILURES = f"{DEV_DB}.DBT_{DEV_NAME}_TEST_FAILURES"
+DRILL_TEST = "fct_orders_commission_rate_is_a_rate"
 BRONZE = "CDEBITE_RAW.BRONZE"
 FACTS = [
     "FCT_ORDERS",
@@ -263,12 +275,219 @@ def reporter() -> None:
         ok("REPORTER refused CDEBITE_PROD.SILVER (personal data)", str(e).splitlines()[0][:70])
 
 
+def gold_contracts(manifest_path: str) -> dict[str, dict]:
+    """Gold models from the manifest: table name -> {columns, not_null, primary_key}."""
+    with open(manifest_path) as f:
+        nodes = json.load(f)["nodes"].values()
+    out = {}
+    for node in nodes:
+        if node["resource_type"] != "model" or not node["path"].startswith("gold/"):
+            continue
+        cols = node["columns"]
+        out[node["name"].upper()] = {
+            "enforced": node["config"]["contract"]["enforced"],
+            "columns": {c.upper() for c in cols},
+            "described": {c.upper() for c, v in cols.items() if v.get("description")},
+            "not_null": {
+                c.upper()
+                for c, v in cols.items()
+                if any(k["type"] == "not_null" for k in v.get("constraints", []))
+            },
+        }
+    return out
+
+
+def contracts(manifest_path: str) -> None:
+    models = gold_contracts(manifest_path)
+    enforced = [t for t, m in models.items() if m["enforced"]]
+    expect_equal("gold models with an enforced contract", len(enforced), len(models))
+    undocumented = sorted(
+        f"{t.lower()}.{c.lower()}" for t, m in models.items() for c in m["columns"] - m["described"]
+    )
+    if undocumented:
+        fail("every gold column has a description", ", ".join(undocumented[:8]))
+    else:
+        ok(
+            "every gold column has a description",
+            f"{sum(len(m['columns']) for m in models.values())} columns",
+        )
+
+    cur = connect("TRANSFORMER")
+    schema = f"DBT_{DEV_NAME}_GOLD"
+    rows = cur.execute(
+        f"""select table_name, column_name, is_nullable, comment
+            from {DEV_DB}.information_schema.columns where table_schema = '{schema}'"""
+    ).fetchall()
+    no_comment = sorted(f"{t.lower()}.{c.lower()}" for t, c, _, comment in rows if not comment)
+    if no_comment:
+        fail("column comments in Snowflake (persist_docs)", ", ".join(no_comment[:8]))
+    else:
+        ok("column comments in Snowflake (persist_docs)", f"{len(rows)} columns")
+    table_comments = cur.execute(
+        f"""select count_if(comment is null) from {DEV_DB}.information_schema.tables
+            where table_schema = '{schema}'"""
+    ).fetchall()[0][0]
+    expect_equal("tables without a comment", table_comments, 0)
+
+    in_snowflake = {(t, c) for t, c, nullable, _ in rows if nullable == "NO"}
+    wanted = {(t, c) for t, m in models.items() for c in m["not_null"]}
+    missing = sorted(f"{t.lower()}.{c.lower()}" for t, c in wanted - in_snowflake)
+    if missing:
+        fail("NOT NULL constraints in Snowflake", ", ".join(missing[:8]))
+    else:
+        ok("NOT NULL constraints in Snowflake", f"{len(wanted)} columns")
+
+    cur.execute(f"show primary keys in schema {DEV_DB}.{schema}")
+    with_pk = {r[3] for r in cur.fetchall()}
+    expect_equal(
+        "gold tables with a primary key (recorded, not enforced)", len(with_pk), len(models)
+    )
+
+
+def elementary() -> None:
+    cur = connect("TRANSFORMER")
+    for table, what in [
+        ("DBT_INVOCATIONS", "dbt commands recorded"),
+        ("DBT_RUN_RESULTS", "model, test and seed results recorded"),
+        ("ELEMENTARY_TEST_RESULTS", "test results recorded"),
+    ]:
+        try:
+            n = one(cur, f"select count(*) from {ELEMENTARY}.{table}")
+            ok(f"Elementary: {what}", f"{n:,} rows in {table.lower()}")
+        except snowflake.connector.errors.ProgrammingError as e:
+            fail(f"Elementary: {what}", str(e).splitlines()[0][:80])
+    try:
+        rows = cur.execute(
+            f"""select status, count(*) from {ELEMENTARY}.ELEMENTARY_TEST_RESULTS
+                where detected_at > dateadd('hour', -2, current_timestamp())
+                group by status order by status"""
+        ).fetchall()
+        info("Elementary: test results in the last 2 hours", ", ".join(f"{s}={n}" for s, n in rows))
+    except snowflake.connector.errors.ProgrammingError:
+        pass
+
+
+def review() -> None:
+    """The numbers behind the two warnings, so I can decide what (if anything) to fix."""
+    cur = connect("TRANSFORMER")
+    print("  -- Courier cost per delivered order, by where the hourly rate came from")
+    rows = cur.execute(
+        f"""select rate_source, count(*), round(avg(minutes_on_order), 1),
+                   round(avg(courier_cost), 2), round(sum(courier_cost), 2)
+            from {SILVER}.INT_ORDERS__COURIER_COST
+            group by rate_source order by 2 desc"""
+    ).fetchall()
+    total = sum(r[1] for r in rows)
+    for source, n, minutes, avg_cost, sum_cost in rows:
+        pct = round(100 * n / total, 1) if total else 0
+        info(
+            f"  {source}",
+            f"{n:,} orders ({pct} %), {minutes} min on order, {avg_cost} EUR each, {sum_cost:,} EUR",
+        )
+    row = cur.execute(
+        f"""select round(sum(total_pay), 2), round(sum(pay_charged_to_orders), 2),
+                   round(sum(pay_not_charged_to_orders), 2)
+            from {GOLD}.FCT_COURIER_SHIFTS"""
+    ).fetchall()[0]
+    info("shift pay in the sheet (EUR)", f"{row[0]:,}")
+    info("  charged to orders inside their shift", f"{row[1]:,}")
+    info("  not charged to any order (idle time)", f"{row[2]:,}")
+
+    print("  -- Contracts whose restaurant name differs from Supabase")
+    rows = cur.execute(
+        f"""
+        with restaurants as (
+            select restaurant_id, restaurant_name
+            from {SILVER}.INT_RESTAURANTS__VERSIONS where is_current
+        )
+        select
+            c.contract_id,
+            c.restaurant_id,
+            c.restaurant_name_on_contract,
+            r.restaurant_name,
+            editdistance(lower(c.restaurant_name_on_contract), lower(r.restaurant_name)) as edits,
+            (select listagg(o.restaurant_id, ',') from restaurants o
+             where lower(o.restaurant_name) = lower(c.restaurant_name_on_contract)) as name_belongs_to
+        from {SILVER}.INT_RESTAURANT_CONTRACTS__CURRENT c
+        join restaurants r on c.restaurant_id = r.restaurant_id
+        where lower(c.restaurant_name_on_contract) != lower(r.restaurant_name)
+        order by edits
+        """
+    ).fetchall()
+    contracts_total = one(cur, f"select count(*) from {SILVER}.INT_RESTAURANT_CONTRACTS__CURRENT")
+    info("contracts", f"{contracts_total:,}")
+    info("  name differs from Supabase", f"{len(rows):,}")
+    info("    small typo (3 edits or fewer)", f"{sum(1 for r in rows if r[4] <= 3):,}")
+    info("    name is another restaurant's (wrong ID?)", f"{sum(1 for r in rows if r[5]):,}")
+    for r in rows[:10]:
+        info(f"    {r[0]}", f"sheet '{r[2]}' vs Supabase '{r[3]}' ({r[4]} edits)")
+
+
+def drill_break() -> None:
+    cur = connect("TRANSFORMER")
+    order_id = one(cur, f"select min(order_id) from {GOLD}.FCT_ORDERS")
+    cur.execute(f"update {GOLD}.FCT_ORDERS set commission_rate = 1.5 where order_id = '{order_id}'")
+    print(order_id)
+
+
+def drill_verify(order_id: str) -> None:
+    cur = connect("TRANSFORMER")
+    table = f"{FAILURES}.{DRILL_TEST.upper()}"
+    try:
+        rows = cur.execute(f"select order_id, commission_rate from {table}").fetchall()
+    except snowflake.connector.errors.ProgrammingError as e:
+        fail("failing row stored in TEST_FAILURES", str(e).splitlines()[0][:80])
+        return
+    if [r for r in rows if r[0] == order_id and float(r[1]) == 1.5]:
+        ok("failing row stored in TEST_FAILURES", f"{table.lower()}: order {order_id}, rate 1.5")
+    else:
+        fail(
+            "failing row stored in TEST_FAILURES",
+            f"{len(rows)} rows, order {order_id} not among them",
+        )
+    try:
+        status = cur.execute(
+            f"""select status from {ELEMENTARY}.ELEMENTARY_TEST_RESULTS
+                where lower(test_unique_id) like '%{DRILL_TEST}%'
+                order by detected_at desc limit 1"""
+        ).fetchall()
+        got = status[0][0] if status else "no result"
+        expect_equal("Elementary recorded the failed test", got, "fail")
+    except snowflake.connector.errors.ProgrammingError as e:
+        fail("Elementary recorded the failed test", str(e).splitlines()[0][:80])
+
+
+def prod_keys() -> None:
+    cur = connect("TRANSFORMER")
+    cur.execute("show primary keys in schema CDEBITE_PROD.GOLD")
+    tables = {r[3] for r in cur.fetchall()}
+    if len(tables) == 14:
+        ok("prod gold tables have their primary keys", "14 tables")
+    else:
+        fail(
+            "prod gold tables have their primary keys",
+            f"{len(tables)} of 14; rebuild the facts once: DBT_TARGET=prod uv run dbt build --full-refresh",
+        )
+
+
 if __name__ == "__main__":
     mode = sys.argv[1]
     if mode == "snapshot":
         snapshot(sys.argv[2])
     elif mode == "compare":
         compare(sys.argv[2], sys.argv[3])
+    elif mode == "contracts":
+        contracts(sys.argv[2])
+    elif mode == "elementary":
+        elementary()
+    elif mode == "review":
+        review()
+    elif mode == "drill-break":
+        drill_break()
+    elif mode == "drill-verify":
+        drill_verify(sys.argv[2])
     elif mode == "reporter":
         reporter()
+    elif mode == "prod-keys":
+        prod_keys()
     sys.exit(1 if failed else 0)

@@ -7,11 +7,18 @@
 #     delivered orders have a margin, and no personal data reaches gold
 #   - a second incremental run merges 0 rows and leaves every fact exactly as it was
 #   - a full refresh of every fact gives exactly the same tables as the incremental build
-#   - with --prod: the production build lands in CDEBITE_PROD, and REPORTER can read
-#     gold but not silver
+#   - every gold model has an enforced contract, every gold column is documented, and
+#     Snowflake has the comments, NOT NULL columns and primary keys the contracts declare
+#   - Elementary records every run and test, and its HTML report builds
+#   - a deliberately broken row fails its test, lands in TEST_FAILURES and in Elementary,
+#     and is repaired by a rebuild
+#   - prints courier cost by rate source, shift pay charged vs idle, and contract names
+#     that differ from Supabase
+#   - with --prod: the production build lands in CDEBITE_PROD with its primary keys, and
+#     REPORTER can read gold but not silver
 # Run from anywhere inside the repo:  bash scripts/check-dbt-models.sh [--prod]
-# Needs: aws sso login as my admin role, uv, jq. Wakes the warehouse for about 3 minutes
-# (5 with --prod). Builds into CDEBITE_DEV.DBT_<name>_* (transient, nothing to clean up).
+# Needs: aws sso login as my admin role, uv, jq. Wakes the warehouse for about 6 minutes
+# (8 with --prod). Builds into CDEBITE_DEV.DBT_<name>_* (transient, nothing to clean up).
 set -uo pipefail
 
 ok()   { printf "  %-60s OK    %s\n" "$1" "${2:-}"; }
@@ -48,7 +55,9 @@ ok "Snowflake account" "$SNOWFLAKE_ACCOUNT as $SNOWFLAKE_USER"
 
 echo "== dbt project"
 uv lock --check --project dbt >/dev/null 2>&1 && ok "dbt/uv.lock matches dbt/pyproject.toml" || fail "dbt/uv.lock matches dbt/pyproject.toml" "run: uv lock --project dbt"
-uv sync --quiet --project dbt >/dev/null 2>&1 && ok "uv sync --project dbt (own .venv)" || { fail "uv sync --project dbt (own .venv)"; exit 1; }
+uv sync --quiet --project dbt --group report >/dev/null 2>&1 && ok "uv sync --project dbt --group report (own .venv)" || { fail "uv sync --project dbt --group report (own .venv)"; exit 1; }
+e=$(cd dbt && uv run --no-sync edr --version 2>/dev/null | awk '/Elementary version/ {print $3}')
+[[ -n "$e" ]] && ok "Elementary CLI (edr)" "${e%.}" || fail "Elementary CLI (edr)" "missing from the report group"
 v=$(dbtx --version 2>/dev/null | awk '/installed:/ {print $NF; exit}')
 [[ "$v" == 1.12.* ]] && ok "dbt-core version" "$v" || fail "dbt-core version" "${v:-missing}"
 if ! grep -q "dbt-core\|dbt-snowflake" "$ROOT/uv.lock"; then ok "dbt not in the Airflow-side lock (uv.lock)"; else fail "dbt not in the Airflow-side lock (uv.lock)" "dbt must stay in dbt/"; fi
@@ -97,10 +106,46 @@ dbtx run --select "path:models/gold/facts" --full-refresh >"$LOGS/full_refresh.l
   && ok "dbt run --full-refresh (facts)" "$(summary "$RESULTS")" || fail "dbt run --full-refresh (facts)" "see $LOGS/full_refresh.log"
 uv run --no-sync python scripts/check_dbt.py compare "$LOGS/after_build.json" "after full refresh" || FAILED=1
 
+echo "== Contracts and docs"
+uv run --no-sync python scripts/check_dbt.py contracts "$MANIFEST" || FAILED=1
+dbtx docs generate >"$LOGS/docs.log" 2>&1 \
+  && ok "dbt docs generate" "$(jq '.nodes | length' "$ROOT/dbt/target/catalog.json") tables in the catalog; browse: cd dbt && uv run dbt docs serve" \
+  || fail "dbt docs generate" "see $LOGS/docs.log"
+
+echo "== Elementary"
+uv run --no-sync python scripts/check_dbt.py elementary || FAILED=1
+
+echo "== Drill: a broken row is caught, stored and repaired"
+broken=$(uv run --no-sync python scripts/check_dbt.py drill-break 2>/dev/null | tail -1)
+[[ -n "$broken" ]] && ok "broke one row in fct_orders (commission_rate 1.5)" "order $broken" || fail "broke one row in fct_orders" "update failed"
+dbtx test --select fct_orders_commission_rate_is_a_rate >"$LOGS/drill.log" 2>&1
+# run_results also holds Elementary's on-run-end hooks, so I pick the test by name
+drill=$(jq -r '.results[] | select(.unique_id | contains("fct_orders_commission_rate_is_a_rate")) | "\(.status) \(.failures)"' "$RESULTS")
+[[ "$drill" == "fail 1" ]] && ok "fct_orders_commission_rate_is_a_rate fails" "1 failing row" || fail "fct_orders_commission_rate_is_a_rate fails" "got: $drill (see $LOGS/drill.log)"
+uv run --no-sync python scripts/check_dbt.py drill-verify "$broken" || FAILED=1
+dbtx run --select fct_orders --full-refresh >"$LOGS/drill_repair.log" 2>&1 \
+  && dbtx test --select fct_orders_commission_rate_is_a_rate >>"$LOGS/drill_repair.log" 2>&1 \
+  && ok "rebuild repairs it and the test passes again" || fail "rebuild repairs it and the test passes again" "see $LOGS/drill_repair.log"
+
+echo "== Elementary report"
+rm -f "$LOGS/elementary_report.html"
+(cd dbt && uv run --no-sync edr report --profiles-dir . --profile-target dev --project-dir . \
+  --config-dir edr --file-path "$LOGS/elementary_report.html" --open-browser false \
+  --project-name cde_bite) >"$LOGS/edr.log" 2>&1
+if [[ -s "$LOGS/elementary_report.html" ]]; then
+  ok "edr report" "open it: explorer.exe \"\$(wslpath -w $LOGS/elementary_report.html)\""
+else
+  fail "edr report" "see $LOGS/edr.log"
+fi
+
+echo "== Numbers to review"
+uv run --no-sync python scripts/check_dbt.py review || FAILED=1
+
 if [[ $PROD -eq 1 ]]; then
   echo "== Production build (CDEBITE_PROD.SILVER and GOLD)"
   DBT_TARGET=prod dbtx build >"$LOGS/prod.log" 2>&1 \
     && ok "dbt build --target prod" "$(summary "$RESULTS")" || fail "dbt build --target prod" "see $LOGS/prod.log"
+  uv run --no-sync python scripts/check_dbt.py prod-keys || FAILED=1
   uv run --no-sync python scripts/check_dbt.py reporter || FAILED=1
 else
   info "production build" "skipped (run with --prod)"
@@ -108,7 +153,7 @@ fi
 
 echo "== Cost"
 info "always on" "0 USD: dbt runs on CDEBITE_WH, billed per second only while it runs"
-info "this check" "about 3 to 5 minutes of X-Small (about 0.05 to 0.1 credits)"
+info "this check" "about 6 to 8 minutes of X-Small (about 0.1 to 0.15 credits)"
 
 echo "== Quality gates"
 SKIP=no-commit-to-branch uv run --no-sync pre-commit run --all-files >/tmp/precommit-dbt-check.log 2>&1 \

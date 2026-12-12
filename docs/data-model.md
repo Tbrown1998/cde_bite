@@ -59,7 +59,7 @@ erDiagram
 
     fct_orders {
         string order_id PK
-        string date_key FK
+        number date_key FK
         string city_key FK
         string user_key FK
         string restaurant_key FK
@@ -215,10 +215,14 @@ Cancelled orders get minus the approved refund; open orders have no margin yet.
 - Commission uses the contract valid on the day the order was placed (rates changed on
   17 Oct 2026, mid-month).
 - Discounts are paid by CDEBite.
-- Courier cost: the shift's base pay (hours x hourly rate) split evenly over the orders
-  the courier delivered in that shift, plus the peak bonus for orders delivered in a peak
-  hour (12:00 to 14:00 and 19:00 to 21:00 Lisbon, var `peak_hours`). An order delivered
-  outside every shift gets courier cost 0, and a warn-level test counts them.
+- Courier cost: the minutes from pickup to delivery at the courier's hourly rate, plus
+  the peak bonus for orders delivered in a peak hour (12:00 to 14:00 and 19:00 to 21:00
+  Lisbon, var `peak_hours`). The rate comes from the shift covering the delivery, else
+  the courier's first shift that Lisbon day, else the courier's average rate
+  (`courier_rate_source`). I first split each shift's pay evenly over the orders inside
+  it, but 81 % of deliveries fall outside every shift window in the sheet, which put a
+  whole shift's pay on a few orders and 0 on the rest. Pay for idle time stays on
+  `fct_courier_shifts` (`pay_not_charged_to_orders`).
 - Not in the margin: the onboarding fee (once per contract, not per order) and card fees
   (no source has them).
 
@@ -245,20 +249,50 @@ time, never event time.
 `fct_orders` rebuilds every order touched since the last run by its order row, payments,
 items, refund, pings, courier shift or restaurant contract.
 
+## Contracts
+
+Gold is what Power BI reads, so its shape is a promise. Every gold model has an enforced
+dbt contract: the YAML lists every column with its data type, and dbt refuses to build a
+model whose SQL returns a missing, extra, renamed or retyped column.
+
+- The last select of each gold model is `contract_columns('final')`, a macro that casts
+  every column to the type in the YAML. The types live in one place.
+- `not_null` constraints on every key and on `_changed_at`. Snowflake enforces them
+  while it writes the table, so a NULL key stops the build instead of reaching a report.
+- `primary_key` on each table's grain. Snowflake records it (BI tools and catalogs can
+  read it) but doesn't enforce it, so the `unique` test stays.
+- No `foreign_key` constraints: Snowflake drops a foreign key when the table it points
+  to is replaced, and my dimensions are rebuilt every run. `relationships` tests check
+  every link instead.
+- Descriptions on every gold column reach Snowflake as column comments (`persist_docs`).
+
 ## Tests
 
-- `unique` and `not_null` on every key, `relationships` from every fact key to its
-  dimension.
+- `unique` on every key, `not_null` (as a constraint in gold), `relationships` from every
+  fact key to its dimension.
 - `accepted_values` on statuses, methods, platforms and event names.
 - Money adds up (`subtotal + fee - discount = total`, `quantity x unit price = line total`,
   item lines sum to the subtotal), at most one successful payment per order, every order
   finds its contract.
 - SCD2 windows never overlap and leave no gaps (`dbt_utils.mutually_exclusive_ranges`).
 - Source freshness on the daily full-copy sources.
-- Unit tests for phone cleaning, sheet time parsing, GPS dedup, restaurant history and
-  courier pay.
+- Gold reconciles with silver: equal row counts per fact, and the order, payment, item
+  and refund euros add up to the same totals.
+- Ranges with a reason: rates between 0 and 1, money never negative, funnel steps 1 to
+  5. Plausibility ranges I picked myself (delivery under 4 hours, scooter under 120
+  km/h) only warn.
+- Unit tests for phone cleaning, sheet time parsing, GPS dedup, restaurant history,
+  courier pay, and the order margin with the restaurant version an order picks.
+- Elementary watches bronze: a column added, removed or retyped by schema evolution
+  shows up as a warning, and `fct_orders` gets a volume anomaly check.
+- Landing files whose last COPY failed (`AUDIT.FILE_LOADS`) show up as a warning.
 
-Failing rows are stored in a `TEST_FAILURES` schema so I can query what broke.
+Failing rows are stored in a `TEST_FAILURES` schema, one table per test, so I can query
+exactly which rows broke. Row rules use `dbt_utils` tests because they store the whole
+row; table rules use `dbt_expectations`.
+
+Elementary records every dbt run and test result in the `ELEMENTARY` schema, and
+`edr report` turns that history into one HTML page.
 
 ## Choices I made
 
@@ -267,8 +301,11 @@ Failing rows are stored in a `TEST_FAILURES` schema so I can query what broke.
 | Model shape | star schema | one wide table per question; Data Vault | built for BI tools; Data Vault adds hubs and links 12 tables don't need |
 | Restaurant history | SCD2 model over bronze | `dbt snapshot` | bronze keeps every extract, so history can be rebuilt any time; a snapshot can't |
 | Contract history | the sheet's own dates | snapshot | the sheet already holds the history |
+| Courier cost per order | time on the order x hourly rate | shift pay split over the orders in the shift | shifts and deliveries barely line up in the data; time-based cost works for every order |
 | Fact loads | merge on `_changed_at` | full rebuild; microbatch | idempotent, and catches files that land 55 days late; microbatch filters on event time and would miss them |
 | Time of day | columns on the fact | a time dimension | only hour and a peak flag are needed |
 | City | conformed `dim_city` | city text on each table | one spelling for every fact |
 | Personal data | kept out of gold | masking policies | schema grants already separate the roles |
+| Gold shape | enforced contracts | tests only | a wrong type or a missing column stops the build instead of breaking a report |
+| Data observability | Elementary (dbt package + `edr`) | Great Expectations, Soda | runs inside the dbt build I already have, results land in Snowflake |
 | dbt version | dbt Core 1.12 | dbt v2 | v2 can't sign in to Snowflake with workload identity yet |

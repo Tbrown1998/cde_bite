@@ -1,0 +1,2 @@
+# Settings for Elementary's CLI (edr), passed with --config-dir edr.
+anonymous_usage_tracking: false

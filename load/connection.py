@@ -9,13 +9,14 @@ Either way the session runs as the LOADER role and nothing else.
 Settings come from the environment (my .env on the laptop):
   SNOWFLAKE_ACCOUNT    ZKFALNQ-WD90724
   SNOWFLAKE_USER       AIRFLOW_HOST or LAPTOP_ADMIN
-  SNOWFLAKE_WAREHOUSE  optional, CDEBITE_WH by default
+  SNOWFLAKE_WAREHOUSE  optional, CDEBITE_WH when unset or blank
 """
 
 from __future__ import annotations
 
 import json
 import os
+import re
 import warnings
 from typing import Any
 
@@ -36,7 +37,6 @@ def connect(run_id: str) -> Any:
         authenticator="WORKLOAD_IDENTITY",
         workload_identity_provider="AWS",
         role=ROLE,
-        warehouse=os.environ.get("SNOWFLAKE_WAREHOUSE", "CDEBITE_WH"),
         login_timeout=60,
         session_parameters={
             # Every query in Snowflake's history says which run sent it.
@@ -45,6 +45,18 @@ def connect(run_id: str) -> Any:
     )
     # LAPTOP_ADMIN also holds SYSADMIN. Secondary roles off means every statement runs
     # with LOADER's grants only, so a missing grant fails here too, not just on the host.
+    #
+    # The warehouse is set with USE WAREHOUSE, not at connect time: a connect-time
+    # warehouse that is blank or not usable is dropped without an error, and the first
+    # statement that needs compute fails with "No active warehouse selected".
+    warehouse = os.environ.get("SNOWFLAKE_WAREHOUSE") or "CDEBITE_WH"
     with conn.cursor() as cur:
         cur.execute("USE SECONDARY ROLES NONE")
+        cur.execute(f"USE WAREHOUSE {_ident(warehouse)}")
     return conn
+
+
+def _ident(name: str) -> str:
+    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_$]*", name):
+        raise RuntimeError(f"SNOWFLAKE_WAREHOUSE is not a plain name: {name!r}")
+    return name

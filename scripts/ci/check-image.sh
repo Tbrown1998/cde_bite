@@ -56,26 +56,37 @@ n=$(in_image 'ls $DBT_PROJECT_DIR/dbt_packages | wc -l')
 in_image 'test -s $DBT_PROJECT_DIR/target/manifest.json' && ok "dbt manifest baked in (Cosmos reads it)" || fail "dbt manifest baked in (Cosmos reads it)"
 
 # Parses the DAG folder the way the DAG processor does. Needs no database or credentials.
-p=$(in_image 'python - <<"EOF"
+# The result is one marked JSON line, so log lines from Airflow or Cosmos can't get in its way.
+raw=$(docker run --rm --entrypoint bash "$IMAGE" -c 'python - <<"EOF"
 import json, logging, os
 logging.disable(logging.CRITICAL)
 from airflow.dag_processing.dagbag import DagBag
 from orchestration.runner import registry_tables
-bag = DagBag(os.environ["AIRFLOW__CORE__DAGS_FOLDER"], include_examples=False)
-dag = bag.get_dag("cdebite_daily")
+bag = DagBag(os.environ["AIRFLOW__CORE__DAGS_FOLDER"])  # examples are off: AIRFLOW__CORE__LOAD_EXAMPLES=false
+dag = bag.dags.get("cdebite_daily")  # get_dag() would look in the database; this container has none
 ids = [t.task_id for t in dag.tasks] if dag else []
-print(json.dumps({
+print("CDEBITE_DAGBAG=" + json.dumps({
     "errors": len(bag.import_errors),
-    "dags": sorted(bag.dag_ids),
+    "messages": [str(m)[-600:] for m in bag.import_errors.values()],
+    "dags": sorted(bag.dags),
     "tables": sum(len(t) for t in registry_tables().values()),
     "extract": sum(i.endswith(".extract") for i in ids),
     "dbt": sum(i.startswith("dbt.") for i in ids),
 }))
-EOF' | tail -1)
+EOF' 2>&1)
+p=$(sed -n 's/^CDEBITE_DAGBAG=//p' <<<"$raw" | tail -1)
 [[ "$p" == "{"* ]] || p='{}'
 e=$(jq -r '.errors // "?"' <<<"$p" 2>/dev/null)
 [[ "$e" == "0" ]] && ok "DAG folder parses with no import errors" "$(jq -r '.dags | join(" ")' <<<"$p")" \
   || fail "DAG folder parses with no import errors" "${e:-no output}"
+if [[ "$e" != "0" ]]; then
+  # Show why: the import errors if the parse ran, else the end of what Python printed.
+  if [[ "$p" != "{}" ]]; then
+    jq -r '.messages[]' <<<"$p" | sed 's/^/      /'
+  else
+    tail -25 <<<"$raw" | sed 's/^/      /'
+  fi
+fi
 t=$(jq -r '.tables // 0' <<<"$p" 2>/dev/null)
 n=$(jq -r '.extract // 0' <<<"$p" 2>/dev/null)
 [[ "$n" -gt 0 && "$n" == "$t" ]] && ok "one extract task per table in config/sources.yml" "$n" \

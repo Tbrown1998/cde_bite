@@ -49,9 +49,9 @@ if uv run --no-sync pytest -o addopts="" -q tests/load >"$WORK/pytest.log" 2>&1;
 else
   fail "pytest tests/load (fake Snowflake)" "$(tail -3 "$WORK/pytest.log" | tr '\n' ' ')"
 fi
-out=$(bash scripts/ci/check-airflow-fit.sh 2>&1)
-[[ "$out" == OK* ]] && ok "fits Airflow constraints" "$(grep -o 'snowflake-connector-python==[0-9.]*' <<<"$out")" \
-  || fail "fits Airflow constraints" "$(head -3 <<<"$out")"
+# The pipeline's own environment in the image is built from uv.lock, so it must match.
+out=$(uv lock --check 2>&1)
+[[ $? == 0 ]] && ok "uv.lock up to date (pipeline environment)" || fail "uv.lock up to date (pipeline environment)" "$(tail -2 <<<"$out")"
 listed=$(uv run --no-sync python -m load list 2>/dev/null | grep -c 'CDEBITE_RAW.BRONZE')
 [[ "$listed" == "12" ]] && ok "loader maps every registry table" "12 bronze tables" || fail "loader maps every registry table" "$listed"
 [[ -f infra/snowflake/file_format.tf ]] && ok "infra/snowflake/file_format.tf" || fail "infra/snowflake/file_format.tf" "missing"

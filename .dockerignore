@@ -1,0 +1,24 @@
+# The image gets only what docker/Dockerfile copies. Everything else stays out of the
+# build context, above all secrets, virtual environments and dbt's build output.
+*
+!config/
+!extract/
+!load/
+!orchestration/
+!airflow/dags/
+!dbt/
+!docker/requirements.txt
+!docker/pools.json
+!pyproject.toml
+!uv.lock
+
+**/__pycache__/
+**/*.py[cod]
+dbt/.venv/
+dbt/target/
+dbt/dbt_packages/
+dbt/logs/
+dbt/edr/
+dbt/edr_target/
+dbt/.user.yml
+dbt/sqlfluff_libs/

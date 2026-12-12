@@ -9,8 +9,8 @@ requires-python = ">=3.12,<3.13"
 dependencies = []
 
 [dependency-groups]
-# My dlt pipelines. They run inside Airflow's own Python, so this group must install
-# under Airflow's constraints file (scripts/ci/check-airflow-fit.sh proves it in CI).
+# My dlt pipelines. In the image they live in their own environment (/opt/pipeline-venv)
+# with the load group, apart from Airflow, which only starts them as commands.
 extract = [
     "dlt[s3,parquet,sql_database]>=1.33,<1.34",
     "boto3>=1.43",
@@ -19,8 +19,8 @@ extract = [
     "pydantic>=2.11",
     "pyyaml>=6.0",
 ]
-# My bronze loader (load/). Like the extract group it runs inside Airflow's own Python,
-# so the Snowflake connector stays on the version Airflow's constraints pin.
+# My bronze loader (load/), plus the run audit in orchestration/. Same environment as the
+# extract group in the image.
 load = [
     "snowflake-connector-python>=4.8,<4.9",
 ]
@@ -63,9 +63,13 @@ select = ["E", "W", "F", "I", "B", "UP", "S", "SIM"]
 "load/bronze.py" = ["S608"]
 # My bronze check queries my own tables by name; values go in as binds.
 "scripts/check_bronze.py" = ["S608"]
+# The run audit's SQL names one fixed table (PIPELINE_RUNS); every value goes in as a bind.
+"orchestration/run_audit.py" = ["S608"]
 # My dbt check queries my own gold and silver tables by name, nothing from outside input.
 # Its SQL strings read better on one line each than split to fit 100 characters.
 "scripts/check_dbt.py" = ["S608", "E501"]
+# My Airflow check reads my own gold and audit tables by name; values go in as binds.
+"scripts/check_airflow.py" = ["S608", "E501"]
 # Lint-time stand-ins for dbt_utils macros: they build SQL text from my own model literals.
 "dbt/sqlfluff_libs/**" = ["S608"]
 # Long SQL lines in notebooks read better unwrapped

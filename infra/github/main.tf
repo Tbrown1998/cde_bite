@@ -77,7 +77,7 @@ resource "github_repository_ruleset" "protect_main" {
       allowed_merge_methods             = ["squash"]
     }
 
-    # The three CI jobs that must pass before a PR can merge. integration_id 15368 is
+    # The CI jobs that must pass before a PR can merge. integration_id 15368 is
     # the GitHub Actions app, so only Actions can report these checks, not another app
     # posting a status with the same name. Strict: the PR branch must be up to date
     # with main, so the Terraform plan I review is the one that gets applied.
@@ -94,6 +94,10 @@ resource "github_repository_ruleset" "protect_main" {
       }
       required_check {
         context        = "terraform-plan"
+        integration_id = 15368
+      }
+      required_check {
+        context        = "image-build"
         integration_id = 15368
       }
     }

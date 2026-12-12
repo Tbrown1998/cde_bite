@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs my Airflow stack (docker/compose.yaml) on this machine.
 #
-#   bash scripts/airflow-local.sh up            build the image, start Airflow, wait until healthy
+#   bash scripts/airflow-local.sh up            build (or pull) the image, start Airflow, wait until healthy
 #   bash scripts/airflow-local.sh refresh-aws   new AWS credentials after `aws sso login`
 #   bash scripts/airflow-local.sh password      the admin password for http://localhost:8080
 #   bash scripts/airflow-local.sh airflow ...   any Airflow CLI command, e.g. dags list
@@ -14,16 +14,24 @@
 #                 password), generated once and then kept, so sessions and history survive
 #   .env.aws      AWS credentials exported from my SSO session. They expire with the
 #                 session (4 hours), so after `aws sso login` run refresh-aws.
+#
+# Two settings in .env change what `up` does:
+#   CDEBITE_IMAGE=tbrown98/cde_bite:latest   pull my published image instead of building it
+#   CDEBITE_AWS_FROM_ENV=instance-role       on the EC2 host: the instance role signs requests
+#   CDEBITE_AWS_FROM_ENV=none                no AWS credentials at all: Airflow starts and shows
+#                                            the DAG, but tasks can't reach AWS or Snowflake
 set -euo pipefail
 
 ROOT=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 cd "$ROOT"
 COMPOSE=(docker compose --env-file "$ROOT/.env" -f "$ROOT/docker/compose.yaml")
-# Use the AWS profile named in .env unless one is already set in this shell.
-if [[ -z "${AWS_PROFILE:-}" && -f "$ROOT/.env" ]]; then
-  profile=$(sed -n 's/^AWS_PROFILE=//p' "$ROOT/.env" | tail -1)
-  [[ -n "$profile" ]] && export AWS_PROFILE="$profile"
-fi
+# Settings from .env, unless the same name is already set in this shell.
+for name in AWS_PROFILE CDEBITE_IMAGE CDEBITE_AWS_FROM_ENV; do
+  if [[ -z "${!name:-}" && -f "$ROOT/.env" ]]; then
+    value=$(sed -n "s/^${name}=//p" "$ROOT/.env" | tail -1 | tr -d '"')
+    [[ -n "$value" ]] && export "$name=$value"
+  fi
+done
 
 die() { echo "$*" >&2; exit 1; }
 
@@ -46,10 +54,10 @@ EOF
 }
 
 write_aws_env() {
-  if [[ "${CDEBITE_AWS_FROM_ENV:-}" == "instance-role" ]]; then
-    rm -f .env.aws  # the EC2 instance role signs every request instead
-    return
-  fi
+  case "${CDEBITE_AWS_FROM_ENV:-}" in
+    instance-role) rm -f .env.aws; return ;;  # the EC2 instance role signs every request instead
+    none) rm -f .env.aws; echo "No AWS credentials (CDEBITE_AWS_FROM_ENV=none): tasks can't reach AWS or Snowflake"; return ;;
+  esac
   aws sts get-caller-identity >/dev/null 2>&1 || die "No AWS session. Run: aws sso login"
   umask 077
   {
@@ -66,7 +74,13 @@ case "${1:-help}" in
   up)
     write_airflow_env
     write_aws_env
-    "${COMPOSE[@]}" up --detach --build --wait
+    if [[ -n "${CDEBITE_IMAGE:-}" ]]; then
+      echo "Pulling $CDEBITE_IMAGE (CDEBITE_IMAGE in .env); nothing is built"
+      "${COMPOSE[@]}" pull --quiet
+      "${COMPOSE[@]}" up --detach --no-build --wait
+    else
+      "${COMPOSE[@]}" up --detach --build --wait
+    fi
     echo "Airflow is up: http://localhost:8080 (user admin, password: bash scripts/airflow-local.sh password)"
     ;;
   refresh-aws)

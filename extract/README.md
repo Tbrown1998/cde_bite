@@ -2,8 +2,8 @@
 
 My [dlt](https://dlthub.com/docs/intro) pipelines copy every source into the landing bucket as
 Parquet. What to extract, and how, comes from the registry in
-[config/sources.yml](../config/sources.yml). Airflow runs them inside its own Python; on my
-laptop I run them by hand.
+[config/sources.yml](../config/sources.yml). Airflow starts them as commands
+from their own environment in my image (`/opt/pipeline-venv`); on my laptop I run them by hand.
 
 | Pipeline | Source | How it loads | Reads with |
 |---|---|---|---|

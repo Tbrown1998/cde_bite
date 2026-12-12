@@ -1,0 +1,17 @@
+{
+  "dlt_supabase": {
+    "slots": 1,
+    "description": "Supabase extracts, one table at a time (one shared dlt state file)",
+    "include_deferred": false
+  },
+  "dlt_bootcamp_s3": {
+    "slots": 1,
+    "description": "Bootcamp S3 extracts, one table at a time (one shared dlt state file)",
+    "include_deferred": false
+  },
+  "dlt_sheets": {
+    "slots": 1,
+    "description": "Google Sheets extracts, one table at a time (one shared dlt state file)",
+    "include_deferred": false
+  }
+}

@@ -1,0 +1,164 @@
+# My pipeline on one machine: Airflow 3 from my image, and Postgres for Airflow's own
+# metadata (runs, task states, XComs). Start it with the helper, which writes the two
+# env files this needs and then runs Compose:
+#
+#   bash scripts/airflow-local.sh up        # build, start, wait until healthy
+#   bash scripts/airflow-local.sh help      # everything else it does
+#
+# Settings come from three files in the repo root, all git-ignored:
+#   .env            my non-secret settings (see .env.example), used for ${...} below
+#   .env.airflow    Airflow's own secrets, generated once on this machine
+#   .env.aws        short-lived AWS credentials from my SSO session (laptop only; on the
+#                   EC2 host the instance role takes their place)
+# Every task signs in to SSM, S3 and Snowflake with those AWS credentials. No password,
+# key or token for my sources is in any of these files.
+name: cdebite
+
+x-airflow: &airflow
+  image: ${CDEBITE_IMAGE:-cdebite-airflow:local}
+  build:
+    context: ..
+    dockerfile: docker/Dockerfile
+    # The build downloads its packages through the machine's own network. On Docker
+    # Desktop for WSL the default build network can be many times slower to PyPI.
+    network: host
+  env_file:
+    - path: ../.env.airflow
+      required: true
+    - path: ../.env.aws
+      required: false
+  environment: &airflow-env
+    # LocalExecutor: tasks run as processes next to the scheduler. One machine, no queue.
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__CORE__PARALLELISM: "8"
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "true"
+    AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://airflow-apiserver:8080/execution/
+    AIRFLOW__API__BASE_URL: http://localhost:8080
+    AIRFLOW__API_AUTH__JWT_ISSUER: cdebite
+    # One login, admin, whose password Airflow generates on first start.
+    AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_USERS: admin:admin
+    AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_PASSWORDS_FILE: /opt/airflow/auth/passwords.json
+    AIRFLOW__SCHEDULER__ENABLE_HEALTH_CHECK: "true"
+    # No usage pings from Airflow or Cosmos.
+    AIRFLOW__USAGE_DATA_COLLECTION__ENABLED: "false"
+    AIRFLOW__COSMOS__ENABLE_TELEMETRY: "false"
+    DO_NOT_TRACK: "1"
+    # My pipeline's settings (from .env)
+    AWS_REGION: ${AWS_REGION:-eu-central-1}
+    AWS_DEFAULT_REGION: ${AWS_REGION:-eu-central-1}
+    SSM_PREFIX: ${SSM_PREFIX:-/cdebite/shared}
+    LANDING_BUCKET_URL: ${LANDING_BUCKET_URL:?set LANDING_BUCKET_URL in .env}
+    SNOWFLAKE_ACCOUNT: ${SNOWFLAKE_ACCOUNT:?set SNOWFLAKE_ACCOUNT in .env}
+    SNOWFLAKE_USER: ${SNOWFLAKE_USER:?set SNOWFLAKE_USER in .env}
+    SNOWFLAKE_WAREHOUSE: ${SNOWFLAKE_WAREHOUSE:-CDEBITE_WH}
+    DBT_TARGET: ${DBT_TARGET:-dev}
+    DBT_DEV_NAME: ${DBT_DEV_NAME:-TOSIN}
+    CDEBITE_SLACK_ALERTS: ${CDEBITE_SLACK_ALERTS:-on}
+    # dlt's working folder. Its state also lives in landing, so losing this volume only
+    # means the next run restores it from S3 first.
+    EXTRACT_PIPELINES_DIR: /opt/airflow/dlt
+  volumes:
+    - airflow-logs:/opt/airflow/logs
+    - airflow-auth:/opt/airflow/auth
+    - dlt-state:/opt/airflow/dlt
+  depends_on: &airflow-depends
+    postgres:
+      condition: service_healthy
+  restart: unless-stopped
+
+services:
+  postgres:
+    image: postgres:17.12-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
+    env_file:
+      - path: ../.env.airflow
+        required: true
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_DB: airflow
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "airflow", "-d", "airflow"]
+      interval: 10s
+      retries: 5
+      start_period: 5s
+    restart: unless-stopped
+
+  # Creates or upgrades Airflow's tables, then exits. Everything else waits for it.
+  # Creates or upgrades Airflow's database, then the pools from docker/pools.json (one
+  # slot per source, so a source's tables extract one at a time). Safe to run every start.
+  airflow-init:
+    <<: *airflow
+    command:
+      - bash
+      - -c
+      - airflow db migrate && airflow pools import /opt/cde_bite/docker/pools.json
+    restart: "no"
+
+  airflow-apiserver:
+    <<: *airflow
+    command: ["api-server"]
+    # Only this machine can open the UI. On the EC2 host I reach it through an SSM tunnel.
+    ports:
+      - "127.0.0.1:8080:8080"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8080/api/v2/monitor/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    depends_on:
+      <<: *airflow-depends
+      airflow-init:
+        condition: service_completed_successfully
+
+  airflow-scheduler:
+    <<: *airflow
+    command: ["scheduler"]
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8974/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    depends_on:
+      <<: *airflow-depends
+      airflow-init:
+        condition: service_completed_successfully
+
+  # Parses the DAG files. In Airflow 3 this is its own process, apart from the scheduler.
+  airflow-dag-processor:
+    <<: *airflow
+    command: ["dag-processor"]
+    healthcheck:
+      test: ["CMD-SHELL", 'airflow jobs check --job-type DagProcessorJob --hostname "$${HOSTNAME}"']
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    depends_on:
+      <<: *airflow-depends
+      airflow-init:
+        condition: service_completed_successfully
+
+  # Runs deferred tasks. The dbt model and test tasks wait here for the dbt build to
+  # report on them, instead of holding a task slot each.
+  airflow-triggerer:
+    <<: *airflow
+    command: ["triggerer"]
+    healthcheck:
+      test: ["CMD-SHELL", 'airflow jobs check --job-type TriggererJob --hostname "$${HOSTNAME}"']
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    depends_on:
+      <<: *airflow-depends
+      airflow-init:
+        condition: service_completed_successfully
+
+volumes:
+  postgres-data:
+  airflow-logs:
+  airflow-auth:
+  dlt-state:

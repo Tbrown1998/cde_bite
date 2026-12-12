@@ -2,8 +2,9 @@
 
 My loader copies every landing file into Snowflake with
 [COPY INTO](https://docs.snowflake.com/en/sql-reference/sql/copy-into-table), one bronze table per
-table in [config/sources.yml](../config/sources.yml). Airflow runs it inside its own Python right
-after the extract pipelines; on my laptop I run it by hand.
+table in [config/sources.yml](../config/sources.yml). Airflow starts it as a command from its own
+environment in my image (`/opt/pipeline-venv`), one table at a time right after that table's
+extract; on my laptop I run it by hand.
 
 ```text
 landing bucket                                  CDEBITE_RAW

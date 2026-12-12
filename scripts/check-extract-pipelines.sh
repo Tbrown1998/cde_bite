@@ -52,8 +52,9 @@ if uv run --no-sync pytest -o addopts="" -q >"$WORK/pytest.log" 2>&1; then
 else
   fail "pytest (fake sources)" "$(tail -3 "$WORK/pytest.log" | tr '\n' ' ')"
 fi
-out=$(bash scripts/ci/check-airflow-fit.sh 2>&1)
-[[ "$out" == OK* ]] && ok "fits Airflow constraints" "$(head -1 <<<"$out" | sed 's/.*fit //')" || fail "fits Airflow constraints" "$(head -3 <<<"$out")"
+# The pipeline's own environment in the image is built from uv.lock, so it must match.
+out=$(uv lock --check 2>&1)
+[[ $? == 0 ]] && ok "uv.lock up to date (pipeline environment)" || fail "uv.lock up to date (pipeline environment)" "$(tail -2 <<<"$out")"
 grep -q "id: source-registry" .pre-commit-config.yaml && ok "registry hook in pre-commit" || fail "registry hook in pre-commit"
 grep -q "uv run --no-sync pytest" .github/workflows/quality.yml && ok "pytest in CI" || fail "pytest in CI"
 

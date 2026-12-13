@@ -95,8 +95,8 @@ bash scripts/airflow-local.sh compose exec -w /opt/cde_bite airflow-scheduler \
   /opt/pipeline-venv/bin/python -m extract run sheets --tables marketing_campaigns_promos --json
 ```
 
-The DAG starts paused. On my laptop `DBT_TARGET=dev` builds my own dev schemas; the host uses
-`prod`. AWS credentials come from my SSO session and expire with it: after `aws sso login`, run
+On my laptop the DAG starts paused and `DBT_TARGET=dev` builds my own dev schemas. On the EC2
+host it starts unpaused and builds `prod` (see [infra/host](../infra/host/README.md)). AWS credentials come from my SSO session and expire with it: after `aws sso login`, run
 `bash scripts/airflow-local.sh refresh-aws`.
 
 Failure drill: trigger with `{"fail_extract_of": "sheets.marketing_campaigns_promos"}`. That one

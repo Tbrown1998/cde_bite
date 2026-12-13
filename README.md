@@ -10,7 +10,7 @@ Airflow runs the whole daily pipeline from one Docker image: dlt extracts the so
 
 | Folder | What lives there | Status |
 |---|---|---|
-| `infra/` | Terraform: state backend, GitHub settings, CI roles, account guardrails, Google, AWS network and storage, Snowflake | State backend, GitHub, CI, account, Google, network, storage, workload roles and Snowflake done |
+| `infra/` | Terraform: state backend, GitHub settings, CI roles, account guardrails, Google, AWS network and storage, Snowflake, the production Airflow host | State backend, GitHub, CI, account, Google, network, storage, workload roles, Snowflake and the host done |
 | `analysis/` | Source profiling notebooks (DuckDB) and the row count snapshot | Profiling done |
 | `config/` | `sources.yml`, the single list of every source table | Done |
 | `extract/` | dlt pipelines: Supabase, the bootcamp S3 bucket and Google Sheets into landing | Done |
@@ -51,6 +51,16 @@ Airflow is then at http://localhost:8080 (user `admin`, password from
 The same image is published to Docker Hub on every merge, so it runs on any machine with
 Docker and nothing built: [docs/run-the-published-image.md](docs/run-the-published-image.md).
 
+In production the same image runs on a private EC2 instance in Frankfurt: an Auto Scaling group
+of one on Spot, no public IP, reached only through AWS Systems Manager, with Airflow's database
+on its own EBS volume. It builds `prod` daily at 02:00 Lisbon while the runtime switch
+(`infra/runtime.json`) is on: [infra/host/README.md](infra/host/README.md).
+
+```bash
+bash scripts/airflow-host.sh status       # the production host and its services
+bash scripts/airflow-host.sh tunnel       # its Airflow UI on http://localhost:8080
+```
+
 ## Quality gates
 
 Every commit runs file hygiene checks, gitleaks (secrets), ruff (Python), the source registry rules, sqlfluff (SQL), shellcheck, terraform fmt/validate, tflint, actionlint (workflows), Checkov and hadolint. Direct commits and pushes to `main` are blocked; every change goes through a squash-merged pull request.
@@ -73,3 +83,4 @@ On every pull request GitHub Actions runs the same hooks, the extract, loader an
 | `scripts/check-image-publishing.sh` | The newest image on `main` is in ECR and on Docker Hub with the same digest, for amd64 and arm64, with its commit baked in, a provenance attestation and an SBOM, no critical ECR scan findings, `image-build` required; then a fresh clone pulls it anonymously and starts Airflow with no build and no credentials |
 | `scripts/check-dbt-pr-builds.sh` | `CI_DBT` signs in only through its AWS role, `CI_TRANSFORMER` is refused every write outside `CDEBITE_CI`, and a throwaway PR builds just its changed model into `PR_<number>_GOLD` (production untouched), then drops every `PR_<number>*` schema when it closes |
 | `scripts/check-dbt-models.sh` | dbt builds silver and gold with every test passing, gold row counts match the sources, no personal data in gold, an incremental rerun merges 0 rows, a full refresh gives identical facts; with `--prod`, REPORTER reads gold and is refused silver |
+| `scripts/check-production-host.sh` | The host is one private Spot instance in my subnet on the newest patched AMI, with IMDSv2, no public IP, no inbound rule and no key pair; it holds the data volume, its traffic leaves through my Elastic IP, all five services are healthy on the release image, building prod as `AIRFLOW_HOST` with the instance role. `--run`: a production run is green, posts to Slack and is audited with the release image |

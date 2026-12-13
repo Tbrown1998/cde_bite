@@ -537,6 +537,124 @@ resource "aws_iam_role_policy" "apply_iam" {
   policy = data.aws_iam_policy_document.apply_iam.json
 }
 
+# infra/host: the Airflow host's launch template and its Auto Scaling group of one. CI can
+# create, change and remove both (the host is disposable: its data lives on the volume from
+# infra/storage), switch the group between zero and one instance and point it at a new
+# release. Every launch template must carry my Project tag, and the group is named.
+# Replacing a running instance (an instance refresh) is mine to start, from my laptop.
+locals {
+  host_group_arn = "arn:aws:autoscaling:${var.region}:${local.account_id}:autoScalingGroup:*:autoScalingGroupName/${var.host_group_name}"
+}
+
+data "aws_iam_policy_document" "apply_host" {
+  # checkov:skip=CKV_AWS_356:RunInstances is only ever a dry run here (Auto Scaling checks I could launch the template); it is limited to Frankfurt
+
+  statement {
+    sid       = "CreateLaunchTemplates"
+    actions   = ["ec2:CreateLaunchTemplate"]
+    resources = ["arn:aws:ec2:${var.region}:${local.account_id}:launch-template/*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestTag/Project"
+      values   = ["cdebite"]
+    }
+  }
+
+  statement {
+    sid = "ChangeOwnLaunchTemplates"
+    actions = [
+      "ec2:CreateLaunchTemplateVersion",
+      "ec2:ModifyLaunchTemplate",
+      "ec2:DeleteLaunchTemplate",
+      "ec2:DeleteLaunchTemplateVersions",
+      "ec2:CreateTags",
+      "ec2:DeleteTags",
+    ]
+    resources = ["arn:aws:ec2:${var.region}:${local.account_id}:launch-template/*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:ResourceTag/Project"
+      values   = ["cdebite"]
+    }
+  }
+
+  # Tags written by the create call itself: the launch template's own tags, and the tags a
+  # launch puts on the instance, its root volume and its network interface.
+  statement {
+    sid       = "TagOnCreate"
+    actions   = ["ec2:CreateTags"]
+    resources = [local.ec2_arn]
+
+    condition {
+      test     = "StringEquals"
+      variable = "ec2:CreateAction"
+      values   = ["CreateLaunchTemplate", "RunInstances"]
+    }
+  }
+
+  # The template names its AMI as a public SSM parameter; EC2 checks that I can read it.
+  statement {
+    sid       = "ReadAmiParameter"
+    actions   = ["ssm:GetParameter", "ssm:GetParameters"]
+    resources = ["arn:aws:ssm:${var.region}::parameter/aws/service/ami-amazon-linux-latest/*"]
+  }
+
+  # Auto Scaling dry-runs RunInstances with the caller's credentials when a group is created
+  # or updated, to prove the caller could launch the template itself. The real
+  # launches run as Auto Scaling's service-linked role.
+  statement {
+    sid     = "LaunchCheck"
+    actions = ["ec2:RunInstances"]
+    resources = [
+      "arn:aws:ec2:${var.region}:${local.account_id}:*",
+      "arn:aws:ec2:${var.region}::image/*",
+      "arn:aws:ec2:${var.region}::snapshot/*",
+    ]
+  }
+
+  statement {
+    sid = "HostGroup"
+    actions = [
+      "autoscaling:CreateAutoScalingGroup",
+      "autoscaling:UpdateAutoScalingGroup",
+      "autoscaling:DeleteAutoScalingGroup",
+      "autoscaling:CreateOrUpdateTags",
+      "autoscaling:DeleteTags",
+    ]
+    resources = [local.host_group_arn]
+  }
+
+  # The first Auto Scaling group in an account makes AWS create its service-linked role
+  # (AWSServiceRoleForAutoScaling), which launches the instances. Only that one role.
+  statement {
+    sid       = "AutoScalingServiceRole"
+    actions   = ["iam:CreateServiceLinkedRole"]
+    resources = ["arn:aws:iam::${local.account_id}:role/aws-service-role/autoscaling.amazonaws.com/AWSServiceRoleForAutoScaling"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "iam:AWSServiceName"
+      values   = ["autoscaling.amazonaws.com"]
+    }
+  }
+}
+
+# A managed policy, not an inline one like the stacks above: AWS caps all inline policies on
+# one role at 10,240 characters together, and the apply role's are already close to it.
+# CI can't edit this policy (no iam:CreatePolicyVersion, and the CI boundary protects it).
+resource "aws_iam_policy" "apply_host" {
+  name        = "cdebite-ci-stack-host"
+  description = "What CI needs to apply infra/host: the Airflow host's launch template and Auto Scaling group"
+  policy      = data.aws_iam_policy_document.apply_host.json
+}
+
+resource "aws_iam_role_policy_attachment" "apply_host" {
+  role       = aws_iam_role.apply.name
+  policy_arn = aws_iam_policy.apply_host.arn
+}
+
 # ---- image: push the Airflow image to one ECR repository ----
 
 data "aws_iam_policy_document" "image_push" {

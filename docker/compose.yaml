@@ -10,6 +10,8 @@
 #   .env.airflow    Airflow's own secrets, generated once on this machine
 #   .env.aws        short-lived AWS credentials from my SSO session (laptop only; on the
 #                   EC2 host the instance role takes their place)
+# On the EC2 host, docker/compose.host.yaml goes on top of this file and moves the data
+# that must outlive the instance onto its own EBS volume.
 # Every task signs in to SSM, S3 and Snowflake with those AWS credentials. No password,
 # key or token for my sources is in any of these files.
 name: cdebite
@@ -31,7 +33,9 @@ x-airflow: &airflow
     # LocalExecutor: tasks run as processes next to the scheduler. One machine, no queue.
     AIRFLOW__CORE__EXECUTOR: LocalExecutor
     AIRFLOW__CORE__PARALLELISM: "8"
-    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "true"
+    # Paused on my laptop, so nothing runs until I say so. The EC2 host sets it to false: a
+    # fresh database there starts the schedule straight away.
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: ${CDEBITE_DAGS_PAUSED_AT_CREATION:-true}
     AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://airflow-apiserver:8080/execution/
     AIRFLOW__API__BASE_URL: http://localhost:${AIRFLOW_UI_PORT:-8080}
     AIRFLOW__API_AUTH__JWT_ISSUER: cdebite

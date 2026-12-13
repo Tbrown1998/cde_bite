@@ -66,6 +66,14 @@ image, and how it gets there: [docs/run-the-published-image.md](../docs/run-the-
 To run the published image here instead of building, put `CDEBITE_IMAGE=tbrown98/cde_bite:latest`
 in `.env`; `airflow-local.sh up` then pulls instead of building.
 
+## On the EC2 host
+
+The image also carries `docker/compose.yaml`, `docker/compose.host.yaml` and
+`scripts/airflow-local.sh`. My production host pulls the release image from ECR, unpacks those
+three files from it and runs the same `airflow-local.sh up`, with `compose.host.yaml` on top:
+Postgres, the admin password and the task logs go on the host's EBS data volume instead of
+Docker volumes. Details in [infra/host](../infra/host/README.md).
+
 ## Commands
 
 ```bash

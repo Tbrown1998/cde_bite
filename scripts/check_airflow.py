@@ -6,6 +6,9 @@
                            files are in AUDIT.FILE_LOADS
   drill <run_id>           the drill run is FAILED in PIPELINE_RUNS with the
                            marketing_campaigns_promos extract as its only failed task
+  production <run_id> <image_version>
+                           a run on the EC2 host: SUCCESS, built prod with that image,
+                           and its files are in AUDIT.FILE_LOADS
 
 Signs in as LAPTOP_ADMIN with my AWS session (workload identity, no password) and works
 as TRANSFORMER with secondary roles off. Gold is the schema the DAG built: my dev schema
@@ -107,7 +110,7 @@ def compare(path: str) -> None:
 def run_row(cur, run_id: str) -> dict | None:
     cur.execute(
         f"select status, failed_tasks, rows_extracted, files_loaded, rows_loaded, files_skipped, "
-        f"duration_seconds, dbt_target, freshness from {RUNS} where run_id = %s",
+        f"duration_seconds, dbt_target, freshness, image_version from {RUNS} where run_id = %s",
         (run_id,),
     )
     row = cur.fetchone()
@@ -159,9 +162,34 @@ def drill(run_id: str) -> None:
         fail("drill run recorded as FAILED with the failed task", f"{row['status']} {tasks}")
 
 
+def production(run_id: str, image_version: str) -> None:
+    run(run_id, "SUCCESS")
+    row = run_row(connect(), run_id)
+    if row is None:
+        return
+    if row["dbt_target"] == "prod":
+        ok("run built production (DBT_TARGET)", row["dbt_target"])
+    else:
+        fail("run built production (DBT_TARGET)", row["dbt_target"])
+    if row["image_version"] == image_version:
+        ok("run used the release image (IMAGE_VERSION)", row["image_version"])
+    else:
+        fail(
+            "run used the release image (IMAGE_VERSION)",
+            f"{row['image_version']}, expected {image_version}",
+        )
+
+
 def main(argv: list[str]) -> int:
     mode, *args = argv
-    {"fingerprint": fingerprint, "compare": compare, "run": run, "drill": drill}[mode](*args)
+    modes = {
+        "fingerprint": fingerprint,
+        "compare": compare,
+        "run": run,
+        "drill": drill,
+        "production": production,
+    }
+    modes[mode](*args)
     return 1 if failed else 0
 
 

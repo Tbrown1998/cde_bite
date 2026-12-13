@@ -73,6 +73,10 @@ COPY --chown=airflow:0 orchestration/ orchestration/
 COPY --chown=airflow:0 dbt/ dbt/
 COPY --chown=airflow:0 airflow/dags/ airflow/dags/
 COPY --chown=airflow:0 docker/pools.json docker/pools.json
+# The Compose files and their helper travel with the image, so my EC2 host runs exactly
+# the Compose setup this image was built and checked with (it unpacks them at boot).
+COPY --chown=airflow:0 docker/compose.yaml docker/compose.host.yaml docker/
+COPY --chown=airflow:0 scripts/airflow-local.sh scripts/airflow-local.sh
 
 # dbt's manifest, made at build time: Cosmos reads it to draw one Airflow task per model
 # without running dbt every time the scheduler parses the DAG. Parsing needs no sign-in.

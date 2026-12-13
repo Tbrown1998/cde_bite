@@ -1,0 +1,8 @@
+[Unit]
+Description=CDEBite: back up Airflow's database to S3
+After=cdebite.service
+ConditionPathIsMountPoint=/data
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/cdebite-host backup

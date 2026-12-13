@@ -96,6 +96,7 @@ data "aws_iam_policy_document" "ci_boundary" {
       [for name in local.ci_role_names : "arn:aws:iam::${local.account_id}:role/${name}"],
       [
         "arn:aws:iam::${local.account_id}:policy/cdebite-ci-boundary",
+        "arn:aws:iam::${local.account_id}:policy/cdebite-ci-stack-*",
         "arn:aws:iam::${local.account_id}:policy/cdebite-workload-boundary",
         "arn:aws:iam::${local.account_id}:oidc-provider/${local.oidc_host}",
       ],

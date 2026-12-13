@@ -7,7 +7,7 @@ to be built locally to run it.
 | Registry | Image | Who pulls it |
 |---|---|---|
 | Docker Hub (public) | [`tbrown98/cde_bite`](https://hub.docker.com/r/tbrown98/cde_bite) `:latest` or `:<commit>` | Anyone, no sign-in |
-| Amazon ECR (private) | `cdebite-airflow:<commit>` | My Airflow EC2 host, through the NAT gateway |
+| Amazon ECR (private) | `cdebite-airflow:<commit>` | My Airflow EC2 host ([infra/host](../infra/host/README.md)); the layers come through my S3 gateway endpoint |
 
 `<commit>` is the first 12 characters of the Git commit the image was built from. Both
 registries serve the same digest, for `linux/amd64` and `linux/arm64` (Apple Silicon runs it

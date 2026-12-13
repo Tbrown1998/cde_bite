@@ -46,7 +46,8 @@ STAGE_EXPECTED=0
 echo "== CI wiring"
 wf=.github/workflows/terraform.yml
 order=$(sed -nE "s/^[[:space:]]*APPLY_STACKS: '(.*)'/\1/p" "$wf" | jq -r 'join(" ")')
-[[ "$order" == "account network storage iam snowflake" ]] && ok "apply order ends with iam, snowflake" || fail "apply order" "$order"
+[[ "$order" == "account network storage iam snowflake" || "$order" == "account network storage iam snowflake "* ]] \
+  && ok "apply order: snowflake right after iam" || fail "apply order" "$order"
 grep -Eq "stack: \[.*\bsnowflake\b.*\]" "$wf" && ok "snowflake in the plan matrix" || fail "snowflake in the plan matrix"
 grep -q "SNOWFLAKE_USER: CI_TERRAFORM_PLAN" "$wf" && ok "plan jobs sign in as CI_TERRAFORM_PLAN" || fail "plan jobs sign in as CI_TERRAFORM_PLAN"
 grep -q "SNOWFLAKE_USER: CI_TERRAFORM_APPLY" "$wf" && ok "apply jobs sign in as CI_TERRAFORM_APPLY" || fail "apply jobs sign in as CI_TERRAFORM_APPLY"

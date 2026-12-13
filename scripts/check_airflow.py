@@ -1,4 +1,5 @@
-"""Snowflake half of scripts/check-airflow-dag.sh. Run that script, not this file.
+"""Snowflake half of my Airflow checks (check-airflow-dag.sh, check-production-host.sh and
+run-failure-drills.sh). Run those scripts, not this file.
 
   fingerprint <file>       saves count and HASH_AGG of every gold table to <file>
   compare <file>           fingerprints gold again and compares with <file>
@@ -9,6 +10,11 @@
   production <run_id> <image_version>
                            a run on the EC2 host: SUCCESS, built prod with that image,
                            and its files are in AUDIT.FILE_LOADS
+  failed-run <run_id> <task> [<task> ...]
+                           a failure drill run is FAILED in PIPELINE_RUNS and lists these
+                           tasks among its failed tasks (scripts/run-failure-drills.sh)
+  stored-failures <test_name>
+                           dbt stored that test's failing rows in production's TEST_FAILURES
 
 Signs in as LAPTOP_ADMIN with my AWS session (workload identity, no password) and works
 as TRANSFORMER with secondary roles off. Gold is the schema the DAG built: my dev schema
@@ -162,6 +168,33 @@ def drill(run_id: str) -> None:
         fail("drill run recorded as FAILED with the failed task", f"{row['status']} {tasks}")
 
 
+def failed_run(run_id: str, *tasks: str) -> None:
+    row = run_row(connect(), run_id)
+    if row is None:
+        fail("drill run recorded in AUDIT.PIPELINE_RUNS", f"no row for {run_id}")
+        return
+    failed_tasks = json.loads(row["failed_tasks"] or "[]")
+    missing = [t for t in tasks if t not in failed_tasks]
+    name = "recorded in AUDIT.PIPELINE_RUNS as FAILED with its failed task"
+    if row["status"] == "FAILED" and not missing:
+        ok(name, ", ".join(failed_tasks))
+    else:
+        fail(name, f"{row['status']} {failed_tasks}, expected {list(tasks)}")
+
+
+def stored_failures(test_name: str) -> None:
+    table = f"CDEBITE_PROD.TEST_FAILURES.{test_name.upper()}"
+    try:
+        n = connect().execute(f"select count(*) from {table}").fetchone()[0]
+    except snowflake.connector.errors.ProgrammingError as e:
+        fail("failing rows stored in Snowflake", f"{table}: {e.msg}")
+        return
+    if n > 0:
+        ok("failing rows stored in Snowflake", f"{n} rows in {table}")
+    else:
+        fail("failing rows stored in Snowflake", f"{table} is empty")
+
+
 def production(run_id: str, image_version: str) -> None:
     run(run_id, "SUCCESS")
     row = run_row(connect(), run_id)
@@ -188,6 +221,8 @@ def main(argv: list[str]) -> int:
         "run": run,
         "drill": drill,
         "production": production,
+        "failed-run": failed_run,
+        "stored-failures": stored_failures,
     }
     modes[mode](*args)
     return 1 if failed else 0

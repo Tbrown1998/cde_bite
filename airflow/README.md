@@ -37,6 +37,11 @@ start_run (setup)
 | `dbt.*` | Cosmos runs one `dbt build` (the `dbt_producer_watcher` task) and each model and test task follows its own result | A failed model or test retries once on its own |
 | `finish_run` | Writes the final status, failed tasks, rows and freshness to the audit row and posts the run summary to Slack | Doesn't change the run's state (teardown) |
 
+A run triggered with the `drill` param (`bad_credential`, `stale_data` or `failing_test`)
+breaks one thing on purpose to prove the table above; `fail_extract_of` fails one extract at
+once. Normal runs leave both empty. The drills and what each must show are in
+[docs/operations.md](../docs/operations.md#failure-drills).
+
 ## Choices
 
 - **Airflow only orchestrates.** dlt, the Snowflake connector and dbt never load inside Airflow's

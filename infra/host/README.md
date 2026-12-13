@@ -48,7 +48,7 @@ flowchart LR
 
 ## How a boot goes
 
-The launch template's user data (cloud-init) only writes five files and starts one service.
+The launch template's user data (cloud-init) only writes six files and starts the services.
 Everything else happens in `cdebite.service`, which runs on every boot and retries on failure:
 
 1. Install Docker from Amazon Linux, and the Docker Compose plugin from its GitHub release,
@@ -70,6 +70,15 @@ daily at 02:00 Lisbon for as long as it stays on.
 Stopping the service (shutdown, Spot interruption, `roll`) dumps Airflow's database
 to `s3://cdebite-ops-*/airflow/pg_dump/`, stops Compose and unmounts the volume.
 `cdebite-backup.timer` makes the same dump every day at 05:00 UTC.
+
+`cdebite-spot-watch.service` polls the instance metadata for Spot's two-minute interruption
+notice and stops `cdebite.service` the moment it appears, so the backup and the clean
+shutdown never race the end of the two minutes.
+
+The host posts to my Slack alerts channel itself (same webhook as the pipeline, read from SSM
+with the instance role) when Airflow is up, when it stops, when a boot attempt fails and
+when Spot gives notice. A replaced instance shows up as "stopping" from the old one and
+"up and running" from the new one.
 
 ## Switching it on and off
 
@@ -106,6 +115,7 @@ bash scripts/airflow-host.sh password        # admin password
 bash scripts/airflow-host.sh airflow dags list-runs cdebite_daily
 bash scripts/airflow-host.sh boot-log        # what the boot service did
 bash scripts/airflow-host.sh roll            # replace the instance (new release or AMI)
+bash scripts/airflow-host.sh restore-test    # prove the newest backup restores (throwaway Postgres)
 bash scripts/check-production-host.sh        # read-only check of all of the above
 bash scripts/check-production-host.sh --run  # plus a green production run
 ```

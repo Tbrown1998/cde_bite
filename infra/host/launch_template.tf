@@ -1,7 +1,8 @@
 # What each instance boots with: Amazon Linux 2023 on Graviton (arm64; my image is built for
 # both platforms), the host role, the host security group, IMDSv2 only, and a cloud-init
 # script that installs the boot service. The boot service (files/) does the real work on
-# every boot: attach the data volume, pull the release image, start Compose.
+# every boot: attach the data volume, pull the release image, start Compose. A second
+# service watches for Spot interruption notices.
 
 locals {
   # Non-secret settings for files/cdebite-host.sh. The host reads its secrets from SSM at
@@ -50,12 +51,16 @@ locals {
         path    = "/etc/systemd/system/cdebite-backup.timer"
         content = file("${path.module}/files/cdebite-backup.timer")
       },
+      {
+        path    = "/etc/systemd/system/cdebite-spot-watch.service"
+        content = file("${path.module}/files/cdebite-spot-watch.service")
+      },
     ]
     # --no-block: cloud-init finishes, and the boot service carries on (and retries) under systemd.
     runcmd = [
       ["systemctl", "daemon-reload"],
-      ["systemctl", "enable", "cdebite.service", "cdebite-backup.timer"],
-      ["systemctl", "start", "--no-block", "cdebite.service", "cdebite-backup.timer"],
+      ["systemctl", "enable", "cdebite.service", "cdebite-backup.timer", "cdebite-spot-watch.service"],
+      ["systemctl", "start", "--no-block", "cdebite.service", "cdebite-backup.timer", "cdebite-spot-watch.service"],
     ]
   }
 

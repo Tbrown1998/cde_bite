@@ -6,7 +6,15 @@
 #   cdebite-host start     attach and mount the data volume, pull the release image, start Airflow
 #   cdebite-host stop      back up Airflow's database to S3, stop Airflow, unmount the volume
 #   cdebite-host backup    pg_dump of Airflow's database to the ops bucket
+#   cdebite-host restore-test [s3-key]
+#                          restores a backup (default: the newest) into a throwaway Postgres
+#                          and compares it with the live database, to prove it restores
+#   cdebite-host watch-spot
+#                          waits for a Spot interruption notice, then stops Airflow cleanly
 #   cdebite-host status    what is running, which image, where the data lives
+#
+# The host posts to my Slack alerts channel when it is up, when it stops, when a boot
+# attempt fails and when AWS announces a Spot interruption.
 #
 # Settings come from /etc/cdebite/host.env, written by the launch template's user data.
 # Everything that must survive the instance lives on the data volume (DATA_DIR):
@@ -41,6 +49,25 @@ imds() {
 }
 
 local_sh() { bash "$APP_DIR/scripts/airflow-local.sh" "$@"; }
+
+# A short message to my Slack alerts channel, from the host itself (the same webhook the
+# pipeline uses, read from SSM with the instance role). A notice is never worth failing
+# for: every error here is logged and swallowed.
+notify() {
+  [[ "${SLACK_ALERTS:-off}" == "on" ]] || return 0
+  local url body instance
+  instance=$(imds instance-id 2>/dev/null || echo "unknown instance")
+  url=$(aws ssm get-parameter --name "${SSM_PREFIX}/slack/alerts_webhook_url" --with-decryption \
+    --query Parameter.Value --output text 2>/dev/null) || { log "Slack notice not sent (no webhook)"; return 0; }
+  [[ "$url" == https://hooks.slack.com/* ]] || { log "Slack notice not sent (not a Slack webhook)"; return 0; }
+  body=$(python3 -c 'import json, sys; print(json.dumps({"text": sys.argv[1]}))' ":desktop_computer: Airflow host $instance: $1") || return 0
+  if curl -fsS --max-time 10 -o /dev/null -H 'Content-Type: application/json' --data "$body" "$url"; then
+    log "Slack notice sent: $1"
+  else
+    log "Slack notice not sent (webhook call failed)"
+  fi
+  return 0
+}
 
 # ---- install --------------------------------------------------------------------------
 
@@ -206,13 +233,22 @@ CDEBITE_SLACK_ALERTS=${SLACK_ALERTS}
 EOF
 }
 
+# Any failed step ends the script (set -e); this tells Slack that a boot attempt failed.
+# systemd tries again after 30 s, up to 5 times in 2 hours.
+on_start_exit() {
+  local rc=$?
+  [[ $rc == 0 ]] || notify "boot attempt failed (exit $rc). Log: bash scripts/airflow-host.sh boot-log"
+}
+
 start() {
+  trap on_start_exit EXIT
   attach_volume
   mount_volume
   unpack_release
   log "starting Airflow"
   local_sh up
   log "ready: $IMAGE, data on $VOLUME_ID"
+  notify "up and running ${IMAGE##*:} with the data volume $VOLUME_ID ($(imds instance-type 2>/dev/null), $(imds placement/availability-zone 2>/dev/null))"
 }
 
 # ---- stop and back up -----------------------------------------------------------------
@@ -224,19 +260,90 @@ backup() {
   fi
   local key
   key="airflow/pg_dump/$(date -u +%Y/%m/%d)/airflow-$(date -u +%Y%m%dT%H%M%SZ)-$(imds instance-id).dump"
-  # Custom format: compressed, and pg_restore can restore one table at a time.
-  docker exec cdebite-postgres-1 pg_dump --username airflow --dbname airflow --format custom \
-    | aws s3 cp - "s3://${OPS_BUCKET}/${key}" --only-show-errors
+  # Custom format: compressed, and pg_restore can restore one table at a time. Checked
+  # explicitly: stop() calls this after ||, where set -e doesn't apply.
+  if ! docker exec cdebite-postgres-1 pg_dump --username airflow --dbname airflow --format custom \
+    | aws s3 cp - "s3://${OPS_BUCKET}/${key}" --only-show-errors; then
+    log "backup to s3://${OPS_BUCKET}/${key} failed"
+    return 1
+  fi
   log "backed up Airflow's database to s3://${OPS_BUCKET}/${key}"
 }
 
 stop() {
-  backup || log "backup failed; the data volume still has everything"
+  local saved="backed up to S3"
+  backup || { saved="BACKUP FAILED (the data volume still has everything)"; log "backup failed; the data volume still has everything"; }
+  notify "stopping (shutdown, Spot interruption or a new release): Airflow database $saved"
   [[ -f "$APP_DIR/scripts/airflow-local.sh" ]] && local_sh down || true
   if mountpoint -q "$DATA_DIR"; then
     sync
     umount "$DATA_DIR" || log "couldn't unmount $DATA_DIR; it detaches with the instance"
   fi
+}
+
+# Proves a backup can be restored, without touching the live database: loads the dump into
+# a throwaway Postgres container (same image as the live one) and compares row counts of
+# the tables that hold the run history. The live database keeps running throughout.
+restore_test() {
+  local key=${1:-} image live restored table ok=0
+  # Globals, not locals: the EXIT trap below runs after this function has returned.
+  RESTORE_SCRATCH=cdebite-restore-test
+  RESTORE_TMP=$(mktemp -d)
+  if [[ -z "$key" ]]; then
+    key=$(aws s3api list-objects-v2 --bucket "$OPS_BUCKET" --prefix airflow/pg_dump/ \
+      --query 'sort_by(Contents, &LastModified)[-1].Key' --output text)
+  fi
+  [[ -n "$key" && "$key" != "None" ]] || die "no backup in s3://$OPS_BUCKET/airflow/pg_dump/"
+  image=$(docker inspect --format '{{.Config.Image}}' cdebite-postgres-1 2>/dev/null) || die "the live Postgres isn't running"
+  # EXIT, not RETURN: die() exits the script, and the throwaway container must go either way.
+  trap 'docker rm -f "$RESTORE_SCRATCH" >/dev/null 2>&1; rm -rf "$RESTORE_TMP"' EXIT
+  aws s3 cp "s3://${OPS_BUCKET}/${key}" "$RESTORE_TMP/airflow.dump" --only-show-errors
+  log "restoring s3://${OPS_BUCKET}/${key} ($(stat -c %s "$RESTORE_TMP/airflow.dump") bytes) into a throwaway Postgres"
+
+  docker rm -f "$RESTORE_SCRATCH" >/dev/null 2>&1 || true
+  docker run -d --name "$RESTORE_SCRATCH" --network none -e POSTGRES_USER=airflow -e POSTGRES_DB=airflow \
+    -e POSTGRES_HOST_AUTH_METHOD=trust "$image" >/dev/null
+  # Over TCP: the image's first-start setup runs a temporary server on the socket only, so
+  # TCP answers once the real server is up.
+  for _ in $(seq 1 30); do
+    docker exec "$RESTORE_SCRATCH" pg_isready -h 127.0.0.1 -U airflow -d airflow -q 2>/dev/null && break
+    sleep 2
+  done
+  docker exec -i "$RESTORE_SCRATCH" pg_restore --username airflow --dbname airflow --no-owner --exit-on-error < "$RESTORE_TMP/airflow.dump"
+
+  printf '%-20s %12s %12s\n' table live restored
+  for table in dag_run task_instance log xcom; do
+    live=$(docker exec cdebite-postgres-1 psql -U airflow -d airflow -Atc "select count(*) from $table")
+    restored=$(docker exec "$RESTORE_SCRATCH" psql -U airflow -d airflow -Atc "select count(*) from $table")
+    printf '%-20s %12s %12s\n' "$table" "$live" "$restored"
+    # Runs only ever get added, so a backup can be behind the live database but never ahead.
+    [[ "$restored" =~ ^[0-9]+$ && "$restored" -gt 0 && "$restored" -le "$live" ]] || ok=1
+  done
+  docker exec "$RESTORE_SCRATCH" psql -U airflow -d airflow -Atc \
+    "select 'newest run in the backup: ' || run_id || ' at ' || start_date from dag_run order by start_date desc nulls last limit 1"
+  if [[ $ok == 0 ]]; then
+    log "restore test passed: $key"
+  else
+    die "restore test FAILED: $key"
+  fi
+}
+
+# Spot gives two minutes' notice before it takes an instance back. This polls for that
+# notice and stops the stack cleanly at once (backup, Compose down, unmount), instead of
+# hoping the shutdown at the end of the two minutes leaves enough time.
+watch_spot() {
+  local action
+  log "watching for a Spot interruption notice"
+  while true; do
+    if action=$(imds spot/instance-action 2>/dev/null) && [[ -n "$action" ]]; then
+      log "Spot interruption notice: $action"
+      notify "Spot interruption notice ($action): stopping Airflow cleanly before AWS takes the instance back"
+      systemctl stop cdebite.service || true
+      # Nothing left to do: wait for the instance to go.
+      sleep infinity
+    fi
+    sleep 5
+  done
 }
 
 status() {
@@ -255,6 +362,8 @@ case "${1:-}" in
   start)   start ;;
   stop)    stop ;;
   backup)  backup ;;
+  restore-test) restore_test "${2:-}" ;;
+  watch-spot) watch_spot ;;
   status)  status ;;
-  *)       sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  *)       sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

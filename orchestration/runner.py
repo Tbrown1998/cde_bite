@@ -33,6 +33,15 @@ HOME = Path(os.environ.get("CDEBITE_HOME", Path(__file__).resolve().parents[1]))
 REGISTRY = HOME / "config" / "sources.yml"
 STDERR_TAIL = 3000
 
+# Failure drills: a run triggered with the DAG's "drill" param breaks one thing on purpose,
+# in the place it would really break, and the rest of the run reacts as it would for real.
+#   bad_credential  one extract signs in with a broken secret (DRILL_TABLES)
+#   stale_data      the loads are skipped and the freshness limits drop to one minute
+#   failing_test    a dbt test on silver refunds fails (dbt var cdebite_drill)
+DRILLS = ("bad_credential", "stale_data", "failing_test")
+DRILL_ENV = "CDEBITE_DRILL"
+DRILL_TABLES = {"bad_credential": "bootcamp_s3.app_events"}
+
 
 def pipeline_python() -> str:
     return str(Path(os.environ.get("PIPELINE_VENV", "/opt/pipeline-venv")) / "bin" / "python")
@@ -86,8 +95,13 @@ def last_json_line(stdout: str) -> dict[str, Any]:
     raise RuntimeError("the command printed no JSON result")
 
 
-def run_pipeline(args: list[str], stdin: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Run `python <args>` in the pipeline's environment and return its JSON result."""
+def run_pipeline(
+    args: list[str], stdin: dict[str, Any] | None = None, env: dict[str, str] | None = None
+) -> dict[str, Any]:
+    """Run `python <args>` in the pipeline's environment and return its JSON result.
+
+    env adds variables on top of Airflow's own environment (a drill switch, for example).
+    """
     cmd = [pipeline_python(), *args]
     log.info("running %s", " ".join(cmd))
     proc = subprocess.run(  # noqa: S603 (fixed executable, arguments from my own DAG)
@@ -97,6 +111,7 @@ def run_pipeline(args: list[str], stdin: dict[str, Any] | None = None) -> dict[s
         text=True,
         check=False,
         cwd=HOME,
+        env={**os.environ, **env} if env else None,
     )
     if proc.stderr:
         log.info("stderr:\n%s", proc.stderr[-STDERR_TAIL:])
@@ -109,8 +124,14 @@ def run_pipeline(args: list[str], stdin: dict[str, Any] | None = None) -> dict[s
     return result
 
 
-def extract_table(source: str, table: str) -> dict[str, Any]:
-    return run_pipeline(["-m", "extract", "run", source, "--tables", table, "--json"])
+def extract_table(source: str, table: str, drill: str = "") -> dict[str, Any]:
+    """dlt extract of one table. drill="bad_credential" makes the extract sign in to its
+    source with a broken secret (extract/ reads CDEBITE_DRILL), so the source itself
+    rejects it."""
+    return run_pipeline(
+        ["-m", "extract", "run", source, "--tables", table, "--json"],
+        env={DRILL_ENV: drill} if drill else None,
+    )
 
 
 def load_table(source: str, table: str, run_id: str) -> dict[str, Any]:
@@ -127,6 +148,15 @@ def landed_rows(extract_result: dict[str, Any] | None) -> int:
 
 # ---- dbt source freshness ------------------------------------------------------------
 
+# The freshness limits in dbt's source YAML are dbt vars (26 h warn, 50 h error by
+# default). The stale data drill tightens them to one minute, so the real check trips on
+# real data in a run that skipped its loads, without waiting two days.
+STALE_DATA_DRILL_VARS = {
+    "freshness_period": "minute",
+    "freshness_warn_after": 1,
+    "freshness_error_after": 1,
+}
+
 
 def read_freshness(sources_json: dict[str, Any]) -> dict[str, list[str]]:
     """dbt's sources.json in short: which source tables passed, warned or errored."""
@@ -138,7 +168,22 @@ def read_freshness(sources_json: dict[str, Any]) -> dict[str, list[str]]:
     return {k: sorted(v) for k, v in out.items()}
 
 
-def check_freshness() -> dict[str, list[str]]:
+def freshness_command(project: Path, drill: str = "") -> list[str]:
+    cmd = [
+        dbt_executable(),
+        "source",
+        "freshness",
+        "--project-dir",
+        str(project),
+        "--profiles-dir",
+        os.environ.get("DBT_PROFILES_DIR", str(project)),
+    ]
+    if drill == "stale_data":
+        cmd += ["--vars", json.dumps(STALE_DATA_DRILL_VARS)]
+    return cmd
+
+
+def check_freshness(drill: str = "") -> dict[str, list[str]]:
     """dbt source freshness on the sources that land a full copy every run.
 
     Couriers and the four sheets declare warn_after 26 h and error_after 50 h on
@@ -151,16 +196,7 @@ def check_freshness() -> dict[str, list[str]]:
         "DBT_TARGET_PATH": str(workdir / "target"),
         "DBT_LOG_PATH": str(workdir / "logs"),
     }
-    project = dbt_project_dir()
-    cmd = [
-        dbt_executable(),
-        "source",
-        "freshness",
-        "--project-dir",
-        str(project),
-        "--profiles-dir",
-        os.environ.get("DBT_PROFILES_DIR", str(project)),
-    ]
+    cmd = freshness_command(dbt_project_dir(), drill)
     try:
         proc = subprocess.run(cmd, env=env, capture_output=True, text=True, check=False)  # noqa: S603
         log.info("%s", proc.stdout[-6000:])

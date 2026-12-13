@@ -14,7 +14,7 @@
 #     - on the host: the boot service is up, the volume is mounted at /data, all five
 #       Compose services are healthy on the release image, Airflow builds prod and signs in
 #       as AIRFLOW_HOST with the instance role (no AWS keys anywhere), the DAG is loaded and
-#       on schedule, and the daily backup timer is set
+#       on schedule, the daily backup timer is set and the Spot interruption watcher runs
 #   --run    (default, plus the wait for a run: 10 to 45 minutes)
 #     - the newest cdebite_daily run on the host (the one a fresh host starts by itself, or
 #       one this check triggers) finishes green, posts its summary to Slack, and is in
@@ -188,6 +188,8 @@ errs=$(AF dags list-import-errors -o json | jq 'length' 2>/dev/null)
 [[ "$errs" == "0" ]] && ok "no DAG import errors" || fail "no DAG import errors" "${errs:-?}"
 t=$(on_host "systemctl is-enabled cdebite-backup.timer && systemctl show cdebite-backup.timer --property NextElapseUSecRealtime --value")
 [[ "$t" == enabled* ]] && ok "daily backup timer set" "next $(tail -1 <<<"$t")" || fail "daily backup timer set" "${t:-?}"
+w=$(on_host "systemctl is-active cdebite-spot-watch.service")
+[[ "$w" == active* ]] && ok "Spot interruption watcher running" || fail "Spot interruption watcher running" "${w:-?}"
 
 if [[ "$MODE" == "run" && "$FAILED" != 0 ]]; then
   echo

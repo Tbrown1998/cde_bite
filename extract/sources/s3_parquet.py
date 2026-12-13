@@ -8,6 +8,7 @@ same modification time are both loaded once.
 
 from __future__ import annotations
 
+import os
 from collections.abc import Iterator
 
 import dlt
@@ -24,9 +25,15 @@ from extract.secrets import REGION, secret
 
 
 def bootcamp_credentials(source: Source) -> AwsCredentials:
+    secret_key = secret(source.secrets["secret_access_key"])
+    if os.environ.get("CDEBITE_DRILL") == "bad_credential":
+        # Failure drill (the DAG sets this for one table only): a secret key that no longer
+        # matches its access key, like one rotated in AWS but not in SSM. S3 rejects every
+        # request with SignatureDoesNotMatch, which is what the alert should show.
+        secret_key = secret_key[:-4] + "DRIL"
     return AwsCredentials(
         aws_access_key_id=secret(source.secrets["access_key_id"]),
-        aws_secret_access_key=secret(source.secrets["secret_access_key"]),
+        aws_secret_access_key=secret_key,
         region_name=REGION,
     )
 

@@ -10,6 +10,9 @@
 #   bash scripts/airflow-host.sh logs [service]  the last 100 lines of the Compose logs
 #   bash scripts/airflow-host.sh boot-log        the boot service's journal (attach, pull, start)
 #   bash scripts/airflow-host.sh backup          a pg_dump of Airflow's database to S3, now
+#   bash scripts/airflow-host.sh restore-test [key]
+#                                                restore the newest backup (or that S3 key) into a
+#                                                throwaway Postgres on the host and compare it
 #   bash scripts/airflow-host.sh roll            replace the instance with one on the current
 #                                                launch template (a new release, a new AMI)
 #   bash scripts/airflow-host.sh shell           an interactive shell on the host
@@ -102,6 +105,10 @@ case "${1:-help}" in
     ;;
   boot-log) on_host "journalctl -u cdebite.service --no-pager -n 100 -o cat" ;;
   backup) on_host "systemctl start cdebite-backup.service && journalctl -u cdebite-backup.service --no-pager -n 3 -o cat" ;;
+  restore-test)
+    printf -v key '%q' "${2:-}"
+    on_host "/usr/local/sbin/cdebite-host restore-test $key 2>&1"
+    ;;
   shell)
     command -v session-manager-plugin >/dev/null || die "Install the Session Manager plugin first (see infra/host/README.md)."
     aws ssm start-session --target "$(instance_id)"
@@ -125,5 +132,5 @@ case "${1:-help}" in
     echo "New instance $(instance_id) is in service. Airflow takes a few more minutes: bash scripts/airflow-host.sh status"
     ;;
   run) shift; on_host "$*" ;;
-  *) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//' ;;
+  *) sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//' ;;
 esac

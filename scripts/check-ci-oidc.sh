@@ -183,8 +183,10 @@ for t in Project Environment Component; do
 done
 mb=$(aws iam list-attached-role-policies --role-name cdebite-github-apply --query 'AttachedPolicies[].PolicyName' --output text 2>/dev/null)
 mb=$(tr -s '\t ' '\n' <<<"$mb" | LC_ALL=C sort | xargs)
-[[ "$mb" == "ReadOnlyAccess" || "$mb" == "ReadOnlyAccess cdebite-ci-stack-host" ]] && ok "apply role: only ReadOnlyAccess (+ my stack-host policy) attached" "$mb" \
-  || fail "apply role: only ReadOnlyAccess (+ my stack-host policy) attached" "$mb"
+# Sorted names: AWS managed ReadOnlyAccess plus only my own cdebite-ci-stack-* policies.
+extra=$(tr ' ' '\n' <<<"$mb" | grep -vx ReadOnlyAccess | grep -vx 'cdebite-ci-stack-[a-z-]*' | xargs)
+[[ " $mb " == *" ReadOnlyAccess "* && -z "$extra" ]] && ok "apply role: only ReadOnlyAccess (+ my cdebite-ci-stack-* policies) attached" "$mb" \
+  || fail "apply role: only ReadOnlyAccess (+ my cdebite-ci-stack-* policies) attached" "$mb"
 
 echo "== CI evidence (runs on GitHub)"
 run=$(gh api "repos/$REPO/actions/workflows/terraform.yml/runs?branch=main&event=push&per_page=1" \

@@ -9,3 +9,9 @@ variable "cost_allocation_tags" {
   type        = set(string)
   default     = ["Project", "Environment", "Component"]
 }
+
+variable "monthly_budget_usd" {
+  description = "Monthly spend (USD) the budget alerts are measured against."
+  type        = number
+  default     = 15
+}

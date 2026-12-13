@@ -22,7 +22,7 @@ Airflow runs the whole daily pipeline from one Docker image: dlt extracts the so
 | `docker/` | The pipeline image (Airflow 3 to orchestrate, my pipeline and dbt each in its own environment) and Docker Compose | Image, Compose and publishing done |
 | `.github/` | Pull request template, CI/CD workflows | Quality gates, Terraform plan/apply and image build/publish done |
 | `scripts/` | Checks I run to prove each part works | Ongoing |
-| `docs/` | Source profile, data model, then architecture, decisions and runbooks | Source profile and data model done |
+| `docs/` | Source profile, data model, operations (alerts, failure drills, recovery runbook), then architecture and decisions | Source profile, data model and operations done |
 
 ## Developer setup
 
@@ -61,6 +61,9 @@ bash scripts/airflow-host.sh status       # the production host and its services
 bash scripts/airflow-host.sh tunnel       # its Airflow UI on http://localhost:8080
 ```
 
+How it alerts me, the failure drills I run against it and what I do when something breaks:
+[docs/operations.md](docs/operations.md).
+
 ## Quality gates
 
 Every commit runs file hygiene checks, gitleaks (secrets), ruff (Python), the source registry rules, sqlfluff (SQL), shellcheck, terraform fmt/validate, tflint, actionlint (workflows), Checkov and hadolint. Direct commits and pushes to `main` are blocked; every change goes through a squash-merged pull request.
@@ -83,4 +86,7 @@ On every pull request GitHub Actions runs the same hooks, the extract, loader an
 | `scripts/check-image-publishing.sh` | The newest image on `main` is in ECR and on Docker Hub with the same digest, for amd64 and arm64, with its commit baked in, a provenance attestation and an SBOM, no critical ECR scan findings, `image-build` required; then a fresh clone pulls it anonymously and starts Airflow with no build and no credentials |
 | `scripts/check-dbt-pr-builds.sh` | `CI_DBT` signs in only through its AWS role, `CI_TRANSFORMER` is refused every write outside `CDEBITE_CI`, and a throwaway PR builds just its changed model into `PR_<number>_GOLD` (production untouched), then drops every `PR_<number>*` schema when it closes |
 | `scripts/check-dbt-models.sh` | dbt builds silver and gold with every test passing, gold row counts match the sources, no personal data in gold, an incremental rerun merges 0 rows, a full refresh gives identical facts; with `--prod`, REPORTER reads gold and is refused silver |
+| `scripts/run-failure-drills.sh` | Production fails the way I designed it to and recovers: stale sources, a broken credential and a failing dbt test each stop the right tasks and alert Slack; a backfill of a past day leaves gold identical; a terminated host is replaced with its data and history intact; the newest backup restores. Details in [docs/operations.md](docs/operations.md) |
+| `scripts/review-security.sh` | Root MFA, leftover IAM users and keys, every role policy through IAM Access Analyzer validation, no external access, every Checkov skip with its reason, the budget and this month's cost |
+| `scripts/review_flow_logs.py` | From the NAT gateway's flow logs: which internet hosts and ports my network reached, and what knocked on my Elastic IP |
 | `scripts/check-production-host.sh` | The host is one private Spot instance in my subnet on the newest patched AMI, with IMDSv2, no public IP, no inbound rule and no key pair; it holds the data volume, its traffic leaves through my Elastic IP, all five services are healthy on the release image, building prod as `AIRFLOW_HOST` with the instance role. `--run`: a production run is green, posts to Slack and is audited with the release image |

@@ -151,7 +151,8 @@ jobs:
 
   # ---- Main: one native build per platform, pushed by digest, then checked ----
   build:
-    name: build (${{ matrix.platform }})
+    # No matrix value in the name: a skipped run would show the expression itself. GitHub
+    # adds the platform and runner to "build" on its own.
     needs: version
     if: needs.version.outputs.publish == 'true'
     runs-on: ${{ matrix.runner }}

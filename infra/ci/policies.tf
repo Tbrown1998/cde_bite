@@ -655,6 +655,48 @@ resource "aws_iam_role_policy_attachment" "apply_host" {
   policy_arn = aws_iam_policy.apply_host.arn
 }
 
+# infra/account, cost guardrail: the monthly budget and the topic its alerts go to.
+# Managed, like stack-host, to keep the apply role's inline policies under AWS's cap.
+# Budgets has no delete permission of its own (ModifyBudget covers it), so CI could remove
+# the budget through Terraform; the topic itself it can't delete.
+data "aws_iam_policy_document" "apply_account_cost" {
+  statement {
+    sid = "MonthlyBudget"
+    actions = [
+      "budgets:ModifyBudget",
+      "budgets:ViewBudget",
+      "budgets:TagResource",
+      "budgets:UntagResource",
+      "budgets:ListTagsForResource",
+    ]
+    resources = ["arn:aws:budgets::${local.account_id}:budget/cdebite-monthly"]
+  }
+
+  statement {
+    sid = "BudgetAlertsTopic"
+    actions = [
+      "sns:CreateTopic",
+      "sns:GetTopicAttributes",
+      "sns:SetTopicAttributes",
+      "sns:TagResource",
+      "sns:UntagResource",
+      "sns:ListTagsForResource",
+    ]
+    resources = ["arn:aws:sns:${var.region}:${local.account_id}:cdebite-budget-alerts"]
+  }
+}
+
+resource "aws_iam_policy" "apply_account_cost" {
+  name        = "cdebite-ci-stack-account-cost"
+  description = "What CI needs to apply the cost guardrail in infra/account: the monthly budget and its alert topic"
+  policy      = data.aws_iam_policy_document.apply_account_cost.json
+}
+
+resource "aws_iam_role_policy_attachment" "apply_account_cost" {
+  role       = aws_iam_role.apply.name
+  policy_arn = aws_iam_policy.apply_account_cost.arn
+}
+
 # ---- image: push the Airflow image to one ECR repository ----
 
 data "aws_iam_policy_document" "image_push" {

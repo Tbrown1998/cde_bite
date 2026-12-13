@@ -30,7 +30,7 @@ set -euo pipefail
 ROOT=$(git -C "$(dirname "$0")" rev-parse --show-toplevel 2>/dev/null || (cd "$(dirname "$0")/.." && pwd))
 cd "$ROOT"
 # Settings from .env, unless the same name is already set in this shell.
-for name in AWS_PROFILE CDEBITE_IMAGE CDEBITE_AWS_FROM_ENV CDEBITE_COMPOSE_OVERRIDE; do
+for name in AWS_PROFILE CDEBITE_IMAGE CDEBITE_AWS_FROM_ENV CDEBITE_COMPOSE_OVERRIDE AIRFLOW_UI_PORT; do
   if [[ -z "${!name:-}" && -f "$ROOT/.env" ]]; then
     value=$(sed -n "s/^${name}=//p" "$ROOT/.env" | tail -1 | tr -d '"')
     [[ -n "$value" ]] && export "$name=$value"
@@ -87,7 +87,7 @@ case "${1:-help}" in
     else
       "${COMPOSE[@]}" up --detach --build --wait
     fi
-    echo "Airflow is up: http://localhost:8080 (user admin, password: bash scripts/airflow-local.sh password)"
+    echo "Airflow is up: http://localhost:${AIRFLOW_UI_PORT:-8080} (user admin, password: bash scripts/airflow-local.sh password)"
     ;;
   refresh-aws)
     write_aws_env

@@ -1,0 +1,33 @@
+%% How I reach the production host. No SSH, no open port, no public IP: the host's own
+%% SSM agent dials out to AWS, and my laptop meets it there.
+flowchart LR
+  ME["My laptop<br/>aws sso login<br/>bash scripts/airflow-host.sh tunnel"]
+  SSM@{ icon: "logos:aws-systems-manager", label: "AWS Systems Manager<br/>Session Manager", pos: "b", h: 40 }
+  subgraph VPC["Private network"]
+    HOST["Airflow host<br/>SSM agent dials out on 443<br/>Airflow UI on 127.0.0.1:8080"]
+  end
+  UI["http://localhost:8080<br/>on my laptop"]
+
+  ME e1@-->|"1 port forwarding request<br/>(signed with my SSO session)"| SSM
+  HOST e2@-->|"2 agent keeps a connection<br/>out, through the NAT"| SSM
+  SSM e3@-->|"3 traffic relayed both ways"| ME
+  ME e4@-.-> UI
+
+  classDef data stroke:#2563eb,stroke-width:2.5px,stroke-dasharray:10\,6,animation:cdeflow 4s linear infinite
+  classDef control stroke:#64748b,stroke-width:1.75px,stroke-dasharray:10\,6,animation:cdeflow 8s linear infinite
+  classDef alert stroke:#16a34a,stroke-width:2px,stroke-dasharray:10\,6,animation:cdeflow 8s linear infinite
+  classDef access stroke:#9333ea,stroke-width:2px,stroke-dasharray:10\,6,animation:cdeflow 8s linear infinite
+  class e1,e3 access
+  class e2 control
+  class e4 data
+  classDef src fill:#f8fafc,stroke:#64748b,stroke-width:1.5px,color:#0f172a
+  classDef aws fill:#fff7ed,stroke:#ea580c,stroke-width:1.5px,color:#0f172a
+  classDef sf fill:#ecfeff,stroke:#0891b2,stroke-width:1.5px,color:#0f172a
+  classDef gh fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#0f172a
+  classDef ok fill:#f0fdf4,stroke:#16a34a,stroke-width:1.5px,color:#0f172a
+  classDef bad fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#0f172a
+  classDef note fill:#fefce8,stroke:#ca8a04,stroke-width:1px,color:#0f172a
+  classDef plain fill:#ffffff,stroke:#94a3b8,stroke-width:1.25px,color:#0f172a
+  class ME,UI plain
+  class HOST aws
+  style VPC fill:#ffedd5,stroke:#ea580c,stroke-width:1px,stroke-dasharray:4 3

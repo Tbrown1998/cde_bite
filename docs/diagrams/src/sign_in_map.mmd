@@ -1,0 +1,44 @@
+%% Every sign-in in the project. None of my own systems uses a stored password or key;
+%% only the outside services' secrets sit, encrypted, in Parameter Store.
+flowchart LR
+  ME["Me on my laptop"]
+  GHA["GitHub Actions job"]
+  HOST["Airflow host"]
+
+  SSO["AWS Identity Center<br/>aws sso login"]
+  OIDC["GitHub OIDC token<br/>swapped for a 1 hour session"]
+  PROF["Instance profile<br/>temporary keys from metadata"]
+
+  AWS["AWS APIs"]
+  SF["Snowflake<br/>workload identity:<br/>an AWS-signed request,<br/>no password"]
+  SSM["Parameter Store"]
+  SRC["Outside services only:<br/>Supabase password, bootcamp keys,<br/>Google key, Slack webhook"]
+
+  ME e1@--> SSO
+  GHA e2@--> OIDC
+  HOST e3@--> PROF
+  SSO e4@--> AWS
+  OIDC e5@--> AWS
+  PROF e6@--> AWS
+  AWS e7@-->|"same AWS identity<br/>maps to one Snowflake user"| SF
+  AWS e8@--> SSM
+  SSM e9@-->|"read at run time"| SRC
+
+  classDef data stroke:#2563eb,stroke-width:2.5px,stroke-dasharray:10\,6,animation:cdeflow 4s linear infinite
+  classDef control stroke:#64748b,stroke-width:1.75px,stroke-dasharray:10\,6,animation:cdeflow 8s linear infinite
+  classDef alert stroke:#16a34a,stroke-width:2px,stroke-dasharray:10\,6,animation:cdeflow 8s linear infinite
+  classDef access stroke:#9333ea,stroke-width:2px,stroke-dasharray:10\,6,animation:cdeflow 8s linear infinite
+  class e1,e2,e3,e4,e5,e6,e7,e8,e9 access
+  classDef src fill:#f8fafc,stroke:#64748b,stroke-width:1.5px,color:#0f172a
+  classDef aws fill:#fff7ed,stroke:#ea580c,stroke-width:1.5px,color:#0f172a
+  classDef sf fill:#ecfeff,stroke:#0891b2,stroke-width:1.5px,color:#0f172a
+  classDef gh fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#0f172a
+  classDef ok fill:#f0fdf4,stroke:#16a34a,stroke-width:1.5px,color:#0f172a
+  classDef bad fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#0f172a
+  classDef note fill:#fefce8,stroke:#ca8a04,stroke-width:1px,color:#0f172a
+  classDef plain fill:#ffffff,stroke:#94a3b8,stroke-width:1.25px,color:#0f172a
+  class ME,GHA,HOST plain
+  class SSO,PROF,AWS,SSM aws
+  class OIDC gh
+  class SF sf
+  class SRC note

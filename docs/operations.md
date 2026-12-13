@@ -7,6 +7,15 @@ do about each kind of failure. Production is the private EC2 host in
 
 ## What tells me something is wrong
 
+<p align="center"><img src="diagrams/gif/retries_and_alerts.gif" alt="What happens when a task fails" width="100%"></p>
+
+<sub>Still picture: [PNG](diagrams/png/retries_and_alerts.png) · Source: [retries_and_alerts.mmd](diagrams/src/retries_and_alerts.mmd) · [How to read my diagrams](diagrams/README.md#how-to-read-my-diagrams)</sub>
+
+How to read it:
+
+- A failed task retries first (2 more tries, 2 then 4 minutes apart). Only when its retries run out does Slack get a red message.
+- Green arrows: what reaches Slack. The run summary always goes out, green or red.
+
 | Signal | Where it shows | Sent by |
 |---|---|---|
 | A task failed after its retries | Slack `#cdebite-alerts`: task, run, error, log link | The task's `on_failure_callback` (`python -m orchestration alert-task`) |
@@ -16,6 +25,18 @@ do about each kind of failure. Production is the private EC2 host in
 | The host came up, is stopping, a boot attempt failed, Spot gave notice | Slack: "Airflow host i-...: ..." | `cdebite-host` on the instance |
 | Spend is heading past 15 USD this month | Email (SNS topic `cdebite-budget-alerts`) | AWS Budgets `cdebite-monthly` ([infra/account](../infra/account/main.tf)) |
 | Something in my account is shared outside it | IAM Access Analyzer findings | `cdebite-account` analyzer |
+
+The checks on the data itself, from source to gold, and what each one stops:
+
+<p align="center"><img src="diagrams/gif/data_quality.gif" alt="Every data check from source to gold" width="100%"></p>
+
+<sub>Still picture: [PNG](diagrams/png/data_quality.png) · Source: [data_quality.mmd](diagrams/src/data_quality.mmd) · [How to read my diagrams](diagrams/README.md#how-to-read-my-diagrams)</sub>
+
+How to read it:
+
+- Left: what can go wrong with the data. Middle: the check that catches it, and what happens to the bad data.
+- Right: where I hear about it. Every problem ends in a Slack alert; dbt results also go to the Elementary report (dashed).
+
 
 ## Failure drills
 

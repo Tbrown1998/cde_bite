@@ -1,0 +1,43 @@
+%% What happens when a task fails. Retries first; only when they run out does Slack hear
+%% about it. The run summary always goes out, green or red.
+flowchart LR
+  T["A task fails"]
+  R{"Retries left?"}
+  WAIT["wait and try again<br/>extract and load: 2 retries,<br/>2 then 4 minutes apart<br/>dbt model or test: 1 retry"]
+  CB["on_failure_callback<br/>python -m orchestration alert-task"]
+  SL1["Slack: task, run,<br/>error and a log link"]
+  DOWN["Tasks after it don't run<br/>(other tables carry on)"]
+  FIN["finish_run (teardown)<br/>audit row FAILED with<br/>the failed tasks"]
+  SL2["Slack: red run summary"]
+  AUD[("CDEBITE_RAW.AUDIT<br/>PIPELINE_RUNS")]
+
+  T e1@--> R
+  R e2@-->|"yes"| WAIT
+  WAIT e3@-.-> T
+  R e4@-->|"no"| CB
+  CB e5@--> SL1
+  R e6@-->|"no"| DOWN
+  DOWN e7@--> FIN
+  FIN e8@--> SL2
+  FIN e9@--> AUD
+
+  classDef data stroke:#2563eb,stroke-width:2.5px,stroke-dasharray:10\,6,animation:cdeflow 4s linear infinite
+  classDef control stroke:#64748b,stroke-width:1.75px,stroke-dasharray:10\,6,animation:cdeflow 8s linear infinite
+  classDef alert stroke:#16a34a,stroke-width:2px,stroke-dasharray:10\,6,animation:cdeflow 8s linear infinite
+  classDef access stroke:#9333ea,stroke-width:2px,stroke-dasharray:10\,6,animation:cdeflow 8s linear infinite
+  class e1,e2,e4,e6,e7 control
+  class e3 control
+  class e5,e8 alert
+  class e9 data
+  classDef src fill:#f8fafc,stroke:#64748b,stroke-width:1.5px,color:#0f172a
+  classDef aws fill:#fff7ed,stroke:#ea580c,stroke-width:1.5px,color:#0f172a
+  classDef sf fill:#ecfeff,stroke:#0891b2,stroke-width:1.5px,color:#0f172a
+  classDef gh fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#0f172a
+  classDef ok fill:#f0fdf4,stroke:#16a34a,stroke-width:1.5px,color:#0f172a
+  classDef bad fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#0f172a
+  classDef note fill:#fefce8,stroke:#ca8a04,stroke-width:1px,color:#0f172a
+  classDef plain fill:#ffffff,stroke:#94a3b8,stroke-width:1.25px,color:#0f172a
+  class T bad
+  class R,WAIT,DOWN,FIN,CB plain
+  class SL1,SL2 ok
+  class AUD sf

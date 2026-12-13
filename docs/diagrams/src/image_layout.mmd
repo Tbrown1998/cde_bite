@@ -1,0 +1,40 @@
+%% What is inside my one Docker image, and the containers Compose starts from it.
+flowchart TB
+  subgraph IMG["Image tbrown98/cde_bite:COMMIT (amd64 and arm64)"]
+    direction LR
+    A["Airflow's Python<br/>Airflow 3.4.1 + Cosmos<br/>(orchestration only)"]
+    P["/opt/pipeline-venv<br/>dlt, Snowflake connector, boto3<br/>my extract/, load/, orchestration/"]
+    D["/opt/dbt-venv<br/>dbt-core 1.12, dbt-snowflake<br/>my dbt/ project, packages, manifest"]
+    F["Also carried: DAG file,<br/>config/sources.yml,<br/>compose files, airflow-local.sh"]
+  end
+  subgraph COMPOSE["Docker Compose (laptop and production host)"]
+    direction LR
+    PGC[("postgres<br/>Airflow's own database")]
+    API["airflow-apiserver<br/>UI on 127.0.0.1:8080"]
+    SCH["airflow-scheduler<br/>runs the tasks"]
+    DP["airflow-dag-processor<br/>reads the DAG file"]
+    TR["airflow-triggerer"]
+  end
+  ENV["Settings and secrets, never in the image:<br/>.env (settings), .env.airflow (Airflow keys),<br/>.env.aws (laptop) or the instance role (host)"]
+
+  IMG --> COMPOSE
+  ENV -.-> COMPOSE
+  SCH --> PGC
+  API --> PGC
+
+  classDef src fill:#f8fafc,stroke:#64748b,stroke-width:1.5px,color:#0f172a
+  classDef aws fill:#fff7ed,stroke:#ea580c,stroke-width:1.5px,color:#0f172a
+  classDef sf fill:#ecfeff,stroke:#0891b2,stroke-width:1.5px,color:#0f172a
+  classDef gh fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#0f172a
+  classDef ok fill:#f0fdf4,stroke:#16a34a,stroke-width:1.5px,color:#0f172a
+  classDef bad fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#0f172a
+  classDef note fill:#fefce8,stroke:#ca8a04,stroke-width:1px,color:#0f172a
+  classDef plain fill:#ffffff,stroke:#94a3b8,stroke-width:1.25px,color:#0f172a
+  class A plain
+  class P aws
+  class D sf
+  class F note
+  class PGC,API,SCH,DP,TR plain
+  class ENV note
+  style IMG fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px
+  style COMPOSE fill:#f8fafc,stroke:#64748b,stroke-width:1.5px

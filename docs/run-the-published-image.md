@@ -16,6 +16,15 @@ records it in `AUDIT.PIPELINE_RUNS`, so each run traces back to the exact code i
 
 ## Start it on any machine
 
+<p align="center"><img src="diagrams/png/where_it_runs.png" alt="The same image runs on my laptop, on the production host, and on any other machine" width="100%"></p>
+
+<sub>Still picture: [PNG](diagrams/png/where_it_runs.png) · Source: [where_it_runs.mmd](diagrams/src/where_it_runs.mmd) · [How to read my diagrams](diagrams/README.md#how-to-read-my-diagrams)</sub>
+
+How to read it:
+
+- One image, three places: my laptop, the production server, and anyone's machine pulling it from Docker Hub.
+- The image never changes; only where its AWS access comes from does: my SSO session on the laptop, the instance role on the server, and nothing at all on a grader's machine (Airflow and the DAG still start).
+
 Needs Docker with Compose v2, Git, Bash and Python 3 (the helper script uses it to generate
 Airflow's secrets), nothing else. About 3 GB to download the first time.
 

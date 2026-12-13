@@ -1,0 +1,44 @@
+%% Every AWS role in the project, who may use it, and the boundary that caps it.
+flowchart LR
+  subgraph PEOPLE["Who"]
+    direction TB
+    ME["Me (Identity Center,<br/>4 hour admin session)"]
+    GHA["GitHub Actions<br/>(OIDC token)"]
+    EC2["Airflow host<br/>(instance profile)"]
+    SFK["Snowflake<br/>(its AWS user + external ID)"]
+  end
+  subgraph CI["CI roles: cdebite-ci-boundary"]
+    direction TB
+    PLAN["cdebite-github-plan<br/>read only, any PR"]
+    APPLY["cdebite-github-apply<br/>main only, after my approval"]
+    IMAGE["cdebite-github-image<br/>push to ECR"]
+    DBTR["cdebite-github-dbt<br/>no AWS rights, Snowflake sign-in only"]
+  end
+  subgraph WL["Workload roles: cdebite-workload-boundary"]
+    direction TB
+    HOSTR["cdebite-airflow-host"]
+    SFR["cdebite-snowflake-landing"]
+  end
+  ME --> ALL["everything<br/>(laptop-only stacks:<br/>bootstrap, ci, github, google)"]
+  GHA --> PLAN
+  GHA --> APPLY
+  GHA --> IMAGE
+  GHA --> DBTR
+  EC2 --> HOSTR
+  SFK --> SFR
+
+  classDef src fill:#f8fafc,stroke:#64748b,stroke-width:1.5px,color:#0f172a
+  classDef aws fill:#fff7ed,stroke:#ea580c,stroke-width:1.5px,color:#0f172a
+  classDef sf fill:#ecfeff,stroke:#0891b2,stroke-width:1.5px,color:#0f172a
+  classDef gh fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#0f172a
+  classDef ok fill:#f0fdf4,stroke:#16a34a,stroke-width:1.5px,color:#0f172a
+  classDef bad fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#0f172a
+  classDef note fill:#fefce8,stroke:#ca8a04,stroke-width:1px,color:#0f172a
+  classDef plain fill:#ffffff,stroke:#94a3b8,stroke-width:1.25px,color:#0f172a
+  class ME,GHA,EC2,SFK plain
+  class PLAN,APPLY,IMAGE,DBTR gh
+  class HOSTR,SFR aws
+  class ALL note
+  style CI fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px
+  style WL fill:#fff7ed,stroke:#ea580c,stroke-width:1.5px
+  style PEOPLE fill:#ffffff,stroke:#cbd5e1,stroke-width:1px

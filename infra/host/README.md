@@ -1,35 +1,23 @@
 # infra/host
 
+**In one sentence:** My production Airflow server: one private Spot instance that replaces itself when it disappears, keeps Airflow's history on its own disk, and backs it up on every stop.
+
+<p align="center"><img src="../../docs/diagrams/gif/host_lifecycle.gif" alt="Boot, run, stop, replace" width="100%"></p>
+
+<sub>Still picture: [PNG](../../docs/diagrams/png/host_lifecycle.png) · Source: [host_lifecycle.mmd](../../docs/diagrams/src/host_lifecycle.mmd) · [How to read my diagrams](../../docs/diagrams/README.md#how-to-read-my-diagrams)</sub>
+
+<p align="center"><img src="../../docs/diagrams/gif/reaching_the_host.gif" alt="How I reach the server with no open port" width="100%"></p>
+
+<sub>Still picture: [PNG](../../docs/diagrams/png/reaching_the_host.png) · Source: [reaching_the_host.mmd](../../docs/diagrams/src/reaching_the_host.mmd) · [How to read my diagrams](../../docs/diagrams/README.md#how-to-read-my-diagrams)</sub>
+
+How to read it:
+
+- First picture: left to right, switch on, boot (five steps), run, stop, replace. The disk (cylinder) is re-attached every boot; the backups go to the ops bucket on every stop.
+- Second: how my laptop reaches the server through Systems Manager, with no inbound port.
+
 My production Airflow host: one private EC2 instance in Frankfurt that runs the published
 pipeline image with Docker Compose, built as an Auto Scaling group of one on Spot.
 
-```mermaid
-flowchart LR
-  laptop["My laptop<br/>AWS CLI + Session Manager plugin"]
-  ssm["AWS Systems Manager"]
-  ecr[("ECR<br/>cdebite-airflow:&lt;commit&gt;")]
-  s3[("S3<br/>landing, ops backups,<br/>ECR image layers")]
-  internet(("Snowflake, Supabase,<br/>Google Sheets, Slack"))
-
-  subgraph vpc["cdebite-vpc (private subnets only)"]
-    subgraph a["cdebite-private-a, eu-central-1a"]
-      subgraph asg["Auto Scaling group: 1 Spot instance"]
-        host["AL2023 arm64<br/>no public IP, no inbound, no SSH key<br/>Docker Compose: Postgres + Airflow"]
-      end
-      vol[("EBS data volume<br/>Airflow DB, secrets, logs")]
-    end
-    nat["Regional NAT<br/>Elastic IP"]
-    s3ep["S3 gateway endpoint"]
-  end
-
-  host --- vol
-  host -- "443, 5432" --> nat --> internet
-  host --> s3ep --> s3
-  host -- "ECR API" --> nat
-  ecr -. "layers served from S3" .-> s3ep
-  host -. "agent dials out" .-> ssm
-  laptop -. "port forwarding, Run Command" .-> ssm
-```
 
 ## What it is
 
@@ -151,3 +139,25 @@ nothing; the data volume (infra/storage) costs the same either way.
   laptop, nothing new to operate, and far cheaper for one daily run.
 - Postgres in a container instead of RDS: about 15 USD a month cheaper. The volume plus daily
   dumps to S3 cover recovery; RDS would add automated backups and Multi-AZ failover.
+
+## Connects to
+
+| Direction | Folder or system | What passes |
+|---|---|---|
+| Reads | [infra/network](../network/README.md), [infra/storage](../storage/README.md), [infra/iam](../iam/README.md), [infra/snowflake](../snowflake/README.md) | Subnet, security group, volume, ECR, instance profile |
+| Reads | [infra/runtime.json](../README.md) | Whether the server exists |
+| Pulls | ECR `cdebite-airflow:<image_tag>` ([docker/](../../docker/README.md)) | The release |
+| Runs | [airflow/](../../airflow/README.md) | The daily DAG, building `prod` |
+| Writes | Ops bucket `airflow/pg_dump/` | Airflow database backups |
+| Alerts | Slack | Up, stopping, failed boot, Spot notice |
+
+## When it breaks
+
+| Symptom | Likely cause | Confirm | Fix |
+|---|---|---|---|
+| `status`: no instance | Runtime off, or `image_tag` empty | `cat infra/runtime.json`; `terraform.tfvars` | Switch on with a release named |
+| Slack: boot attempt failed | A boot step failed | `bash scripts/airflow-host.sh boot-log` | Fix the step's cause, then `roll` |
+| Boot waits on the volume | Old instance still holds it | `status` | Wait; AWS detaches it when the old one stops |
+| Spot can't launch | No Spot capacity in zone a for the three types | Auto Scaling activity in the console | Wait, or add another type to the launch template |
+| Run history gone after a replace | The volume was formatted or replaced | `boot-log` shows mkfs | Restore the newest `pg_dump` ([runbook](../../docs/operations.md#recovery-runbook)) |
+| `tunnel` fails | Session Manager plugin missing, or agent offline | `session-manager-plugin --version`; `status` | Install the plugin; check NAT |

@@ -1,0 +1,47 @@
+%% How one Airflow task runs a piece of the pipeline. Airflow never imports dlt, the
+%% Snowflake connector or dbt: it starts them as separate programs and reads one JSON line.
+flowchart LR
+  subgraph AF["Airflow's own Python (Airflow + Cosmos only)"]
+    TASK["Task, for example<br/>supabase.orders.extract<br/>(Airflow sets its timeout<br/>and 2 retries)"]
+    RUN["orchestration/runner.py<br/>builds the command,<br/>reads the JSON result"]
+  end
+  subgraph PV["/opt/pipeline-venv"]
+    CLI["python -m extract run supabase --tables orders --json<br/>python -m load run supabase --tables orders --json<br/>python -m orchestration audit-start / audit-finish / alert-task"]
+  end
+  subgraph DV["/opt/dbt-venv"]
+    DBTC["dbt build / dbt source freshness"]
+  end
+  OUT["Last line of output: JSON result<br/>rows, files, status"]
+  XCOM["Kept by Airflow as the<br/>task's result (XCom),<br/>read by new_rows and finish_run"]
+  ERR["Exit code not 0:<br/>task fails, end of the<br/>error text in the log"]
+
+  TASK e1@--> RUN
+  RUN e2@-->|"separate process"| CLI
+  RUN e3@-->|"separate process (Cosmos)"| DBTC
+  CLI e4@--> OUT
+  OUT e5@--> XCOM
+  CLI e6@-.-> ERR
+
+  classDef data stroke:#2563eb,stroke-width:2.5px,stroke-dasharray:10\,6,animation:cdeflow 4s linear infinite
+  classDef control stroke:#64748b,stroke-width:1.75px,stroke-dasharray:10\,6,animation:cdeflow 8s linear infinite
+  classDef alert stroke:#16a34a,stroke-width:2px,stroke-dasharray:10\,6,animation:cdeflow 8s linear infinite
+  classDef access stroke:#9333ea,stroke-width:2px,stroke-dasharray:10\,6,animation:cdeflow 8s linear infinite
+  class e1,e2,e3 control
+  class e4,e5 data
+  class e6 alert
+  classDef src fill:#f8fafc,stroke:#64748b,stroke-width:1.5px,color:#0f172a
+  classDef aws fill:#fff7ed,stroke:#ea580c,stroke-width:1.5px,color:#0f172a
+  classDef sf fill:#ecfeff,stroke:#0891b2,stroke-width:1.5px,color:#0f172a
+  classDef gh fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#0f172a
+  classDef ok fill:#f0fdf4,stroke:#16a34a,stroke-width:1.5px,color:#0f172a
+  classDef bad fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#0f172a
+  classDef note fill:#fefce8,stroke:#ca8a04,stroke-width:1px,color:#0f172a
+  classDef plain fill:#ffffff,stroke:#94a3b8,stroke-width:1.25px,color:#0f172a
+  class TASK,RUN plain
+  class CLI aws
+  class DBTC sf
+  class OUT,XCOM note
+  class ERR bad
+  style AF fill:#f8fafc,stroke:#64748b,stroke-width:1px
+  style PV fill:#fff7ed,stroke:#ea580c,stroke-width:1px
+  style DV fill:#ecfeff,stroke:#0891b2,stroke-width:1px

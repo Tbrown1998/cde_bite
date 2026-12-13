@@ -1,0 +1,40 @@
+%% What costs money, when, and what stops it running away.
+flowchart LR
+  RT["infra/runtime.json<br/>runtime_enabled"]
+  subgraph ON["Only while the runtime is on"]
+    direction TB
+    NAT["NAT gateway<br/>0.052 USD an hour + per GB"]
+    HOST["Spot instance + root disk<br/>a few cents an hour"]
+  end
+  subgraph ALWAYS["Always on (about 5.75 USD a month)"]
+    direction TB
+    EIP["Elastic IP 3.65"]
+    KMS["KMS key 1.00"]
+    EBS["Data volume 0.95"]
+    S3["S3, ECR: cents"]
+  end
+  SNOW["Snowflake: per second while<br/>the warehouse runs,<br/>monitor caps 30 credits a month"]
+  BUD["AWS budget cdebite-monthly<br/>15 USD: email at 50 % and 80 %<br/>spent, and when the forecast goes over"]
+  TAGS["Cost allocation tags<br/>Project, Component, Environment"]
+
+  RT -->|"true"| ON
+  RT -.->|"false: both gone"| ON
+  BUD -.-> ON
+  BUD -.-> ALWAYS
+  TAGS -.-> BUD
+
+  classDef src fill:#f8fafc,stroke:#64748b,stroke-width:1.5px,color:#0f172a
+  classDef aws fill:#fff7ed,stroke:#ea580c,stroke-width:1.5px,color:#0f172a
+  classDef sf fill:#ecfeff,stroke:#0891b2,stroke-width:1.5px,color:#0f172a
+  classDef gh fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#0f172a
+  classDef ok fill:#f0fdf4,stroke:#16a34a,stroke-width:1.5px,color:#0f172a
+  classDef bad fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#0f172a
+  classDef note fill:#fefce8,stroke:#ca8a04,stroke-width:1px,color:#0f172a
+  classDef plain fill:#ffffff,stroke:#94a3b8,stroke-width:1.25px,color:#0f172a
+  class RT note
+  class NAT,HOST,EIP,KMS,EBS,S3 aws
+  class SNOW sf
+  class BUD ok
+  class TAGS plain
+  style ON fill:#fff7ed,stroke:#ea580c,stroke-width:1.5px
+  style ALWAYS fill:#f8fafc,stroke:#64748b,stroke-width:1.5px

@@ -1,0 +1,54 @@
+%% The whole platform on one page: where the data starts, every place it passes
+%% through, and where it ends up. Blue arrows carry data, grey arrows are commands
+%% and releases, green arrows are alerts. Numbers follow the order of a daily run.
+flowchart LR
+  subgraph SRC["Sources (not mine)"]
+    direction TB
+    PG@{ icon: "logos:supabase-icon", label: "Supabase Postgres<br/>6 app tables", pos: "b", h: 44 }
+    BS3@{ icon: "logos:aws-s3", label: "Bootcamp S3 bucket<br/>app events, GPS pings", pos: "b", h: 44 }
+    GS@{ icon: "mdi:google-spreadsheet", label: "Google Sheets<br/>4 operations sheets", pos: "b", h: 44 }
+  end
+
+  subgraph AWS["My AWS account, Frankfurt"]
+    direction TB
+    subgraph VPC["Private network: nothing can connect in"]
+      direction TB
+      HOST@{ icon: "logos:airflow-icon", label: "Airflow host<br/>one Spot EC2 server<br/>runs my Docker image", pos: "b", h: 44 }
+      NAT["NAT gateway<br/>one fixed public IP<br/>for all traffic out"]
+    end
+    LAND@{ icon: "logos:aws-s3", label: "Landing bucket<br/>raw Parquet files", pos: "b", h: 44 }
+    SSM@{ icon: "logos:aws-systems-manager", label: "Parameter Store<br/>encrypted secrets", pos: "b", h: 44 }
+  end
+
+  SF@{ icon: "logos:snowflake-icon", label: "Snowflake, Frankfurt<br/>bronze: exact copy of every file<br/>silver: cleaned, joined tables<br/>gold: star schema, 7 facts, 7 dims", pos: "b", h: 44 }
+
+  PBI@{ icon: "mdi:chart-box", label: "Power BI report", pos: "b", h: 44 }
+  SLACK@{ icon: "logos:slack-icon", label: "Slack alerts", pos: "b", h: 44 }
+  GH@{ icon: "logos:github-actions", label: "GitHub<br/>code, checks, image", pos: "b", h: 44 }
+
+  PG e1@-->|"1 extract (dlt)"| HOST
+  BS3 e2@--> HOST
+  GS e3@--> HOST
+  HOST e4@-->|"2 write Parquet"| LAND
+  LAND e5@-->|"3 COPY INTO bronze"| SF
+  SF e8@-->|"5 read gold"| PBI
+  SSM e10@-.->|"secrets at run time"| HOST
+  HOST e9@-.->|"4 run dbt: bronze to silver to gold"| SF
+  HOST e11@-.->|"6 alerts"| SLACK
+  GH e12@-.->|"release image"| HOST
+  HOST e13@---|"traffic out"| NAT
+
+  classDef data stroke:#2563eb,stroke-width:2.5px,stroke-dasharray:10\,6,animation:cdeflow 4s linear infinite
+  classDef control stroke:#64748b,stroke-width:1.75px,stroke-dasharray:10\,6,animation:cdeflow 8s linear infinite
+  classDef alert stroke:#16a34a,stroke-width:2px,stroke-dasharray:10\,6,animation:cdeflow 8s linear infinite
+  class e1,e2,e3,e4,e5,e8 data
+  class e9,e10,e12,e13 control
+  class e11 alert
+
+  classDef aws fill:#ffffff,stroke:#ea580c,stroke-width:1.5px,color:#0f172a
+  class NAT aws
+  style GS stroke:#0f9d58
+  style PBI stroke:#d97706
+  style SRC fill:#f8fafc,stroke:#64748b,stroke-width:1.5px
+  style AWS fill:#fff7ed,stroke:#ea580c,stroke-width:2px
+  style VPC fill:#ffedd5,stroke:#ea580c,stroke-width:1px,stroke-dasharray:4 3

@@ -1,31 +1,16 @@
 # infra/network
 
-My private network in Frankfurt (eu-central-1). Nothing in it accepts a connection from the internet, and everything that leaves goes out through one fixed IP address.
+**In one sentence:** My private network in Frankfurt, where nothing can connect in and everything going out leaves from one fixed IP.
 
-```mermaid
-flowchart LR
-  laptop["My laptop<br/>(AWS CLI + Session Manager plugin)"]
-  internet(("Internet<br/>Snowflake, Supabase,<br/>Google, GitHub, Docker Hub"))
-  s3[("Amazon S3")]
-  ssm["AWS Systems Manager"]
+<p align="center"><img src="../../docs/diagrams/gif/private_network.gif" alt="VPC, subnets, NAT, fixed IP, no way in" width="100%"></p>
 
-  subgraph vpc["VPC cdebite-vpc 10.20.0.0/16"]
-    igw["Internet gateway"]
-    nat["Regional NAT gateway<br/>manual mode, AZ a<br/>Elastic IP (fixed)"]
-    s3ep["S3 gateway endpoint"]
-    subgraph a["cdebite-private-a 10.20.0.0/20 (eu-central-1a)"]
-      airflow["Airflow host, runs dlt extracts<br/>no public IP, no inbound"]
-    end
-    subgraph b["cdebite-private-b 10.20.16.0/20 (eu-central-1b)"]
-      spare["empty, for anything<br/>that needs 2 AZs"]
-    end
-  end
+<sub>Still picture: [PNG](../../docs/diagrams/png/private_network.png) · Source: [private_network.mmd](../../docs/diagrams/src/private_network.mmd) · [How to read my diagrams](../../docs/diagrams/README.md#how-to-read-my-diagrams)</sub>
 
-  airflow -- "0.0.0.0/0" --> nat --> igw --> internet
-  airflow -- "S3 prefix list" --> s3ep --> s3
-  airflow -. "agent dials out on 443" .-> ssm
-  laptop -. "port forwarding tunnel" .-> ssm
-```
+How to read it:
+
+- Orange box: the VPC. Dashed boxes: the two private subnets.
+- Blue arrows: traffic out. S3 goes through the endpoint; everything else through the NAT gateway and its Elastic IP.
+- Red arrow with a cross: nothing from the internet can open a connection in.
 
 ## What makes it private
 
@@ -76,3 +61,23 @@ bash scripts/check-network.sh   # every rule above, the CI permissions, no drift
 ## What CI may change
 
 The apply role's `stack-network` policy can build everything here and switch the NAT gateway on and off. It can't delete the VPC, subnets or internet gateway, release the Elastic IP, delete the VPC flow log or delete the flow log bucket; those need my laptop. VPC and Elastic IP also carry `prevent_destroy`.
+
+## Connects to
+
+| Direction | Folder or system | What passes |
+|---|---|---|
+| Read by | [infra/storage](../storage/README.md) | The S3 endpoint ID for bucket policies |
+| Read by | [infra/snowflake](../snowflake/README.md) | The Elastic IP for the network policy |
+| Read by | [infra/host](../host/README.md) | Subnet and security group for the server |
+| Reads | [infra/runtime.json](../README.md) | Whether the NAT gateway exists |
+
+## When it breaks
+
+| Symptom | Likely cause | Confirm | Fix |
+|---|---|---|---|
+| Everything times out going out | Runtime off, NAT gateway gone | `aws ec2 describe-nat-gateways --region eu-central-1` | Runtime on through a pull request |
+| Snowflake refuses the server's IP | Egress isn't the Elastic IP | `bash scripts/probe-network.sh` | Re-apply this stack; check the NAT has the EIP |
+| Server's S3 requests denied | Not routed through the endpoint | `bash scripts/check-network.sh` | Re-apply; both route tables need the endpoint |
+| CI apply refused deleting something | On purpose: CI can't delete the VPC, subnets, IGW, EIP | Apply log | Do it from my laptop, deliberately |
+
+Full networking picture, with allowlists and how I reach the server: [docs/networking.md](../../docs/networking.md).

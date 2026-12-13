@@ -1,0 +1,45 @@
+%% Where bad data gets caught, and what happens to it. Nothing bad reaches gold silently.
+flowchart LR
+  F1["Bad file in landing<br/>(cannot be read)"]
+  F2["Source stopped updating"]
+  F3["Bad values in a table<br/>(nulls, duplicates, wrong codes)"]
+  F4["Gold column changes type<br/>or goes missing"]
+
+  C1["COPY skips the whole file<br/>AUDIT.FILE_LOADS: LOAD_FAILED<br/>retried on the next run"]
+  C2["check_freshness fails<br/>gold is not built<br/>on stale data"]
+  C3["dbt test fails<br/>rows saved to TEST_FAILURES<br/>models after it keep<br/>yesterday's version"]
+  C4["dbt contract fails<br/>the model is not built"]
+
+  SL["Slack alert<br/>names the task and table"]
+  EL["Elementary report<br/>every run and test result"]
+
+  F1 e1@--> C1
+  F2 e2@--> C2
+  F3 e3@--> C3
+  F4 e4@--> C4
+  C1 e5@--> SL
+  C2 e6@--> SL
+  C3 e7@--> SL
+  C4 e8@--> SL
+  C3 e9@-.-> EL
+  C4 e10@-.-> EL
+
+  classDef data stroke:#2563eb,stroke-width:2.5px,stroke-dasharray:10\,6,animation:cdeflow 4s linear infinite
+  classDef control stroke:#64748b,stroke-width:1.75px,stroke-dasharray:10\,6,animation:cdeflow 8s linear infinite
+  classDef alert stroke:#16a34a,stroke-width:2px,stroke-dasharray:10\,6,animation:cdeflow 8s linear infinite
+  classDef access stroke:#9333ea,stroke-width:2px,stroke-dasharray:10\,6,animation:cdeflow 8s linear infinite
+  class e1,e2,e3,e4 data
+  class e5,e6,e7,e8 alert
+  class e9,e10 control
+  classDef src fill:#f8fafc,stroke:#64748b,stroke-width:1.5px,color:#0f172a
+  classDef aws fill:#fff7ed,stroke:#ea580c,stroke-width:1.5px,color:#0f172a
+  classDef sf fill:#ecfeff,stroke:#0891b2,stroke-width:1.5px,color:#0f172a
+  classDef gh fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#0f172a
+  classDef ok fill:#f0fdf4,stroke:#16a34a,stroke-width:1.5px,color:#0f172a
+  classDef bad fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#0f172a
+  classDef note fill:#fefce8,stroke:#ca8a04,stroke-width:1px,color:#0f172a
+  classDef plain fill:#ffffff,stroke:#94a3b8,stroke-width:1.25px,color:#0f172a
+  class F1,F2,F3,F4 bad
+  class C1,C2,C3,C4 sf
+  class SL ok
+  class EL note

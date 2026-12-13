@@ -1,5 +1,18 @@
 # Bronze loader
 
+**In one sentence:** My loader tells Snowflake to copy each new landing file into its bronze table exactly once, and records every file it loaded or skipped.
+
+<p align="center"><img src="../docs/diagrams/gif/bronze_load.gif" alt="Landing file to bronze row" width="100%"></p>
+
+<sub>Still picture: [PNG](../docs/diagrams/png/bronze_load.png) · Source: [bronze_load.mmd](../docs/diagrams/src/bronze_load.mmd) · [How to read my diagrams](../docs/diagrams/README.md#how-to-read-my-diagrams)</sub>
+
+How to read it:
+
+- Grey dashed arrow 1: the load task (on the Airflow server) only sends the COPY command. Snowflake does the reading.
+- Purple arrow 2: Snowflake reads my bucket through an AWS role it may assume only with my external ID.
+- Blue arrows 3 and 4: rows move from the files into bronze.
+- Arrow 5: every file gets a row in `AUDIT.FILE_LOADS`, loaded or not.
+
 My loader copies every landing file into Snowflake with
 [COPY INTO](https://docs.snowflake.com/en/sql-reference/sql/copy-into-table), one bronze table per
 table in [config/sources.yml](../config/sources.yml). Airflow starts it as a command from its own
@@ -83,3 +96,25 @@ Exit codes: 0 when every table ran (skipped files are reported, not fatal), 1 on
 | `bronze.py` | The SQL (create, load columns, COPY, audit) and the load loop with its retry. |
 | `connection.py` | Signs in to Snowflake as LOADER with workload identity. |
 | `__main__.py` | The `list` and `run` commands. |
+
+## Connects to
+
+| Direction | Folder or system | What passes |
+|---|---|---|
+| Reads | [config/sources.yml](../config/README.md) | Which bronze table each source table feeds |
+| Reads | Landing bucket, through the stage `CDEBITE_RAW.LANDING.LANDING_FILES` | Parquet files from [extract/](../extract/README.md) |
+| Writes | `CDEBITE_RAW.BRONZE`, `CDEBITE_RAW.AUDIT.FILE_LOADS` | Rows, plus a record per file |
+| Uses | [infra/snowflake](../infra/snowflake/README.md) | The `LOADER` role, the stage, the file format, workload identity |
+| Started by | [airflow/](../airflow/README.md) | `python -m load run <source> --tables <table> --json`, right after that table's extract |
+| Read next by | [dbt/](../dbt/README.md) | Bronze tables are dbt's sources |
+
+## When it breaks
+
+| Symptom | Likely cause | Confirm | Fix |
+|---|---|---|---|
+| Snowflake refuses the login | IP not on the network policy, or the AWS role isn't mapped to the user | Task log; `bash scripts/check-snowflake.sh` | [networking](../docs/networking.md#when-it-breaks), [security](../docs/security.md#when-it-breaks) |
+| Task green, `files_skipped` above 0 | A file couldn't be read (corrupt, or a type clash) | The quarantine query above | Fix the cause; the file loads by itself next run |
+| `Access Denied` reading the stage | Snowflake's AWS user or external ID no longer matches the landing role's trust | `DESC INTEGRATION CDEBITE_LANDING_S3` | Set `snowflake_iam_user_arn` in `infra/iam/terraform.tfvars` and apply |
+| New column missing in bronze | Schema evolution needs one COPY per change; it gave up after 5 | `AUDIT.FILE_LOADS` first error | Run the load again; it carries on |
+| `No active warehouse` | `SNOWFLAKE_WAREHOUSE` empty and `CDEBITE_WH` missing | `SHOW WAREHOUSES` | Re-apply `infra/snowflake` |
+| A file older than 64 days never loaded | Snowflake forgets load history after 64 days and skips unknown old files | `bash scripts/check-bronze-load.sh` compares landing and bronze | Load it on purpose with a one-off COPY of that file |

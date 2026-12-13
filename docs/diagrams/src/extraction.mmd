@@ -1,0 +1,50 @@
+%% How each source is extracted. dlt runs on the Airflow host, reads each source the way
+%% that source allows, and writes Parquet files into my landing bucket. Nothing is ever
+%% overwritten or deleted.
+flowchart LR
+  subgraph SRC["Sources (outside my network)"]
+    direction TB
+    PG@{ icon: "logos:supabase-icon", label: "Supabase Postgres<br/>users, restaurants, orders,<br/>order_items, payments, couriers", pos: "b", h: 40 }
+    BS3@{ icon: "logos:aws-s3", label: "Bootcamp S3 bucket<br/>app_events, driver_gps_pings<br/>(another AWS account)", pos: "b", h: 40 }
+    GS@{ icon: "mdi:google-spreadsheet", label: "Google Sheets<br/>marketing, contracts,<br/>shifts, refunds", pos: "b", h: 40 }
+  end
+
+  subgraph HOST["Airflow host (private network)"]
+    direction TB
+    DLT["dlt pipelines<br/>python -m extract run SOURCE<br/>one table per Airflow task"]
+  end
+
+  NAT["NAT gateway<br/>fixed IP"]
+  S3EP["S3 gateway endpoint<br/>stays inside AWS, free"]
+  SSM["Parameter Store<br/>supabase/credentials<br/>bootcamp keys<br/>google/sheets_sa_key"]
+
+  LAND[("Landing bucket<br/>supabase/TABLE/YYYY/MM/DD/*.parquet<br/>bootcamp_s3/... sheets/...<br/>plus dlt state files")]
+
+  PG e1@-->|"5 incremental on updated_at or created_at,<br/>couriers full copy, port 5432"| NAT
+  GS e2@-->|"full copy every run,<br/>every cell as text, port 443"| NAT
+  NAT e3@--> DLT
+  BS3 e4@-->|"only files newer than last run"| S3EP
+  S3EP e5@--> DLT
+  SSM e6@-.->|"secrets read at run time,<br/>kept in memory only"| DLT
+  DLT e7@-->|"append only Parquet,<br/>through the S3 endpoint"| LAND
+  LAND e8@-.->|"dlt state: where<br/>the last run stopped"| DLT
+
+  classDef data stroke:#2563eb,stroke-width:2.5px,stroke-dasharray:10\,6,animation:cdeflow 4s linear infinite
+  classDef control stroke:#64748b,stroke-width:1.75px,stroke-dasharray:10\,6,animation:cdeflow 8s linear infinite
+  classDef alert stroke:#16a34a,stroke-width:2px,stroke-dasharray:10\,6,animation:cdeflow 8s linear infinite
+  classDef access stroke:#9333ea,stroke-width:2px,stroke-dasharray:10\,6,animation:cdeflow 8s linear infinite
+  class e1,e2,e3,e4,e5,e7 data
+  class e8 control
+  class e6 access
+  classDef src fill:#f8fafc,stroke:#64748b,stroke-width:1.5px,color:#0f172a
+  classDef aws fill:#fff7ed,stroke:#ea580c,stroke-width:1.5px,color:#0f172a
+  classDef sf fill:#ecfeff,stroke:#0891b2,stroke-width:1.5px,color:#0f172a
+  classDef gh fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#0f172a
+  classDef ok fill:#f0fdf4,stroke:#16a34a,stroke-width:1.5px,color:#0f172a
+  classDef bad fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#0f172a
+  classDef note fill:#fefce8,stroke:#ca8a04,stroke-width:1px,color:#0f172a
+  classDef plain fill:#ffffff,stroke:#94a3b8,stroke-width:1.25px,color:#0f172a
+  class DLT,NAT,S3EP,SSM,LAND aws
+  style GS stroke:#0f9d58
+  style SRC fill:#f8fafc,stroke:#64748b,stroke-width:1.5px
+  style HOST fill:#ffedd5,stroke:#ea580c,stroke-width:1px,stroke-dasharray:4 3

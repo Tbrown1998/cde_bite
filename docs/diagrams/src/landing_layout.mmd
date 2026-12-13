@@ -1,0 +1,29 @@
+%% What the landing bucket looks like inside. Folders are the load date in UTC (the day
+%% the file arrived), not the business date.
+flowchart LR
+  B[("cdebite-landing-...<br/>bucket")]
+  B --> SUP["supabase/"]
+  B --> BOO["bootcamp_s3/"]
+  B --> SHE["sheets/"]
+  SUP --> ORD["orders/"]
+  SUP --> MORE1["users/ restaurants/<br/>order_items/ payments/<br/>couriers/"]
+  SUP --> DLTS["_dlt_loads/<br/>_dlt_pipeline_state/<br/>_dlt_version/<br/>(where each run stopped)"]
+  ORD --> Y["2026/12/11/"]
+  Y --> F["1796986071.7228496.922a7a0bf4.parquet<br/>load id . file id . parquet"]
+  BOO --> MORE2["app_events/<br/>driver_gps_pings/"]
+  SHE --> MORE3["marketing_campaigns_promos/<br/>restaurant_commission_contracts/<br/>courier_shifts_incentives/<br/>support_refunds_disputes/"]
+  F --> COLS["Every row carries:<br/>_dlt_load_id (the run)<br/>_dlt_id (the row)<br/>bootcamp rows also: _source_file,<br/>_source_modified_at"]
+
+  classDef src fill:#f8fafc,stroke:#64748b,stroke-width:1.5px,color:#0f172a
+  classDef aws fill:#fff7ed,stroke:#ea580c,stroke-width:1.5px,color:#0f172a
+  classDef sf fill:#ecfeff,stroke:#0891b2,stroke-width:1.5px,color:#0f172a
+  classDef gh fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#0f172a
+  classDef ok fill:#f0fdf4,stroke:#16a34a,stroke-width:1.5px,color:#0f172a
+  classDef bad fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#0f172a
+  classDef note fill:#fefce8,stroke:#ca8a04,stroke-width:1px,color:#0f172a
+  classDef plain fill:#ffffff,stroke:#94a3b8,stroke-width:1.25px,color:#0f172a
+  class B aws
+  class SUP,BOO,SHE,ORD,Y,MORE1,MORE2,MORE3 plain
+  class DLTS note
+  class F aws
+  class COLS note

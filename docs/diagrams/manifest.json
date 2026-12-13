@@ -1,0 +1,119 @@
+{
+  "_renderer": "18581cc80c3f9c9be72636d78dfdf5be4b306d996d9089c2690018d65e768585",
+  "allowlists": {
+    "sha256": "7dfc5941b8f7bd29657d05958863d0a7ef3c40af7f5175cf5d82eb1cc66d45cb",
+    "animated": true
+  },
+  "aws_roles": {
+    "sha256": "b828011206bd4dc523c4944730191850db22a128c364231d7a5a7ac36235cf10",
+    "animated": false
+  },
+  "big_picture": {
+    "sha256": "a751261f0589c730e57bedca289136a3b06ee16dbdbf78ac845601ae9e1aa4b6",
+    "animated": true
+  },
+  "bronze_load": {
+    "sha256": "61d0a3ca2a6b5b7bd184d34e940ce932176994861207bfe6f51d4a7b10a1550b",
+    "animated": true
+  },
+  "checks_map": {
+    "sha256": "8f76241ed0cd011f88da40204d5e95fc5e84c4cf32ba4d3f913ccf39e60fa722",
+    "animated": false
+  },
+  "commit_to_production": {
+    "sha256": "83eba0e071627d3d400ad6ceae3ef8b451a1cabdfc0cdad85db7841623e57195",
+    "animated": true
+  },
+  "cost_guardrails": {
+    "sha256": "8fd866eb2b9f7f1f9ba0b91ba3f94ae963fc82bd4b6e1a027356d68136508f42",
+    "animated": false
+  },
+  "daily_dag": {
+    "sha256": "d0ffa23ac1496de5a4fcf6a08fa7baff8b5fcd813c83e563cc9636248e916e20",
+    "animated": true
+  },
+  "daily_run": {
+    "sha256": "ca44cd1982650f12516cc43ab04438b6403187bfdb8552a73fe8d9064d190605",
+    "animated": true
+  },
+  "data_quality": {
+    "sha256": "7a92e875317911f7491ee47e2b8df72556c02b55ebeb4901526d5fc402d1e1e1",
+    "animated": true
+  },
+  "dbt_layers": {
+    "sha256": "ef2850c58e27741fbe5ff94c5b914b0f1366922d069f120d843f1bd6066798e5",
+    "animated": true
+  },
+  "extraction": {
+    "sha256": "99081e3058b6d3389c63a0978f27a53b5bb4d6d1a290687b2dbe124e9b40ba32",
+    "animated": true
+  },
+  "gold_star_schema": {
+    "sha256": "cbe89a28afeb4832b0e75d352aac8ecd1c834ddc1607665de674bbeb3e6fdcb0",
+    "animated": false
+  },
+  "host_lifecycle": {
+    "sha256": "233d01d3a4c0038c318376897e4d88231f85604b5d737b99fd79a5e14ade2298",
+    "animated": true
+  },
+  "image_layout": {
+    "sha256": "bf6894182c5aa9137404acf170c7b58d7f8426242ac1c89b7258b6a6f2b40788",
+    "animated": false
+  },
+  "image_release": {
+    "sha256": "83ba14d0fdde1d43aad3a696dce6f119e6d02cc76031ae0e90a48df3a7ee8c99",
+    "animated": true
+  },
+  "landing_layout": {
+    "sha256": "4b87aa55a66fb2bc4ebdbdbfd8501efd9f29e417eac254964ced395638755ac5",
+    "animated": false
+  },
+  "private_network": {
+    "sha256": "cefdae02171f1ced9796001bbfc6a1013a0b78feb956ed4bc2d85e392038fd6b",
+    "animated": true
+  },
+  "reaching_the_host": {
+    "sha256": "1a2d08d6031776a4b60b65f2f0d8b66ea0eeb6cd656c7cb52f36c1ff9eec5dd9",
+    "animated": true
+  },
+  "retries_and_alerts": {
+    "sha256": "0bf9e8e18a06d566ec442644029ff23d78fbd6b41b8f7466540ce782a9f0214a",
+    "animated": true
+  },
+  "scaling_to_production": {
+    "sha256": "a64862a532ad9c4f3a005481ca0b47216246ff535c2811db9928d3f54a5bf528",
+    "animated": false
+  },
+  "sign_in_map": {
+    "sha256": "43e78596afeb233953662e190451b6bdff380529fc5b77ec735e616c2f415c3c",
+    "animated": true
+  },
+  "snowflake_layout": {
+    "sha256": "f7220ca624482230b90831fd3379b6683d61ef4cfe5f139df7a9256a0a590f8d",
+    "animated": false
+  },
+  "source_registry": {
+    "sha256": "f9c89499c0d03434a59ed0749d42a81caf9a7dcf6ec2ee68fd73262da5435d13",
+    "animated": true
+  },
+  "storage_and_keys": {
+    "sha256": "d0e4aca357b16386aea77c0b761249e4d9e545ba28cd67670d97a978f36197c6",
+    "animated": false
+  },
+  "task_runner": {
+    "sha256": "a686a5637ce9e2b4a9c0bd6cef63b3560556015bef63b51453b9b15ff2717945",
+    "animated": true
+  },
+  "terraform_stacks": {
+    "sha256": "2fd15b98810cd31b517fd5c9b4c1bf5f0d5be820493ec735b85b4c48365806ae",
+    "animated": false
+  },
+  "troubleshooting_map": {
+    "sha256": "88a6b38a11b9a8c1801ffd6a898c03b010d7f4ec6380d5640f71f89ba8031322",
+    "animated": false
+  },
+  "where_it_runs": {
+    "sha256": "d96ac0723e6e9c326577138dfbc89209fe1716ba82d5174d9f3ae83efdea39ed",
+    "animated": false
+  }
+}

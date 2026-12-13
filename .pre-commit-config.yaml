@@ -24,7 +24,9 @@ repos:
       - id: mixed-line-ending
         args: [--fix=lf]
       - id: end-of-file-fixer
+        exclude: ^docs/diagrams/(svg|png|gif)/   # rendered pictures, rewritten by scripts/render-diagrams.sh
       - id: trailing-whitespace
+        exclude: ^docs/diagrams/(svg|png|gif)/
 
   # ---- Secrets ----
   - repo: https://github.com/gitleaks/gitleaks
@@ -63,6 +65,16 @@ repos:
         language: python
         additional_dependencies: ["pydantic==2.14.2", "pyyaml==6.0.3"]
         files: ^(config/sources\.yml|extract/registry\.py)$
+        pass_filenames: false
+
+  # ---- Diagrams ----
+  - repo: local
+    hooks:
+      - id: diagrams-fresh
+        name: Diagram pictures match their sources (docs/diagrams)
+        entry: python scripts/check_diagrams.py
+        language: python
+        files: ^(docs/diagrams/|scripts/check_diagrams\.py$)
         pass_filenames: false
 
   # ---- SQL (dbt models) ----

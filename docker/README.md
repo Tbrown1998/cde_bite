@@ -1,5 +1,20 @@
 # Docker
 
+**In one sentence:** My whole pipeline ships as one Docker image, with Airflow, my pipeline and dbt each in its own Python environment, and Docker Compose starts it the same way on my laptop and on the production server.
+
+<p align="center"><img src="../docs/diagrams/png/image_layout.png" alt="Inside the image and the Compose services" width="100%"></p>
+
+<sub>Still picture: [PNG](../docs/diagrams/png/image_layout.png) · Source: [image_layout.mmd](../docs/diagrams/src/image_layout.mmd) · [How to read my diagrams](../docs/diagrams/README.md#how-to-read-my-diagrams)</sub>
+
+<p align="center"><img src="../docs/diagrams/gif/image_release.gif" alt="From a merged change to the image in production" width="100%"></p>
+
+<sub>Still picture: [PNG](../docs/diagrams/png/image_release.png) · Source: [image_release.mmd](../docs/diagrams/src/image_release.mmd) · [How to read my diagrams](../docs/diagrams/README.md#how-to-read-my-diagrams)</sub>
+
+How to read it:
+
+- First picture: the purple box is the image; the grey box is what Compose starts from it. Secrets come from files next to it, never from inside it.
+- Second: how a merged change becomes the image the server runs.
+
 My pipeline ships as one image. It runs on my laptop with Docker Compose, and the same image
 runs on the Airflow EC2 host.
 
@@ -86,3 +101,23 @@ bash scripts/airflow-local.sh down          # stop, keep run history
 ```
 
 The UI listens on `127.0.0.1:8080` only.
+
+## Connects to
+
+| Direction | Folder or system | What passes |
+|---|---|---|
+| Packs | [extract/](../extract/README.md), [load/](../load/README.md), [orchestration/](../orchestration/README.md), [dbt/](../dbt/README.md), [airflow/dags](../airflow/README.md), [config/](../config/README.md) | Code and lock files |
+| Built by | [.github/workflows/image.yml](../.github/README.md) | On pull requests (check only) and merges (publish) |
+| Pushed to | ECR `cdebite-airflow` ([infra/storage](../infra/storage/README.md)), Docker Hub `tbrown98/cde_bite` | Same digest |
+| Pulled by | [infra/host](../infra/host/README.md) | The release in `image_tag` |
+| Started by | `scripts/airflow-local.sh` | Laptop and server |
+
+## When it breaks
+
+| Symptom | Likely cause | Confirm | Fix |
+|---|---|---|---|
+| Build very slow downloading packages | Docker Desktop's default network is slow to PyPI | Build log speed | The Compose build already uses `network: host`; check WSL integration is on |
+| `requirements.txt is out of date` in CI | `requirements.in` changed without regenerating | CI log | `bash scripts/ci/check-airflow-fit.sh --write` |
+| A container keeps restarting | Bad setting in `.env` or Postgres not ready | `bash scripts/airflow-local.sh logs <service>` | Fix `.env`, then `up` again |
+| UI not reachable | It listens on `127.0.0.1:8080` only | `docker ps` shows the port | Open http://localhost:8080 on the same machine (or tunnel to the server) |
+| Pulled image runs but every task fails | No AWS sign-in (expected with `CDEBITE_AWS_FROM_ENV=none`) | First task's log | See [run-the-published-image](../docs/run-the-published-image.md) |

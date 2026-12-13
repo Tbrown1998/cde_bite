@@ -7,6 +7,7 @@
 #   - dbt's packages and manifest are baked in, so a running container never needs dbt Hub
 #   - the DAG parses with no import errors and has a task per table and per dbt node
 #   - the image says which version it is (CDEBITE_IMAGE_VERSION)
+#   - it carries the Compose files and helper script my EC2 host unpacks at boot
 #
 #   bash scripts/ci/check-image.sh <image>          e.g. cdebite-airflow:local
 #
@@ -54,6 +55,8 @@ in_image 'python -c "import orchestration.runner"' && ok "the DAG's runner impor
 n=$(in_image 'ls $DBT_PROJECT_DIR/dbt_packages | wc -l')
 [[ "${n:-0}" -ge 4 ]] && ok "dbt packages baked in" "$n packages" || fail "dbt packages baked in" "${n:-0}"
 in_image 'test -s $DBT_PROJECT_DIR/target/manifest.json' && ok "dbt manifest baked in (Cosmos reads it)" || fail "dbt manifest baked in (Cosmos reads it)"
+in_image 'cd $CDEBITE_HOME && test -s docker/compose.yaml && test -s docker/compose.host.yaml && test -s scripts/airflow-local.sh' \
+  && ok "Compose files and helper baked in (the EC2 host unpacks them)" || fail "Compose files and helper baked in (the EC2 host unpacks them)"
 
 # Parses the DAG folder the way the DAG processor does. Needs no database or credentials.
 # The result is one marked JSON line, so log lines from Airflow or Cosmos can't get in its way.

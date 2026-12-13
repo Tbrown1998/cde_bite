@@ -32,6 +32,7 @@ on:
       - "load/**"
       - "orchestration/**"
       - "pyproject.toml"
+      - "scripts/airflow-local.sh"
       - "scripts/ci/check-image.sh"
       - "uv.lock"
   workflow_dispatch:
@@ -52,7 +53,7 @@ env:
   # The same list as on.push.paths, for the pull request check.
   IMAGE_PATHS: >-
     .dockerignore .github/workflows/image.yml airflow/dags config dbt docker extract
-    load orchestration pyproject.toml scripts/ci/check-image.sh uv.lock
+    load orchestration pyproject.toml scripts/airflow-local.sh scripts/ci/check-image.sh uv.lock
 
 jobs:
   # ---- Pull requests: does the image still build and pass its checks? ----

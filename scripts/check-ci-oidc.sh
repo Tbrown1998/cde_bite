@@ -182,7 +182,9 @@ for t in Project Environment Component; do
   [[ "$st" == "Active" ]] && ok "cost allocation tag $t" "Active" || fail "cost allocation tag $t" "${st:-not found}"
 done
 mb=$(aws iam list-attached-role-policies --role-name cdebite-github-apply --query 'AttachedPolicies[].PolicyName' --output text 2>/dev/null)
-[[ "$mb" == "ReadOnlyAccess" ]] && ok "apply role: only ReadOnlyAccess attached" || fail "apply role: only ReadOnlyAccess attached" "$mb"
+mb=$(tr -s '\t ' '\n' <<<"$mb" | LC_ALL=C sort | xargs)
+[[ "$mb" == "ReadOnlyAccess" || "$mb" == "ReadOnlyAccess cdebite-ci-stack-host" ]] && ok "apply role: only ReadOnlyAccess (+ my stack-host policy) attached" "$mb" \
+  || fail "apply role: only ReadOnlyAccess (+ my stack-host policy) attached" "$mb"
 
 echo "== CI evidence (runs on GitHub)"
 run=$(gh api "repos/$REPO/actions/workflows/terraform.yml/runs?branch=main&event=push&per_page=1" \

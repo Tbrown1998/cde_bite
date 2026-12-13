@@ -15,23 +15,29 @@
 #   .env.aws      AWS credentials exported from my SSO session. They expire with the
 #                 session (4 hours), so after `aws sso login` run refresh-aws.
 #
-# Two settings in .env change what `up` does:
+# Settings in .env that change what `up` does:
 #   CDEBITE_IMAGE=tbrown98/cde_bite:latest   pull my published image instead of building it
 #   CDEBITE_AWS_FROM_ENV=instance-role       on the EC2 host: the instance role signs requests
 #   CDEBITE_AWS_FROM_ENV=none                no AWS credentials at all: Airflow starts and shows
 #                                            the DAG, but tasks can't reach AWS or Snowflake
+#   CDEBITE_COMPOSE_OVERRIDE=docker/compose.host.yaml
+#                                            a second Compose file on top of docker/compose.yaml
+#                                            (the EC2 host keeps its data on its own volume)
 set -euo pipefail
 
-ROOT=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
+# The repo root. On the EC2 host there is no Git checkout: the image carries docker/ and
+# scripts/, unpacked next to each other, so the root is this script's parent folder.
+ROOT=$(git -C "$(dirname "$0")" rev-parse --show-toplevel 2>/dev/null || (cd "$(dirname "$0")/.." && pwd))
 cd "$ROOT"
-COMPOSE=(docker compose --env-file "$ROOT/.env" -f "$ROOT/docker/compose.yaml")
 # Settings from .env, unless the same name is already set in this shell.
-for name in AWS_PROFILE CDEBITE_IMAGE CDEBITE_AWS_FROM_ENV; do
+for name in AWS_PROFILE CDEBITE_IMAGE CDEBITE_AWS_FROM_ENV CDEBITE_COMPOSE_OVERRIDE; do
   if [[ -z "${!name:-}" && -f "$ROOT/.env" ]]; then
     value=$(sed -n "s/^${name}=//p" "$ROOT/.env" | tail -1 | tr -d '"')
     [[ -n "$value" ]] && export "$name=$value"
   fi
 done
+COMPOSE=(docker compose --env-file "$ROOT/.env" -f "$ROOT/docker/compose.yaml")
+[[ -n "${CDEBITE_COMPOSE_OVERRIDE:-}" ]] && COMPOSE+=(-f "$ROOT/$CDEBITE_COMPOSE_OVERRIDE")
 
 die() { echo "$*" >&2; exit 1; }
 

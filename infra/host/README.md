@@ -1,0 +1,143 @@
+# infra/host
+
+My production Airflow host: one private EC2 instance in Frankfurt that runs the published
+pipeline image with Docker Compose, built as an Auto Scaling group of one on Spot.
+
+```mermaid
+flowchart LR
+  laptop["My laptop<br/>AWS CLI + Session Manager plugin"]
+  ssm["AWS Systems Manager"]
+  ecr[("ECR<br/>cdebite-airflow:&lt;commit&gt;")]
+  s3[("S3<br/>landing, ops backups,<br/>ECR image layers")]
+  internet(("Snowflake, Supabase,<br/>Google Sheets, Slack"))
+
+  subgraph vpc["cdebite-vpc (private subnets only)"]
+    subgraph a["cdebite-private-a, eu-central-1a"]
+      subgraph asg["Auto Scaling group: 1 Spot instance"]
+        host["AL2023 arm64<br/>no public IP, no inbound, no SSH key<br/>Docker Compose: Postgres + Airflow"]
+      end
+      vol[("EBS data volume<br/>Airflow DB, secrets, logs")]
+    end
+    nat["Regional NAT<br/>Elastic IP"]
+    s3ep["S3 gateway endpoint"]
+  end
+
+  host --- vol
+  host -- "443, 5432" --> nat --> internet
+  host --> s3ep --> s3
+  host -- "ECR API" --> nat
+  ecr -. "layers served from S3" .-> s3ep
+  host -. "agent dials out" .-> ssm
+  laptop -. "port forwarding, Run Command" .-> ssm
+```
+
+## What it is
+
+| Piece | Setting | Why |
+|---|---|---|
+| Auto Scaling group `cdebite-airflow-host` | min = max = desired = 1, subnet `cdebite-private-a` only | Not for scaling: it replaces the instance by itself if Spot takes it back or it fails its health check. Desired capacity is my on/off switch. |
+| Purchase option | Spot only, `price-capacity-optimized`, `m7g.large`, `m6g.large`, `m8g.large` | Spot usually costs a fraction of the on-demand price. Three types, so one pool running dry doesn't stop a start. All 2 vCPUs, 8 GiB, Graviton. |
+| AMI | `resolve:ssm:/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64` | EC2 looks up the newest Amazon Linux 2023 at every launch: every instance starts patched, and the template never drifts. |
+| Network | No public IP, the `cdebite-airflow-host` security group (no inbound rule, egress 443 and 5432) | Nothing on the internet can open a connection to it. |
+| Access | SSM Session Manager and Run Command, no key pair | The SSM agent dials out; I never open a port. |
+| Instance metadata | IMDSv2 only, hop limit 2 | Tokens required; the extra hop lets containers on Docker's bridge network reach the instance role. |
+| Role | Instance profile `cdebite-airflow-host` (infra/iam) | Pull the image, attach the data volume, read its own secrets, add files to landing, write backups. |
+| Root disk | 30 GiB gp3, encrypted (account default key), deleted with the instance | OS, Docker images, swap, dlt's scratch folder. Nothing on it needs to survive. |
+| Data volume | `cdebite-airflow-postgres` from infra/storage, attached at boot, mounted at `/data` | Airflow's database, its secrets and the task logs outlive every instance. |
+| Release | `image_tag` in `terraform.tfvars` | One ECR image. The image carries its own Compose files, so the host runs exactly what CI built and checked. A new release reaches the next instance, or the running one with `roll`. |
+
+## How a boot goes
+
+The launch template's user data (cloud-init) only writes five files and starts one service.
+Everything else happens in `cdebite.service`, which runs on every boot and retries on failure:
+
+1. Install Docker from Amazon Linux, and the Docker Compose plugin from its GitHub release,
+   refused unless its SHA-256 matches `compose_sha256`. Add 4 GiB of swap.
+2. Find the data volume by its Name tag. If the instance this one replaced still holds it,
+   wait until AWS detaches it, then attach it and wait for the NVMe device.
+3. Mount it at `/data`. A volume with no file system gets one (only ever on its first use).
+4. Log in to ECR, pull the release image, and unpack `docker/` and `scripts/` from it into
+   `/opt/cdebite`. Write the host's `.env`: the release image, the instance role for AWS,
+   `DBT_TARGET=prod`, Snowflake user `AIRFLOW_HOST`, the DAG unpaused on creation.
+5. `scripts/airflow-local.sh up` with `docker/compose.host.yaml` on top, which bind-mounts
+   Postgres, the admin password and the task logs from `/data`. Airflow's own secrets
+   (`.env.airflow`) live on `/data` too, so they always match the database.
+
+With a fresh database the DAG starts unpaused, and the scheduler starts the most recent
+missed 02:00 run straight away. So switching the runtime on runs the pipeline once, then
+daily at 02:00 Lisbon for as long as it stays on.
+
+Stopping the service (shutdown, Spot interruption, `roll`) dumps Airflow's database
+to `s3://cdebite-ops-*/airflow/pg_dump/`, stops Compose and unmounts the volume.
+`cdebite-backup.timer` makes the same dump every day at 05:00 UTC.
+
+## Switching it on and off
+
+`../runtime.json` drives both the NAT gateway (infra/network) and this group. CI applies
+network before host (`APPLY_STACKS` order), so the NAT gateway is up before the instance
+needs it.
+
+| `runtime_enabled` | `image_tag` | Result |
+|---|---|---|
+| `false` | anything | 0 instances, no NAT gateway. The volume, buckets and ECR stay. |
+| `true` | `""` | 0 instances: no release named yet. |
+| `true` | a commit | 1 instance on that image. |
+
+## Releasing a new image
+
+1. Merge the change; the Image workflow publishes `cdebite-airflow:<commit>` to ECR.
+2. Set `image_tag` to that commit's first 12 characters and merge. The plan fails if ECR
+   doesn't have that tag. CI writes a new launch template version.
+3. The next instance runs it. With the runtime off, that's the next time I switch it on. While
+   the host runs, `bash scripts/airflow-host.sh roll` replaces it now: the old instance stops
+   first (backup, Compose down, volume detaches), then the new one boots on the new image
+   with the same database.
+
+Terraform doesn't start the instance refresh itself: an apply that changes the template and
+the desired capacity together would start a refresh while the group is still launching, and
+the next apply would fail while a refresh is active. A plain group update can't fail that way.
+
+## Operating it
+
+```bash
+bash scripts/airflow-host.sh status          # group, instance, SSM agent, services
+bash scripts/airflow-host.sh tunnel          # Airflow UI on http://localhost:8080
+bash scripts/airflow-host.sh password        # admin password
+bash scripts/airflow-host.sh airflow dags list-runs cdebite_daily
+bash scripts/airflow-host.sh boot-log        # what the boot service did
+bash scripts/airflow-host.sh roll            # replace the instance (new release or AMI)
+bash scripts/check-production-host.sh        # read-only check of all of the above
+bash scripts/check-production-host.sh --run  # plus a green production run
+```
+
+`tunnel` and `shell` need the Session Manager plugin for the AWS CLI. On Ubuntu (WSL):
+
+```bash
+curl -fsSL -o /tmp/session-manager-plugin.deb \
+  https://s3.amazonaws.com/session-manager-downloads/plugin/latest/ubuntu_64bit/session-manager-plugin.deb
+sudo dpkg -i /tmp/session-manager-plugin.deb
+session-manager-plugin --version
+```
+
+## What it costs
+
+Only while the runtime is on: the Spot instance (a few US cents an hour for these types in
+Frankfurt; the EC2 console's Spot pricing history has the current price), 30 GiB of gp3 for
+the root disk (about 0.004 USD an hour), and the NAT gateway from infra/network (0.052 USD
+an hour plus 0.052 USD per GB). The image layers come from S3 through the free gateway
+endpoint, so the 3 GB image pull doesn't go through the NAT gateway. Off, this stack costs
+nothing; the data volume (infra/storage) costs the same either way.
+
+## Trade-offs I made
+
+- One instance is a single point of failure for scheduling. If it dies, the group replaces it
+  within minutes and the run history is on the volume, so the next scheduled run (or the
+  missed one) still happens. A run cut off mid-way leaves its tasks to Airflow's retries.
+- An EBS volume lives in one AZ, so the host can only run in eu-central-1a. If that AZ is
+  down, so is my scheduler until it's back (or until I restore a `pg_dump` in another AZ).
+- Spot can be interrupted with two minutes' warning. For a batch pipeline that runs once a
+  day and retries every task, that's a good trade for the Spot discount.
+- Docker Compose on one host instead of ECS or EKS: the same Compose setup I run on my
+  laptop, nothing new to operate, and far cheaper for one daily run.
+- Postgres in a container instead of RDS: about 15 USD a month cheaper. The volume plus daily
+  dumps to S3 cover recovery; RDS would add automated backups and Multi-AZ failover.

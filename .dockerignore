@@ -9,6 +9,9 @@
 !dbt/
 !docker/requirements.txt
 !docker/pools.json
+!docker/compose.yaml
+!docker/compose.host.yaml
+!scripts/airflow-local.sh
 !pyproject.toml
 !uv.lock
 

@@ -1,0 +1,37 @@
+{
+  "theme": "base",
+  "securityLevel": "loose",
+  "fontFamily": "Liberation Sans, Arial, Helvetica, sans-serif",
+  "themeVariables": {
+    "fontFamily": "Liberation Sans, Arial, Helvetica, sans-serif",
+    "fontSize": "15px",
+    "primaryColor": "#ffffff",
+    "primaryBorderColor": "#94a3b8",
+    "primaryTextColor": "#0f172a",
+    "lineColor": "#64748b",
+    "clusterBkg": "#f8fafc",
+    "clusterBorder": "#cbd5e1",
+    "edgeLabelBackground": "#ffffff",
+    "tertiaryColor": "#ffffff"
+  },
+  "themeCSS": "@keyframes cdeflow { from { stroke-dashoffset: 160; } to { stroke-dashoffset: 0; } } .cluster-label, .cluster-label span, .cluster-label p { font-weight: bold; } .edgeLabel, .edgeLabel p, .edgeLabel span { font-size: 13px; color: #334155; } .label-container { filter: none; } .edgeLabel rect, .edgeLabel .background, .labelBkg { fill: #ffffff !important; opacity: 1 !important; background-color: #ffffff !important; }",
+  "flowchart": {
+    "curve": "basis",
+    "htmlLabels": false,
+    "padding": 14,
+    "nodeSpacing": 45,
+    "rankSpacing": 60,
+    "diagramPadding": 16,
+    "wrappingWidth": 320
+  },
+  "sequence": {
+    "mirrorActors": false,
+    "showSequenceNumbers": true
+  },
+  "er": {
+    "layoutDirection": "TB",
+    "minEntityWidth": 120
+  },
+  "htmlLabels": false,
+  "look": "classic"
+}

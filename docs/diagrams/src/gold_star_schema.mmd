@@ -1,0 +1,104 @@
+%% Gold star schema: 7 facts share 7 dimensions. Every fact has a date and a city, so
+%% any two facts compare by day and city. Same diagram as docs/data-model.md.
+erDiagram
+    dim_date ||--o{ fct_orders : "placed on"
+    dim_city ||--o{ fct_orders : "in"
+    dim_users ||--o{ fct_orders : "places"
+    dim_restaurants ||--o{ fct_orders : "prepares"
+    dim_restaurant_contracts ||--o{ fct_orders : "prices"
+    dim_couriers ||--o{ fct_orders : "delivers"
+    dim_promotions ||--o{ fct_orders : "discounts"
+    fct_orders ||--|{ fct_order_items : "contains"
+    fct_orders ||--o{ fct_payments : "paid by"
+    fct_orders ||--o| fct_deliveries : "tracked by"
+    fct_orders ||--o| fct_refunds : "disputed in"
+    dim_users ||--o{ fct_app_events : "does"
+    dim_promotions ||--o{ fct_app_events : "seen in"
+    dim_couriers ||--o{ fct_courier_shifts : "works"
+    dim_couriers ||--o{ fct_deliveries : "drives"
+    dim_city ||--o{ fct_courier_shifts : "in"
+    dim_date ||--o{ fct_app_events : "on"
+    dim_date ||--o{ fct_courier_shifts : "on"
+    dim_date ||--o{ fct_refunds : "opened on"
+
+    fct_orders {
+        string order_id PK
+        number date_key FK
+        string city_key FK
+        string user_key FK
+        string restaurant_key FK
+        string contract_key FK
+        string courier_key FK
+        string promo_key FK
+        string order_status
+        timestamp placed_at
+        timestamp delivered_at
+        number subtotal_amount
+        number delivery_fee
+        number discount_amount
+        number commission_amount
+        number courier_cost
+        number refund_amount
+        number net_contribution_margin
+    }
+    fct_order_items {
+        string order_item_id PK
+        string order_id FK
+        string item_name
+        string item_category
+        number quantity
+        number line_total
+    }
+    fct_payments {
+        string payment_id PK
+        string order_id FK
+        string payment_method
+        string payment_status
+        number attempt_number
+        number amount
+    }
+    fct_app_events {
+        string event_id PK
+        string session_id
+        string user_key FK
+        string promo_key FK
+        string event_name
+        number funnel_step
+        number cart_value
+    }
+    fct_deliveries {
+        string order_id PK
+        string courier_key FK
+        number ping_count
+        number distance_km
+        number transit_minutes
+    }
+    fct_courier_shifts {
+        string shift_id PK
+        string courier_key FK
+        string city_key FK
+        number shift_hours
+        number total_pay
+    }
+    fct_refunds {
+        string ticket_id PK
+        string order_id FK
+        string reason
+        string status
+        number refund_amount
+    }
+    dim_restaurants {
+        string restaurant_key PK
+        string restaurant_id
+        string cuisine_type
+        number avg_prep_time_mins
+        timestamp valid_from
+        timestamp valid_to
+    }
+    dim_restaurant_contracts {
+        string contract_key PK
+        string restaurant_id
+        number commission_rate
+        date valid_from
+        date valid_to
+    }

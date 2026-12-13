@@ -1,0 +1,49 @@
+%% The life of the production host, from switch-on to replacement. The data volume is
+%% what survives; the instance itself is disposable.
+flowchart LR
+  ON["runtime.json on +<br/>image_tag set<br/>(merged PR, CI applies)"]
+  ASG["Auto Scaling group<br/>desired = 1<br/>Spot: m7g, m6g or m8g.large"]
+  subgraph BOOT["cdebite.service on every boot"]
+    direction TB
+    B1["1 install Docker,<br/>Compose (checksum), swap"]
+    B2["2 find the data volume,<br/>wait for the old host<br/>to let go, attach"]
+    B3["3 mount /data<br/>(format only if blank)"]
+    B4["4 ECR login, pull the<br/>release image, unpack"]
+    B5["5 airflow-local.sh up<br/>Postgres + Airflow"]
+    B1 --> B2 --> B3 --> B4 --> B5
+  end
+  RUN["Running: DAG at 02:00 Lisbon<br/>backup to S3 at 05:00 UTC<br/>Slack: host is up"]
+  STOP["Stopping: Spot notice,<br/>shutdown or roll<br/>1 pg_dump to S3<br/>2 Compose down<br/>3 unmount the volume"]
+  NEW["Auto Scaling launches<br/>a replacement"]
+  VOL[("Data volume<br/>Airflow DB, keys, logs")]
+  OPS[("Ops bucket<br/>pg_dump backups")]
+
+  ON e1@--> ASG
+  ASG e2@--> BOOT
+  BOOT e3@--> RUN
+  RUN e4@--> STOP
+  STOP e5@--> NEW
+  NEW e6@--> BOOT
+  VOL e7@-.->|"reattached"| BOOT
+  STOP e8@--> OPS
+
+  classDef data stroke:#2563eb,stroke-width:2.5px,stroke-dasharray:10\,6,animation:cdeflow 4s linear infinite
+  classDef control stroke:#64748b,stroke-width:1.75px,stroke-dasharray:10\,6,animation:cdeflow 8s linear infinite
+  classDef alert stroke:#16a34a,stroke-width:2px,stroke-dasharray:10\,6,animation:cdeflow 8s linear infinite
+  classDef access stroke:#9333ea,stroke-width:2px,stroke-dasharray:10\,6,animation:cdeflow 8s linear infinite
+  class e1,e2,e3,e4,e5,e6 control
+  class e7,e8 data
+  classDef src fill:#f8fafc,stroke:#64748b,stroke-width:1.5px,color:#0f172a
+  classDef aws fill:#fff7ed,stroke:#ea580c,stroke-width:1.5px,color:#0f172a
+  classDef sf fill:#ecfeff,stroke:#0891b2,stroke-width:1.5px,color:#0f172a
+  classDef gh fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#0f172a
+  classDef ok fill:#f0fdf4,stroke:#16a34a,stroke-width:1.5px,color:#0f172a
+  classDef bad fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#0f172a
+  classDef note fill:#fefce8,stroke:#ca8a04,stroke-width:1px,color:#0f172a
+  classDef plain fill:#ffffff,stroke:#94a3b8,stroke-width:1.25px,color:#0f172a
+  class ON note
+  class ASG,B1,B2,B3,B4,B5,NEW aws
+  class RUN ok
+  class STOP bad
+  class VOL,OPS aws
+  style BOOT fill:#fff7ed,stroke:#ea580c,stroke-width:1px

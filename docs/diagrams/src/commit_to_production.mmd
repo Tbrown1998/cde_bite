@@ -1,0 +1,49 @@
+%% How any change reaches production. Nothing reaches main except a reviewed, squash-merged
+%% pull request, and nothing reaches AWS without my approval.
+flowchart LR
+  C["Commit on a<br/>feature branch"]
+  PC["pre-commit on my laptop<br/>gitleaks, ruff, sqlfluff,<br/>terraform, Checkov, hadolint ..."]
+  PR["Pull request"]
+  subgraph CHECKS["5 required checks"]
+    direction TB
+    Q["quality-gates"]
+    S["secret-scan"]
+    T["terraform-plan<br/>(plan posted on the PR)"]
+    I["image-build"]
+    D["dbt-pr-build<br/>(changed models on real data)"]
+  end
+  M["Squash merge to main"]
+  subgraph AFTER["After the merge"]
+    direction TB
+    AP["Terraform: wait for my<br/>approval, then apply"]
+    IM["Image: build amd64 + arm64,<br/>publish to ECR + Docker Hub"]
+  end
+  AWS["AWS and Snowflake<br/>match the code"]
+
+  C e1@--> PC
+  PC e2@--> PR
+  PR e3@--> CHECKS
+  CHECKS e4@-->|"all green"| M
+  M e5@--> AP
+  M e6@--> IM
+  AP e7@--> AWS
+
+  classDef data stroke:#2563eb,stroke-width:2.5px,stroke-dasharray:10\,6,animation:cdeflow 4s linear infinite
+  classDef control stroke:#64748b,stroke-width:1.75px,stroke-dasharray:10\,6,animation:cdeflow 8s linear infinite
+  classDef alert stroke:#16a34a,stroke-width:2px,stroke-dasharray:10\,6,animation:cdeflow 8s linear infinite
+  classDef access stroke:#9333ea,stroke-width:2px,stroke-dasharray:10\,6,animation:cdeflow 8s linear infinite
+  class e1,e2,e3,e4,e5,e6,e7 control
+  classDef src fill:#f8fafc,stroke:#64748b,stroke-width:1.5px,color:#0f172a
+  classDef aws fill:#fff7ed,stroke:#ea580c,stroke-width:1.5px,color:#0f172a
+  classDef sf fill:#ecfeff,stroke:#0891b2,stroke-width:1.5px,color:#0f172a
+  classDef gh fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#0f172a
+  classDef ok fill:#f0fdf4,stroke:#16a34a,stroke-width:1.5px,color:#0f172a
+  classDef bad fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#0f172a
+  classDef note fill:#fefce8,stroke:#ca8a04,stroke-width:1px,color:#0f172a
+  classDef plain fill:#ffffff,stroke:#94a3b8,stroke-width:1.25px,color:#0f172a
+  class C,PC,PR,M plain
+  class Q,S,T,I,D gh
+  class AP,IM gh
+  class AWS aws
+  style CHECKS fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px
+  style AFTER fill:#f5f3ff,stroke:#7c3aed,stroke-width:1px

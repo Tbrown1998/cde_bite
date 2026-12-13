@@ -1,5 +1,20 @@
 # infra
 
+**In one sentence:** Everything outside the code, written as Terraform: each folder here builds one part of AWS, Snowflake, GitHub or Google, and keeps its own record of what it built.
+
+<p align="center"><img src="../docs/diagrams/png/terraform_stacks.png" alt="Every Terraform stack and which one reads which" width="100%"></p>
+
+<sub>Still picture: [PNG](../docs/diagrams/png/terraform_stacks.png) · Source: [terraform_stacks.mmd](../docs/diagrams/src/terraform_stacks.mmd) · [How to read my diagrams](../docs/diagrams/README.md#how-to-read-my-diagrams)</sub>
+
+How to read it:
+
+- Each box is one folder (a "stack") with its own state file.
+- A solid arrow means the stack on the right reads the outputs of the one on the left, so it must be applied after it.
+- Dotted arrows: the state bucket that holds every state file, and the runtime switch that turns the NAT gateway and the server on or off.
+
+Every folder has its own README with a picture, what it builds, how it connects and what to do when it breaks:
+[bootstrap](bootstrap/README.md) · [github](github/README.md) · [ci](ci/README.md) · [google](google/README.md) · [account](account/README.md) · [network](network/README.md) · [storage](storage/README.md) · [iam](iam/README.md) · [snowflake](snowflake/README.md) · [host](host/README.md) · [slack](slack/README.md) (a Slack app manifest, not Terraform)
+
 Terraform for everything outside the code. Each folder is its own Terraform root ("stack") with its own state file, all in one S3 bucket.
 
 | Folder | What it manages | State key | Runs from |
@@ -59,7 +74,7 @@ Not in Terraform on purpose: the `DOCKERHUB_TOKEN` Actions secret and the SSM se
 ## Budget alerts
 
 `account/` creates the monthly budget `cdebite-monthly` and the SNS topic `cdebite-budget-alerts`
-it emails through (85 % and 100 % of 15 USD spent, or the month's forecast over 15 USD). My
+it emails through (50 % and 80 % of 15 USD spent, or the month's forecast over 15 USD). My
 email address isn't in this repo: I subscribe it to the topic once, and AWS sends a link to
 confirm it.
 
@@ -70,3 +85,24 @@ aws sns subscribe --region eu-central-1 --protocol email --notification-endpoint
 
 `bash scripts/review-security.sh` shows whether the subscription is confirmed, plus this
 month's spend.
+
+## Connects to
+
+| Direction | Folder or system | What passes |
+|---|---|---|
+| Applied by | [.github/workflows/terraform.yml](../.github/README.md) | Plans on every PR; applies `APPLY_STACKS` after my approval |
+| Proved by | [scripts/](../scripts/README.md) | One check per stack (see the checks map) |
+| Builds what runs | [docker/](../docker/README.md), [airflow/](../airflow/README.md) | The server runs the release image named in `host/terraform.tfvars` |
+| Builds where data lives | [extract/](../extract/README.md), [load/](../load/README.md), [dbt/](../dbt/README.md) | Landing bucket, Snowflake databases, roles and users |
+
+## When it breaks
+
+| Symptom | Likely cause | Confirm | Fix |
+|---|---|---|---|
+| `Error acquiring the state lock` | Another run is active, or a crashed run left its lock | The message names the lock's owner and time | Wait; if the run is dead, `terraform force-unlock <id>` in that folder |
+| `terraform-plan` check red on a PR | One stack failed to plan | The PR comment for that stack | Fix that stack; see its README's "When it breaks" |
+| Monday drift check fails | Something was changed by hand in AWS, Snowflake or GitHub | The plan in the run summary shows what | Put the change in code, or apply to undo it |
+| Apply waits and nothing happens | It needs my approval | The run page shows "Review deployments" | Approve it, or reject it if the plan looks wrong |
+| Apply refused with "plan changed" | Something changed between my approval and the apply | Plan fingerprint lines in the log | Re-run on `main` and approve the new plan |
+| `AccessDenied` in an apply | CI's policy for that stack lacks the action, or the boundary blocks it | The error names the action and the statement | See [infra/ci](ci/README.md#when-it-breaks) |
+| `Error: Backend initialization required` | Forgot the shared backend settings | | `terraform init -backend-config=../backend.hcl` |

@@ -1,5 +1,20 @@
 # Airflow
 
+**In one sentence:** One DAG runs my whole pipeline every night at 02:00 Lisbon: an extract, branch and load per table, a freshness check, then dbt, with retries, Slack alerts and a run record.
+
+<p align="center"><img src="../docs/diagrams/gif/daily_dag.gif" alt="The cdebite_daily DAG, grouped" width="100%"></p>
+
+<sub>Still picture: [PNG](../docs/diagrams/png/daily_dag.png) · Source: [daily_dag.mmd](../docs/diagrams/src/daily_dag.mmd) · [How to read my diagrams](../docs/diagrams/README.md#how-to-read-my-diagrams)</sub>
+
+<p align="center"><img src="../docs/diagrams/gif/retries_and_alerts.gif" alt="What happens when a task fails" width="100%"></p>
+
+<sub>Still picture: [PNG](../docs/diagrams/png/retries_and_alerts.png) · Source: [retries_and_alerts.mmd](../docs/diagrams/src/retries_and_alerts.mmd) · [How to read my diagrams](../docs/diagrams/README.md#how-to-read-my-diagrams)</sub>
+
+How to read it:
+
+- First picture: the shape of one run. Each orange group is one source; its tables run one at a time (one pool slot), the three sources run side by side.
+- Second: a failed task retries first; only then does Slack hear about it. `finish_run` always runs and always posts the summary.
+
 One DAG, [`dags/cdebite_daily.py`](dags/cdebite_daily.py), runs my whole pipeline every day at
 02:00 Lisbon time. It runs in my Docker image (see [docker/](../docker/README.md)).
 
@@ -115,3 +130,26 @@ alert and the red summary, and the audit row says FAILED with that one task.
 - Pools: https://airflow.apache.org/docs/apache-airflow/stable/administration-and-deployment/pools.html
 - Cosmos watcher mode: https://astronomer.github.io/astronomer-cosmos/guides/run_dbt/airflow-worker/watcher-execution-mode.html
 - dbt source freshness: https://docs.getdbt.com/reference/resource-properties/freshness
+
+## Connects to
+
+| Direction | Folder or system | What passes |
+|---|---|---|
+| Reads | [config/sources.yml](../config/README.md) | Which task groups and tasks to draw |
+| Runs | [orchestration/runner.py](../orchestration/README.md) | Every task's command, in its own environment |
+| Runs | [extract/](../extract/README.md), [load/](../load/README.md), [dbt/](../dbt/README.md) | The pipeline's steps |
+| Writes | `CDEBITE_RAW.AUDIT.PIPELINE_RUNS` | One row per run |
+| Alerts | Slack `#cdebite-alerts` | Failed tasks, run summaries |
+| Runs inside | [docker/](../docker/README.md) | The image, on my laptop or [the server](../infra/host/README.md) |
+
+## When it breaks
+
+| Symptom | Likely cause | Confirm | Fix |
+|---|---|---|---|
+| No run at 02:00 | DAG paused, or the server isn't running | `bash scripts/airflow-host.sh airflow dags list`; `status` | Unpause; switch the runtime on |
+| A manual trigger never starts | A paused DAG never starts runs, even manual ones | DAG toggle in the UI | Unpause it |
+| Tasks stuck in queued | Pool full, or the scheduler is down | Pools page; `airflow-local.sh logs airflow-scheduler` | Wait for the slot, or restart with `airflow-local.sh up` |
+| Load skipped though files exist | An earlier load failed and the next extract found nothing new | `AUDIT.FILE_LOADS`, landing folder | Clear that table's load task |
+| `check_freshness` red | A full-copy source didn't load today | Its log names the tables | Fix the load, clear it, then clear freshness |
+| No Slack messages | Webhook URL wrong or revoked in SSM | Task log of `finish_run` | New webhook in SSM `slack/alerts_webhook_url` |
+| Laptop: tasks fail with expired credentials | SSO session ended | `aws sts get-caller-identity` | `aws sso login`, then `bash scripts/airflow-local.sh refresh-aws` |

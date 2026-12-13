@@ -1,0 +1,14 @@
+{
+  "name": "cdebite-diagrams",
+  "private": true,
+  "description": "Renders docs/diagrams/src/*.mmd into PNG, SVG and animated GIF",
+  "type": "module",
+  "dependencies": {
+    "@iconify-json/logos": "1.2.21",
+    "@iconify-json/mdi": "1.2.3",
+    "gifenc": "1.0.3",
+    "mermaid": "12.4.1",
+    "playwright": "1.66.0",
+    "pngjs": "7.0.0"
+  }
+}

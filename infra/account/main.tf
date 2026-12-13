@@ -37,7 +37,7 @@ data "aws_caller_identity" "current" {}
 
 # A monthly budget for the whole account (it only runs this project), so untagged costs
 # count too. AWS Budgets checks spend about three times a day and emails me through the
-# topic below: at 85 % and 100 % of the limit actually spent, and as soon as the forecast
+# topic below: at 50 % and 80 % of the limit actually spent, and as soon as the forecast
 # for the month goes over it. Free (the first two budgets in an account cost nothing).
 resource "aws_budgets_budget" "monthly" {
   name         = "cdebite-monthly"

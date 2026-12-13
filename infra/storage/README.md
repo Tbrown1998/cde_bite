@@ -1,22 +1,17 @@
 # infra/storage
 
-Everything that holds data and must outlive the runtime switch: my data key, the landing and ops buckets, the image registry and the Airflow host's data volume. Switching the runtime off leaves all of it in place.
+**In one sentence:** Everything that holds data and outlives the runtime switch: my data key, the landing and ops buckets, the image registry and the server's data disk.
 
-```mermaid
-flowchart LR
-  key["KMS key<br/>alias/cdebite-data"]
-  subgraph s3["S3 (through my VPC's gateway endpoint)"]
-    landing[("cdebite-landing-*<br/>append-only, versioned")]
-    ops[("cdebite-ops-*<br/>backups and logs, 30 days")]
-  end
-  ecr[("ECR cdebite-airflow<br/>immutable tags")]
-  subgraph az["eu-central-1a"]
-    pg[("EBS cdebite-airflow-postgres<br/>gp3 10 GiB")]
-  end
-  ssm["SSM secrets<br/>/cdebite/shared/*"]
+<p align="center"><img src="../../docs/diagrams/png/storage_and_keys.png" alt="Buckets, disk, registry, secrets and the one key" width="100%"></p>
 
-  key --> landing & ops & pg & ssm
-```
+<sub>Still picture: [PNG](../../docs/diagrams/png/storage_and_keys.png) · Source: [storage_and_keys.mmd](../../docs/diagrams/src/storage_and_keys.mmd) · [How to read my diagrams](../../docs/diagrams/README.md#how-to-read-my-diagrams)</sub>
+
+How to read it:
+
+- Solid arrows: the KMS key encrypts each store.
+- Dashed arrows: what each role may touch, and how.
+
+Switching the runtime off leaves all of it in place.
 
 ## What's here
 
@@ -70,3 +65,21 @@ The apply role's `stack-storage` policy can create and change everything here bu
 ```bash
 bash scripts/check-storage-and-roles.sh
 ```
+
+## Connects to
+
+| Direction | Folder or system | What passes |
+|---|---|---|
+| Reads | [infra/network](../network/README.md) | The S3 endpoint for bucket policies |
+| Read by | [infra/iam](../iam/README.md) | Bucket, key and volume ARNs for role policies |
+| Read by | [infra/snowflake](../snowflake/README.md), [infra/host](../host/README.md) | Landing bucket, ECR, volume |
+| Written by | [extract/](../../extract/README.md), the server's backups | Landing files, `pg_dump` files |
+
+## When it breaks
+
+| Symptom | Likely cause | Confirm | Fix |
+|---|---|---|---|
+| `AccessDenied` on a bucket from the server | Not through the S3 endpoint, or wrong prefix | `bash scripts/check-storage-and-roles.sh` | Check routes and the role's prefixes |
+| `KMS AccessDenied` | The role may use the key only through S3/SSM/EC2 and only for its own resources | The error names the key and context | Add the resource to the role's policy in `infra/iam` |
+| Can't delete a landing file | On purpose | Bucket policy | Only my admin role can, and versioning keeps it 90 days anyway |
+| Volume won't attach | The server isn't in `eu-central-1a`, or lacks `Component=airflow` | `bash scripts/airflow-host.sh status` | Keep the server in subnet a with the tag |

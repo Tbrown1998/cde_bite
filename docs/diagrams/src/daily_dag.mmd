@@ -1,0 +1,57 @@
+%% The cdebite_daily DAG as Airflow draws it, grouped. 163 tasks in all: an extract,
+%% branch and load (or skip) per table, then freshness, then one task per dbt model and test.
+flowchart LR
+  START["start_run<br/>(setup task)"]
+  subgraph SUPA["supabase: pool dlt_supabase, 1 slot"]
+    direction TB
+    S1["users: extract, new_rows,<br/>load or nothing_new"]
+    S2["restaurants, orders,<br/>order_items, payments,<br/>couriers: the same"]
+  end
+  subgraph BOOT["bootcamp_s3: pool dlt_bootcamp_s3, 1 slot"]
+    direction TB
+    B1["app_events, driver_gps_pings"]
+  end
+  subgraph SHEETS["sheets: pool dlt_sheets, 1 slot"]
+    direction TB
+    G1["4 sheets"]
+  end
+  FRESH["check_freshness<br/>runs when every load<br/>succeeded or was skipped"]
+  subgraph DBT["dbt (Cosmos, watcher mode)"]
+    direction TB
+    W["dbt_producer_watcher<br/>one dbt build"]
+    M["a task per model and test<br/>follows its own result"]
+  end
+  FINISH["finish_run<br/>(teardown: runs even<br/>after a failure)"]
+
+  START e1@--> SUPA
+  START e2@--> BOOT
+  START e3@--> SHEETS
+  SUPA e4@--> FRESH
+  BOOT e5@--> FRESH
+  SHEETS e6@--> FRESH
+  FRESH e7@--> DBT
+  DBT e8@--> FINISH
+  S1 ~~~ S2
+  W e9@-.-> M
+
+  classDef data stroke:#2563eb,stroke-width:2.5px,stroke-dasharray:10\,6,animation:cdeflow 4s linear infinite
+  classDef control stroke:#64748b,stroke-width:1.75px,stroke-dasharray:10\,6,animation:cdeflow 8s linear infinite
+  classDef alert stroke:#16a34a,stroke-width:2px,stroke-dasharray:10\,6,animation:cdeflow 8s linear infinite
+  classDef access stroke:#9333ea,stroke-width:2px,stroke-dasharray:10\,6,animation:cdeflow 8s linear infinite
+  class e1,e2,e3,e4,e5,e6,e7,e8 data
+  class e9 control
+  classDef src fill:#f8fafc,stroke:#64748b,stroke-width:1.5px,color:#0f172a
+  classDef aws fill:#fff7ed,stroke:#ea580c,stroke-width:1.5px,color:#0f172a
+  classDef sf fill:#ecfeff,stroke:#0891b2,stroke-width:1.5px,color:#0f172a
+  classDef gh fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#0f172a
+  classDef ok fill:#f0fdf4,stroke:#16a34a,stroke-width:1.5px,color:#0f172a
+  classDef bad fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#0f172a
+  classDef note fill:#fefce8,stroke:#ca8a04,stroke-width:1px,color:#0f172a
+  classDef plain fill:#ffffff,stroke:#94a3b8,stroke-width:1.25px,color:#0f172a
+  class START,FINISH plain
+  class S1,S2,B1,G1 aws
+  class FRESH,W,M sf
+  style SUPA fill:#fff7ed,stroke:#ea580c,stroke-width:1px
+  style BOOT fill:#fff7ed,stroke:#ea580c,stroke-width:1px
+  style SHEETS fill:#fff7ed,stroke:#ea580c,stroke-width:1px
+  style DBT fill:#ecfeff,stroke:#0891b2,stroke-width:1px

@@ -1,0 +1,40 @@
+%% config/sources.yml is the one list of every source table. Four parts of the repo read
+%% it, so adding a table there adds it everywhere.
+flowchart LR
+  REG["config/sources.yml<br/>3 sources, 12 tables<br/>key, load type, cursor, secrets"]
+  RULES["extract/registry.py<br/>the rules the file must follow"]
+  subgraph USERS["Read by"]
+    direction TB
+    EXT["extract/<br/>what dlt pulls and how"]
+    LOAD["load/<br/>one bronze table per table"]
+    DAG["airflow/dags/<br/>an extract, branch and load<br/>task per table"]
+    DBT["dbt/ sources<br/>the same table names"]
+  end
+  CHECK["pre-commit and CI<br/>a typo fails the pull request,<br/>not the 02:00 run"]
+
+  REG e1@--> EXT
+  REG e2@--> LOAD
+  REG e3@--> DAG
+  REG e4@-.->|"same names"| DBT
+  RULES e5@-.->|"checks"| REG
+  CHECK e6@-.->|"runs"| RULES
+
+  classDef data stroke:#2563eb,stroke-width:2.5px,stroke-dasharray:10\,6,animation:cdeflow 4s linear infinite
+  classDef control stroke:#64748b,stroke-width:1.75px,stroke-dasharray:10\,6,animation:cdeflow 8s linear infinite
+  classDef alert stroke:#16a34a,stroke-width:2px,stroke-dasharray:10\,6,animation:cdeflow 8s linear infinite
+  classDef access stroke:#9333ea,stroke-width:2px,stroke-dasharray:10\,6,animation:cdeflow 8s linear infinite
+  class e1,e2,e3 data
+  class e4,e5,e6 control
+  classDef src fill:#f8fafc,stroke:#64748b,stroke-width:1.5px,color:#0f172a
+  classDef aws fill:#fff7ed,stroke:#ea580c,stroke-width:1.5px,color:#0f172a
+  classDef sf fill:#ecfeff,stroke:#0891b2,stroke-width:1.5px,color:#0f172a
+  classDef gh fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#0f172a
+  classDef ok fill:#f0fdf4,stroke:#16a34a,stroke-width:1.5px,color:#0f172a
+  classDef bad fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#0f172a
+  classDef note fill:#fefce8,stroke:#ca8a04,stroke-width:1px,color:#0f172a
+  classDef plain fill:#ffffff,stroke:#94a3b8,stroke-width:1.25px,color:#0f172a
+  class REG note
+  class RULES,CHECK gh
+  class EXT,LOAD,DAG aws
+  class DBT sf
+  style USERS fill:#ffffff,stroke:#cbd5e1,stroke-width:1px

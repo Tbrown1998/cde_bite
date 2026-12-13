@@ -1,28 +1,21 @@
 # infra/snowflake
 
-My Snowflake account (AWS eu-central-1) as code: one warehouse, the medallion databases, the access roles, the Airflow service user and the storage integration over my landing bucket.
+**In one sentence:** My Snowflake account as code: one warehouse, the databases for each layer, a role per job, keyless users, and the integration that reads my landing bucket.
 
-```mermaid
-flowchart LR
-  subgraph aws["AWS eu-central-1"]
-    landing[("S3 landing bucket")]
-    sfrole["IAM role<br/>cdebite-snowflake-landing"]
-    host["Airflow host<br/>role cdebite-airflow-host"]
-    nat["NAT gateway<br/>Elastic IP"]
-  end
-  subgraph sf["Snowflake"]
-    int["Storage integration<br/>CDEBITE_LANDING_S3"]
-    stage["Stage<br/>CDEBITE_RAW.LANDING.LANDING_FILES"]
-    raw[("CDEBITE_RAW<br/>BRONZE, AUDIT")]
-    prod[("CDEBITE_PROD<br/>SILVER, GOLD")]
-    user["AIRFLOW_HOST<br/>workload identity"]
-  end
-  int -- "assumes, external ID" --> sfrole --> landing
-  stage --> int
-  host --> nat -- "only allowed IP" --> user
-  user -- LOADER --> raw
-  user -- TRANSFORMER --> prod
-```
+<p align="center"><img src="../../docs/diagrams/png/snowflake_layout.png" alt="Databases, roles, users and the warehouse" width="100%"></p>
+
+<sub>Still picture: [PNG](../../docs/diagrams/png/snowflake_layout.png) · Source: [snowflake_layout.mmd](../../docs/diagrams/src/snowflake_layout.mmd) · [How to read my diagrams](../../docs/diagrams/README.md#how-to-read-my-diagrams)</sub>
+
+<p align="center"><img src="../../docs/diagrams/gif/allowlists.gif" alt="Snowflake accepts my pipeline only from my fixed IP" width="100%"></p>
+
+<sub>Still picture: [PNG](../../docs/diagrams/png/allowlists.png) · Source: [allowlists.mmd](../../docs/diagrams/src/allowlists.mmd) · [How to read my diagrams](../../docs/diagrams/README.md#how-to-read-my-diagrams)</sub>
+
+How to read it:
+
+- First picture: users (purple) take on roles (white), roles reach databases (light blue). Every user is keyless.
+- Second: the server's user is refused from any IP but my Elastic IP.
+
+My Snowflake account runs on AWS in eu-central-1, the same region as everything else.
 
 ## What's here
 
@@ -106,3 +99,23 @@ Nothing here runs all the time. The warehouse bills per second while it's runnin
 ```bash
 bash scripts/check-snowflake.sh
 ```
+
+## Connects to
+
+| Direction | Folder or system | What passes |
+|---|---|---|
+| Reads | [infra/network](../network/README.md) | The Elastic IP for the network rule |
+| Reads | [infra/storage](../storage/README.md), [infra/iam](../iam/README.md) | Landing bucket, landing role, external ID |
+| Used by | [load/](../../load/README.md) | `LOADER`, the stage, the file format |
+| Used by | [dbt/](../../dbt/README.md) | `TRANSFORMER`, `CI_TRANSFORMER` |
+| Used by | Power BI | `REPORTER` |
+
+## When it breaks
+
+| Symptom | Likely cause | Confirm | Fix |
+|---|---|---|---|
+| 394725 Unable to find an associated Snowflake user | The AWS role ARN was registered with its path | `SHOW USER WORKLOAD IDENTITY AUTHENTICATION METHODS FOR USER <user>` | Register `arn:aws:iam::<acct>:role/<name>` without `/cdebite/` |
+| Network policy refuses `AIRFLOW_HOST` | Sign-in came from another IP | `select * from table(information_schema.login_history())` | See [networking](../../docs/networking.md#when-it-breaks) |
+| Warehouse suspended mid-month | Resource monitor hit its quota | `SHOW RESOURCE MONITORS` | Raise the quota in `bootstrap.sql` (ACCOUNTADMIN) or wait for the month |
+| Grant missing on a new table | Future grants only cover new objects in managed schemas from this stack | `SHOW GRANTS ON TABLE ...` | Re-apply this stack |
+| CI plan fails to sign in | CI user's role mapping changed | Plan log | Re-run `scripts/render-snowflake-bootstrap.sh` and fix in Snowsight |

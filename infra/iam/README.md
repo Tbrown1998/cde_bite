@@ -1,6 +1,14 @@
 # infra/iam
 
-The roles my workloads run as. Each one can do its own job and is refused everything else.
+**In one sentence:** The two roles my workloads run as, each allowed its own job and refused everything else.
+
+<p align="center"><img src="../../docs/diagrams/png/aws_roles.png" alt="Every AWS role and who may use it" width="100%"></p>
+
+<sub>Still picture: [PNG](../../docs/diagrams/png/aws_roles.png) · Source: [aws_roles.mmd](../../docs/diagrams/src/aws_roles.mmd) · [How to read my diagrams](../../docs/diagrams/README.md#how-to-read-my-diagrams)</sub>
+
+How to read it:
+
+- Left: who uses each role. Orange box: the two workload roles here, capped by `cdebite-workload-boundary`. Purple box: the CI roles from [infra/ci](../ci/README.md).
 
 | Role | Used by | Can | Can't |
 |---|---|---|---|
@@ -45,3 +53,20 @@ The apply role's `stack-iam` policy can create and change roles and instance pro
 ```bash
 bash scripts/check-storage-and-roles.sh   # each role allowed its job and denied the rest, in the IAM policy simulator
 ```
+
+## Connects to
+
+| Direction | Folder or system | What passes |
+|---|---|---|
+| Reads | [infra/storage](../storage/README.md) | Bucket, key, volume and ECR ARNs |
+| Read by | [infra/snowflake](../snowflake/README.md) | Landing role ARN and external ID |
+| Read by | [infra/host](../host/README.md) | The instance profile |
+| Capped by | [infra/ci](../ci/README.md) | `cdebite-workload-boundary` |
+
+## When it breaks
+
+| Symptom | Likely cause | Confirm | Fix |
+|---|---|---|---|
+| Task: `AccessDenied` reading a secret | Secret not in the host role's list, or not on my data key | `bash scripts/check-storage-and-roles.sh` | Add it here; re-save it with `scripts/encrypt-secrets-with-data-key.sh` |
+| Snowflake can't read landing | Trust policy has the wrong Snowflake user or external ID | `terraform output`, then `DESC INTEGRATION` in Snowflake | Update `snowflake_iam_user_arn` and apply |
+| IAM simulator says explicitDeny for everything | Missing `aws:RequestedRegion` or `aws:PrincipalArn` context | The check script passes them | Use the check script rather than the console simulator |

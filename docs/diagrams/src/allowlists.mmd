@@ -1,0 +1,41 @@
+%% Who trusts my fixed IP. Snowflake refuses the Airflow host's user from any other address,
+%% so a stolen identity is useless outside my network.
+flowchart LR
+  HOST["Airflow host<br/>user AIRFLOW_HOST"]
+  NAT["NAT gateway<br/>Elastic IP 63.189.158.88"]
+  subgraph SF["Snowflake"]
+    direction TB
+    RULE["Network rule<br/>AIRFLOW_EGRESS_IP<br/>= my Elastic IP"]
+    POL["Network policy<br/>AIRFLOW_HOST_ONLY"]
+    U["User AIRFLOW_HOST<br/>LOADER and TRANSFORMER"]
+  end
+  OTHER(("Same identity<br/>from any other IP"))
+  CIU["CI users CI_DBT,<br/>CI_TERRAFORM_*<br/>no IP lock: GitHub's IPs change,<br/>only my repo's OIDC token works"]
+
+  HOST e1@--> NAT
+  NAT e2@-->|"sign in"| POL
+  RULE e3@-.-> POL
+  POL e4@-->|"allowed"| U
+  OTHER e5@-.-x|"refused"| POL
+
+  classDef data stroke:#2563eb,stroke-width:2.5px,stroke-dasharray:10\,6,animation:cdeflow 4s linear infinite
+  classDef control stroke:#64748b,stroke-width:1.75px,stroke-dasharray:10\,6,animation:cdeflow 8s linear infinite
+  classDef alert stroke:#16a34a,stroke-width:2px,stroke-dasharray:10\,6,animation:cdeflow 8s linear infinite
+  classDef access stroke:#9333ea,stroke-width:2px,stroke-dasharray:10\,6,animation:cdeflow 8s linear infinite
+  class e1,e2,e4 data
+  class e3 control
+  class e5 alert
+  classDef src fill:#f8fafc,stroke:#64748b,stroke-width:1.5px,color:#0f172a
+  classDef aws fill:#fff7ed,stroke:#ea580c,stroke-width:1.5px,color:#0f172a
+  classDef sf fill:#ecfeff,stroke:#0891b2,stroke-width:1.5px,color:#0f172a
+  classDef gh fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#0f172a
+  classDef ok fill:#f0fdf4,stroke:#16a34a,stroke-width:1.5px,color:#0f172a
+  classDef bad fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#0f172a
+  classDef note fill:#fefce8,stroke:#ca8a04,stroke-width:1px,color:#0f172a
+  classDef plain fill:#ffffff,stroke:#94a3b8,stroke-width:1.25px,color:#0f172a
+  class HOST,NAT aws
+  class RULE,POL,U sf
+  class OTHER bad
+  class CIU note
+  style SF fill:#f0f9ff,stroke:#0891b2,stroke-width:1.5px
+  linkStyle 4 stroke:#dc2626,stroke-width:2px

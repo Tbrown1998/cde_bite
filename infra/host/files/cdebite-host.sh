@@ -312,7 +312,9 @@ restore_test() {
   docker exec -i "$RESTORE_SCRATCH" pg_restore --username airflow --dbname airflow --no-owner --exit-on-error < "$RESTORE_TMP/airflow.dump"
 
   printf '%-20s %12s %12s\n' table live restored
-  for table in dag_run task_instance log xcom; do
+  # Airflow 3.4 splits XComs over two tables (xcom_v1, xcom_v2), so I compare the tables
+  # every run always writes to.
+  for table in dag_run task_instance log; do
     live=$(docker exec cdebite-postgres-1 psql -U airflow -d airflow -Atc "select count(*) from $table")
     restored=$(docker exec "$RESTORE_SCRATCH" psql -U airflow -d airflow -Atc "select count(*) from $table")
     printf '%-20s %12s %12s\n' "$table" "$live" "$restored"

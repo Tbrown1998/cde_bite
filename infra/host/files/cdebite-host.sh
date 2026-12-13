@@ -28,6 +28,8 @@ APP_DIR=${APP_DIR:-/opt/cdebite}
 DEVICE_NAME=${DEVICE_NAME:-/dev/sdf}
 AIRFLOW_UID=50000
 export AWS_REGION AWS_DEFAULT_REGION=$AWS_REGION
+# systemd doesn't set HOME for system services; docker login and the AWS CLI keep files there.
+export HOME=${HOME:-/root}
 
 log() { echo "cdebite-host: $*"; }
 die() { echo "cdebite-host: $*" >&2; exit 1; }
@@ -74,17 +76,29 @@ EOF
     rm -f "$tmp"
   fi
 
-  # A little swap, so a memory spike slows a task down instead of killing it.
-  if [[ ! -f /swapfile ]]; then
-    log "adding ${SWAP_GB:-4} GiB swap"
-    fallocate -l "${SWAP_GB:-4}G" /swapfile
-    chmod 600 /swapfile
-    mkswap -q /swapfile
-    echo "/swapfile none swap defaults 0 0" >> /etc/fstab
-  fi
-  swapon --show=NAME --noheadings | grep -qx /swapfile || swapon /swapfile
+  add_swap || log "no swap this boot; Airflow runs without it"
 
   systemctl enable --now docker
+}
+
+# A little swap, so a memory spike slows a task down instead of killing it. Nice to have,
+# never a reason to stop the boot. The file is built under a temporary name and only
+# moved into place once it is a valid swap area, so a cut-off attempt can't leave a broken
+# /swapfile behind. dd rather than fallocate: XFS (the root file system here) can refuse
+# swap on preallocated extents. Amazon Linux 2023's mkswap has no --quiet flag.
+add_swap() {
+  swapon --show=NAME --noheadings | grep -qx /swapfile && return 0
+  if [[ -f /swapfile ]] && swapon /swapfile 2>/dev/null; then
+    return 0
+  fi
+  log "adding ${SWAP_GB:-4} GiB swap"
+  rm -f /swapfile /swapfile.new
+  dd if=/dev/zero of=/swapfile.new bs=1M count=$(( ${SWAP_GB:-4} * 1024 )) status=none || return 1
+  chmod 600 /swapfile.new
+  mkswap /swapfile.new >/dev/null || return 1
+  mv /swapfile.new /swapfile
+  grep -q '^/swapfile ' /etc/fstab || echo "/swapfile none swap defaults 0 0" >> /etc/fstab
+  swapon /swapfile
 }
 
 # ---- the data volume ------------------------------------------------------------------
@@ -228,7 +242,12 @@ stop() {
 status() {
   echo "image:   $IMAGE"
   echo "volume:  $(findmnt --noheadings --output SOURCE,TARGET,SIZE,USED "$DATA_DIR" 2>/dev/null || echo "not mounted")"
-  [[ -f "$APP_DIR/scripts/airflow-local.sh" ]] && local_sh compose ps --format 'table {{.Service}}\t{{.Status}}'
+  echo "boot:    $(systemctl is-active cdebite.service 2>/dev/null)"
+  if [[ -f "$APP_DIR/scripts/airflow-local.sh" ]]; then
+    local_sh compose ps --format 'table {{.Service}}\t{{.Status}}'
+  else
+    echo "release: not unpacked yet (bash scripts/airflow-host.sh boot-log)"
+  fi
 }
 
 case "${1:-}" in

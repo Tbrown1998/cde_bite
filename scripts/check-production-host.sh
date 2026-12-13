@@ -103,7 +103,8 @@ dist=$(jq -r '.MixedInstancesPolicy.InstancesDistribution | "\(.OnDemandBaseCapa
 [[ "$dist" == "0 0 price-capacity-optimized" ]] && ok "Spot only, price-capacity-optimized" || fail "Spot only, price-capacity-optimized" "$dist"
 types=$(jq -r '[.MixedInstancesPolicy.LaunchTemplate.Overrides[].InstanceType] | join(", ")' <<<"$asg")
 [[ "$types" == *,* ]] && ok "more than one instance type" "$types" || fail "more than one instance type" "$types"
-[[ "$(jq -r .CapacityRebalance <<<"$asg")" == "false" ]] && ok "no capacity rebalancing (one volume, one holder)" || fail "no capacity rebalancing (one volume, one holder)"
+# AWS leaves CapacityRebalance out of the answer when it's off.
+[[ "$(jq -r '.CapacityRebalance // false' <<<"$asg")" == "false" ]] && ok "no capacity rebalancing (one volume, one holder)" || fail "no capacity rebalancing (one volume, one holder)"
 lt_id=$(jq -r .MixedInstancesPolicy.LaunchTemplate.LaunchTemplateSpecification.LaunchTemplateId <<<"$asg")
 lt_ver=$(jq -r .MixedInstancesPolicy.LaunchTemplate.LaunchTemplateSpecification.Version <<<"$asg")
 lt=$(aws ec2 describe-launch-template-versions --launch-template-id "$lt_id" --versions '$Latest' \
@@ -150,8 +151,17 @@ ping=$(aws ssm describe-instance-information --filters "Key=InstanceIds,Values=$
 
 echo "== On the host (through SSM Run Command)"
 s=$(on_host "systemctl is-active cdebite.service")
-[[ "$s" == active* ]] && ok "boot service cdebite.service" "$s" \
-  || fail "boot service cdebite.service" "${s:-?}: bash scripts/airflow-host.sh boot-log"
+if [[ "$s" == active* ]]; then
+  ok "boot service cdebite.service" "$s"
+else
+  # Nothing else on the host can pass until the boot service is done, so I stop here
+  # with its last log lines instead of a page of follow-on failures.
+  fail "boot service cdebite.service" "${s:-?} (activating = still booting or retrying)"
+  on_host "journalctl -u cdebite.service --no-pager -n 8 -o cat" | sed 's/^/      /'
+  echo
+  echo "STOPPED: the host hasn't finished booting. Full log: bash scripts/airflow-host.sh boot-log"
+  exit 1
+fi
 m=$(on_host "findmnt --noheadings --output SOURCE,FSTYPE /data")
 [[ "$m" == *xfs* ]] && ok "data volume mounted at /data" "$m" || fail "data volume mounted at /data" "${m:-not mounted}"
 ps=$(on_host "bash /opt/cdebite/scripts/airflow-local.sh compose ps --format json")
@@ -178,6 +188,12 @@ errs=$(AF dags list-import-errors -o json | jq 'length' 2>/dev/null)
 [[ "$errs" == "0" ]] && ok "no DAG import errors" || fail "no DAG import errors" "${errs:-?}"
 t=$(on_host "systemctl is-enabled cdebite-backup.timer && systemctl show cdebite-backup.timer --property NextElapseUSecRealtime --value")
 [[ "$t" == enabled* ]] && ok "daily backup timer set" "next $(tail -1 <<<"$t")" || fail "daily backup timer set" "${t:-?}"
+
+if [[ "$MODE" == "run" && "$FAILED" != 0 ]]; then
+  echo
+  echo "STOPPED before the production run: fix the FAIL lines above first."
+  exit 1
+fi
 
 if [[ "$MODE" == "run" ]]; then
   echo "== A production run (waits up to $RUN_TIMEOUT_MIN minutes)"

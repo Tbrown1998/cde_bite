@@ -75,6 +75,10 @@ validate() { # validate <label> <policy json> <IDENTITY_POLICY|RESOURCE_POLICY> 
   f=$(aws accessanalyzer validate-policy "${args[@]}" 2>&1)
   if [[ -z "$f" ]]; then
     ok "$1"
+  elif [[ "$(cut -f2 <<<"$f" | sort -u)" == SPECIFIC_GITHUB_REPO_AND_BRANCH_RECOMMENDED ]]; then
+    # A pull_request or environment:production subject has no branch in it. Main only is
+    # the production environment's branch rule, and pull requests can't apply anything.
+    ok "$1" "repo pinned; the subject is pull_request or environment, which carry no branch"
   elif grep -qE '^ERROR|rror' <<<"$f"; then
     fail "$1" "$(tr '\n\t' '; ' <<<"$f")"
   else
@@ -104,10 +108,37 @@ info "roles reviewed" "$n cdebite-* roles (permission boundaries are ceilings, n
 echo "== IAM Access Analyzer (anything shared outside my account)"
 analyzer=$(aws accessanalyzer list-analyzers --type ACCOUNT --query 'analyzers[?name==`cdebite-account`].arn | [0]' --output text)
 if [[ "$analyzer" == arn:* ]]; then
-  findings=$(aws accessanalyzer list-findings-v2 --analyzer-arn "$analyzer" \
-    --filter '{"status": {"eq": ["ACTIVE"]}}' --query 'findings[].[resourceType, resource]' --output text)
-  [[ -z "$findings" ]] && ok "no active external access findings" \
-    || fail "no active external access findings" "$(tr '\n\t' '; ' <<<"$findings")"
+  # Some roles are meant to be assumed from outside: my CI roles by GitHub's OIDC provider,
+  # the landing role by Snowflake, and Identity Center's own roles by its SAML provider.
+  # Anything else trusted from outside is a finding; roles of my other projects in this
+  # account are listed as warnings, since they aren't managed here.
+  expected=0 unexpected=0
+  while IFS=$'\t' read -r id resource; do
+    [[ -z "$id" ]] && continue
+    principals=$(aws accessanalyzer get-finding-v2 --analyzer-arn "$analyzer" --id "$id" --output json |
+      jq -r '[.findingDetails[]?.externalAccessDetails.principal // {} | to_entries[] | "\(.key)=\(.value)"] | unique | join(",")')
+    case "$resource" in
+      *:role/cdebite-github-*)
+        [[ "$principals" == Federated=*token.actions.githubusercontent.com && "$principals" != *,* ]] &&
+          { expected=$((expected + 1)); continue; } ;;
+      *:role/cdebite/cdebite-snowflake-landing)
+        [[ "$principals" == AWS=* && "$principals" != *,* && "$principals" != *"$ACCOUNT"* ]] &&
+          { expected=$((expected + 1)); continue; } ;;
+      *:role/aws-reserved/sso.amazonaws.com/*)
+        [[ "$principals" == Federated=*saml-provider/AWSSSO_* && "$principals" != *,* ]] &&
+          { expected=$((expected + 1)); continue; } ;;
+      *:role/cdebite*) ;;
+      *)
+        warn "not managed here: ${resource##*:}" "trusts ${principals:-?}"
+        continue ;;
+    esac
+    unexpected=$((unexpected + 1))
+    fail "unexpected external access: ${resource##*:}" "trusts ${principals:-?}"
+  done < <(aws accessanalyzer list-findings-v2 --analyzer-arn "$analyzer" \
+    --filter '{"status": {"eq": ["ACTIVE"]}}' --query 'findings[].[id, resource]' --output text)
+  if ((unexpected == 0)); then
+    ok "no unexpected external access" "$expected expected (GitHub OIDC, Snowflake, Identity Center)"
+  fi
 else
   fail "analyzer cdebite-account exists" "apply infra/account"
 fi

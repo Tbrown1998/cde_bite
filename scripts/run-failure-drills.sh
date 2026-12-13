@@ -98,7 +98,7 @@ run_states() {
 }
 state_of() { awk -v t="$2" '$1 == t { print $2 }' "$WORK/$1.states"; }
 count_states() { # count_states <run_id> <task_id regex> <state>
-  awk -v r="$2" -v s="$3" '$1 ~ r && $2 == s { n++ } END { print n + 0 }' "$WORK/$1.states"
+  R="$2" awk -v s="$3" '$1 ~ ENVIRON["R"] && $2 == s { n++ } END { print n + 0 }' "$WORK/$1.states"
 }
 expect_state() { # expect_state <run_id> <task_id> <state> <what it proves>
   local st
@@ -285,7 +285,7 @@ drill_restore() {
   local out
   out=$("${HOST[@]}" restore-test 2>&1)
   echo "$out" > "$WORK/restore.log"
-  sed 's/^/      /' <<<"$out" | grep -E 'restoring|table|dag_run|task_instance|log |xcom|newest|passed|FAILED' | head -12
+  sed 's/^/      /' <<<"$out" | grep -E 'restoring|table|dag_run|task_instance|log |newest|passed|FAILED' | head -12
   grep -q "restore test passed" <<<"$out" && ok "the newest backup restores and matches the live database" \
     || fail "the newest backup restores and matches the live database" "see $WORK/restore.log"
   end restore

@@ -5,7 +5,7 @@ variable "region" {
 }
 
 variable "state_bucket" {
-  description = "Terraform state bucket (same value as ../backend.hcl). Used to read the network, storage and iam outputs."
+  description = "Terraform state bucket (same value as ../backend.hcl). Used to read the aws stack's outputs."
   type        = string
   default     = "cdebite-tfstate-3ff860b3"
 }

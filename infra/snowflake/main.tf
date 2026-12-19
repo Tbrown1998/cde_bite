@@ -4,40 +4,20 @@
 # Account-level plumbing that only ACCOUNTADMIN may touch (the TERRAFORM role, the
 # users Terraform signs in as, the credit monitor) lives in bootstrap/bootstrap.sql.
 
-data "terraform_remote_state" "network" {
+data "terraform_remote_state" "aws" {
   backend = "s3"
 
   config = {
     bucket = var.state_bucket
-    key    = "network/terraform.tfstate"
-    region = var.region
-  }
-}
-
-data "terraform_remote_state" "storage" {
-  backend = "s3"
-
-  config = {
-    bucket = var.state_bucket
-    key    = "storage/terraform.tfstate"
-    region = var.region
-  }
-}
-
-data "terraform_remote_state" "iam" {
-  backend = "s3"
-
-  config = {
-    bucket = var.state_bucket
-    key    = "iam/terraform.tfstate"
+    key    = "aws/terraform.tfstate"
     region = var.region
   }
 }
 
 locals {
-  network = data.terraform_remote_state.network.outputs
-  storage = data.terraform_remote_state.storage.outputs
-  iam     = data.terraform_remote_state.iam.outputs
+  network = data.terraform_remote_state.aws.outputs.network
+  storage = data.terraform_remote_state.aws.outputs.storage
+  iam     = data.terraform_remote_state.aws.outputs.iam
 
   # Every object comment ends with this, so anything clicked together in Snowsight
   # stands out from what this repo owns.

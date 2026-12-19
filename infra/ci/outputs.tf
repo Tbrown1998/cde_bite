@@ -22,6 +22,6 @@ output "oidc_subject_prefix" {
 }
 
 output "workload_boundary_arn" {
-  description = "Permissions boundary every role in infra/iam must carry."
+  description = "Permissions boundary every role in infra/modules/iam must carry."
   value       = aws_iam_policy.workload_boundary.arn
 }

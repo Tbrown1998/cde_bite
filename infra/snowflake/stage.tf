@@ -2,7 +2,7 @@
 # through the storage integration when LOADER runs LIST or COPY INTO.
 #
 # It needs the landing role to trust Snowflake's AWS user (snowflake_iam_user_arn in
-# infra/iam), which CI applies just before this stack.
+# infra/aws/terraform.tfvars), which CI applies just before this stack.
 
 resource "snowflake_stage_external_s3" "landing" {
   database            = snowflake_database.this["RAW"].name

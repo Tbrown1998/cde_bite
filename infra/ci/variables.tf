@@ -48,13 +48,13 @@ variable "state_bucket" {
 }
 
 variable "apply_stacks" {
-  description = "Folders under infra/ that the apply role may change. Everything else is applied from my laptop. snowflake needs no AWS permissions beyond its own state: it only reads other stacks' outputs and signs in to Snowflake."
+  description = "Folders under infra/ that the apply role may change. Everything else is applied from my laptop. snowflake needs no AWS permissions beyond its own state: it only reads the aws stack's outputs and signs in to Snowflake."
   type        = list(string)
-  default     = ["account", "network", "storage", "iam", "snowflake", "host"]
+  default     = ["aws", "snowflake"]
 }
 
 variable "host_group_name" {
-  description = "The Airflow host's Auto Scaling group (infra/host). The apply role may change only this group."
+  description = "The Airflow host's Auto Scaling group (infra/modules/host). The apply role may change only this group."
   type        = string
   default     = "cdebite-airflow-host"
 }

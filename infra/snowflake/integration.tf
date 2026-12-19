@@ -1,10 +1,10 @@
 # Snowflake reads my landing bucket through a storage integration: Snowflake's own AWS
-# IAM user assumes cdebite-snowflake-landing (infra/iam) with an external ID that only
+# IAM user assumes cdebite-snowflake-landing (infra/modules/iam) with an external ID that only
 # this integration knows. No AWS keys are stored in Snowflake.
 #
 # The role ARN and external ID come from the iam stack. After the first apply,
 # `terraform output storage_aws_iam_user_arn` gives the AWS user Snowflake created
-# for my account; it goes into snowflake_iam_user_arn in infra/iam/terraform.tfvars so the
+# for my account; it goes into snowflake_iam_user_arn in infra/aws/terraform.tfvars so the
 # role trusts that user only.
 
 resource "snowflake_storage_integration_aws" "landing" {

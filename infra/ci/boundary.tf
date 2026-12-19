@@ -200,7 +200,7 @@ resource "aws_iam_policy" "ci_boundary" {
 
 # ---- Workload boundary: the most any role CI creates can ever do ----
 # The Airflow host role and Snowflake's landing role get their real
-# permissions from infra/iam. This ceiling makes sure that, whatever CI writes into
+# permissions from infra/modules/iam. This ceiling makes sure that, whatever CI writes into
 # those roles, they can never manage IAM, reach outside Frankfurt or delete history.
 
 data "aws_iam_policy_document" "workload_boundary" {

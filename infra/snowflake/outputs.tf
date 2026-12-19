@@ -25,7 +25,7 @@ output "storage_integration" {
 }
 
 output "storage_aws_iam_user_arn" {
-  description = "The AWS IAM user Snowflake uses for my storage integration. Goes into snowflake_iam_user_arn in infra/iam/terraform.tfvars."
+  description = "The AWS IAM user Snowflake uses for my storage integration. Goes into snowflake_iam_user_arn in infra/aws/terraform.tfvars."
   value       = snowflake_storage_integration_aws.landing.describe_output[0].iam_user_arn
 }
 

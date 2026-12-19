@@ -36,7 +36,7 @@ instance_id() {
   local id
   id=$(aws autoscaling describe-auto-scaling-groups --auto-scaling-group-names "$GROUP" \
     --query 'AutoScalingGroups[0].Instances[?LifecycleState==`InService`].InstanceId | [0]' --output text 2>/dev/null) || true
-  [[ -n "$id" && "$id" != "None" ]] || die "No running host. Is infra/runtime.json on and image_tag set in infra/host/terraform.tfvars?"
+  [[ -n "$id" && "$id" != "None" ]] || die "No running host. Is infra/runtime.json on and image_tag set in infra/aws/terraform.tfvars?"
   echo "$id"
 }
 
@@ -91,7 +91,7 @@ case "${1:-help}" in
   status) status ;;
   tunnel)
     port=${2:-8080}
-    command -v session-manager-plugin >/dev/null || die "Install the Session Manager plugin first (see infra/host/README.md)."
+    command -v session-manager-plugin >/dev/null || die "Install the Session Manager plugin first (see infra/modules/host/README.md)."
     echo "Airflow UI on http://localhost:$port (Ctrl+C closes the tunnel). Password: bash scripts/airflow-host.sh password"
     aws ssm start-session --target "$(instance_id)" --document-name AWS-StartPortForwardingSession \
       --parameters "{\"portNumber\":[\"8080\"],\"localPortNumber\":[\"$port\"]}"
@@ -110,7 +110,7 @@ case "${1:-help}" in
     on_host "/usr/local/sbin/cdebite-host restore-test $key 2>&1"
     ;;
   shell)
-    command -v session-manager-plugin >/dev/null || die "Install the Session Manager plugin first (see infra/host/README.md)."
+    command -v session-manager-plugin >/dev/null || die "Install the Session Manager plugin first (see infra/modules/host/README.md)."
     aws ssm start-session --target "$(instance_id)"
     ;;
   roll)

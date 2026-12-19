@@ -35,7 +35,7 @@ env:
   # ci (CI's own roles) are applied from my laptop, so CI can never widen its own access.
   # github and google need credentials CI doesn't hold and are not planned here.
   # The order here is the apply order: a stack comes after the stacks whose outputs it reads.
-  APPLY_STACKS: '["account", "network", "storage", "iam", "snowflake", "host"]'
+  APPLY_STACKS: '["aws", "snowflake"]'
 
 jobs:
   plan:
@@ -51,7 +51,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        stack: [account, bootstrap, ci, host, iam, network, snowflake, storage]
+        stack: [aws, bootstrap, ci, snowflake]
     defaults:
       run:
         working-directory: infra/${{ matrix.stack }}

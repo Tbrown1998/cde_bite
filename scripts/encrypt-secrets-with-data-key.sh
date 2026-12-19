@@ -4,7 +4,7 @@
 #
 # Why: any principal in the account that can call ssm:GetParameter can decrypt an
 # aws/ssm secret. With my key, a role also needs kms:Decrypt on my key, for that
-# parameter's ARN, so each host can decrypt only the secrets named in infra/iam.
+# parameter's ARN, so each host can decrypt only the secrets named in infra/modules/iam.
 #
 # How: for each SecureString under /cdebite/ still on another key, the script
 # reads the value, deletes the parameter and creates it again on my key, with the
@@ -29,7 +29,7 @@ APPLY=false
 command -v jq >/dev/null || { echo "jq is missing: sudo apt install -y jq"; exit 1; }
 aws sts get-caller-identity >/dev/null 2>&1 || { echo "No AWS session: run aws sso login"; exit 1; }
 key_arn=$(aws kms describe-key --key-id "$KEY_ALIAS" --query KeyMetadata.Arn --output text 2>/dev/null) \
-  || { echo "$KEY_ALIAS not found: is infra/storage applied?"; exit 1; }
+  || { echo "$KEY_ALIAS not found: is infra/aws applied?"; exit 1; }
 key_id=${key_arn##*/}
 
 params=$(aws ssm describe-parameters \

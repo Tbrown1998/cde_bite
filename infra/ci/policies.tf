@@ -65,7 +65,7 @@ resource "aws_iam_role_policy" "apply_state" {
   policy = data.aws_iam_policy_document.apply_state.json
 }
 
-# infra/account: account-wide guardrails. Create and update only; CI can't remove them.
+# infra/modules/account: account-wide guardrails. Create and update only; CI can't remove them.
 data "aws_iam_policy_document" "apply_account" {
   # Account-level settings have no resource ARN, so AWS only accepts "*" here.
   statement {
@@ -108,7 +108,7 @@ resource "aws_iam_role_policy" "apply_account" {
   policy = data.aws_iam_policy_document.apply_account.json
 }
 
-# infra/network: the VPC, subnets, routes, NAT gateway, endpoints, security groups
+# infra/modules/network: the VPC, subnets, routes, NAT gateway, endpoints, security groups
 # and flow logs. CI can build all of it and switch the NAT gateway on and off, but
 # can't remove the parts that must outlive the switch: it has no permission to
 # delete the VPC, subnets or internet gateway, release the Elastic IP, delete the
@@ -277,7 +277,7 @@ resource "aws_iam_role_policy" "apply_network" {
   policy = data.aws_iam_policy_document.apply_network.json
 }
 
-# infra/storage: the data key, the landing and ops buckets, the ECR repository and
+# infra/modules/storage: the data key, the landing and ops buckets, the ECR repository and
 # the Airflow host's data volume. CI can build and change all of it, but can't delete any
 # of it: no key deletion, no bucket or repository deletion, no volume deletion.
 # Those stay laptop-only, and the key and buckets also refuse them in their own policies.
@@ -463,7 +463,7 @@ resource "aws_iam_role_policy" "apply_storage" {
   policy = data.aws_iam_policy_document.apply_storage.json
 }
 
-# infra/iam: the roles my workloads use (Airflow host, Snowflake's landing role)
+# infra/modules/iam: the roles my workloads use (Airflow host, Snowflake's landing role)
 # and the host's instance profile. CI may only touch roles under the
 # workload path, may only create them with the workload boundary attached, and (by
 # the CI boundary) can never assume them.
@@ -537,9 +537,9 @@ resource "aws_iam_role_policy" "apply_iam" {
   policy = data.aws_iam_policy_document.apply_iam.json
 }
 
-# infra/host: the Airflow host's launch template and its Auto Scaling group of one. CI can
+# infra/modules/host: the Airflow host's launch template and its Auto Scaling group of one. CI can
 # create, change and remove both (the host is disposable: its data lives on the volume from
-# infra/storage), switch the group between zero and one instance and point it at a new
+# infra/modules/storage), switch the group between zero and one instance and point it at a new
 # release. Every launch template must carry my Project tag, and the group is named.
 # Replacing a running instance (an instance refresh) is mine to start, from my laptop.
 locals {
@@ -655,7 +655,7 @@ resource "aws_iam_role_policy_attachment" "apply_host" {
   policy_arn = aws_iam_policy.apply_host.arn
 }
 
-# infra/account, cost guardrail: the monthly budget and the topic its alerts go to.
+# infra/modules/account, cost guardrail: the monthly budget and the topic its alerts go to.
 # Managed, like stack-host, to keep the apply role's inline policies under AWS's cap.
 # Budgets has no delete permission of its own (ModifyBudget covers it), so CI could remove
 # the budget through Terraform; the topic itself it can't delete.

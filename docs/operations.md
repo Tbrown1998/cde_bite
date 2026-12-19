@@ -1,8 +1,8 @@
-# Operating my pipeline: alerts, drills and recovery
+# Operating my pipeline: alerts, failure tests and recovery
 
 How my production pipeline tells me something broke, how I prove that it does, and what I
 do about each kind of failure. Production is the private EC2 host in
-[infra/host](../infra/host/README.md), running the `cdebite_daily` DAG
+[infra/modules/host](../infra/modules/host/README.md), running the `cdebite_daily` DAG
 ([airflow/README.md](../airflow/README.md)).
 
 ## What tells me something is wrong
@@ -18,12 +18,12 @@ How to read it:
 
 | Signal | Where it shows | Sent by |
 |---|---|---|
-| A task failed after its retries | Slack `#cdebite-alerts`: task, run, error, log link | The task's `on_failure_callback` (`python -m orchestration alert-task`) |
+| A task failed after its retries | Slack `#cdebite-alerts`: task, run, error, log link | The task's `on_failure_callback` (`python -m pipeline.orchestration alert-task`) |
 | A run finished | Slack: green or red summary, rows, files, failed tasks | `finish_run` (teardown, runs even after a failure) |
 | Every run, kept | `CDEBITE_RAW.AUDIT.PIPELINE_RUNS`, per file `AUDIT.FILE_LOADS` | `start_run` / `finish_run`, the bronze loader |
 | A dbt test found bad rows | The failing rows in `CDEBITE_PROD.TEST_FAILURES.<test>` | dbt `store_failures` |
 | The host came up, is stopping, a boot attempt failed, Spot gave notice | Slack: "Airflow host i-...: ..." | `cdebite-host` on the instance |
-| Spend is heading past 15 USD this month | Email (SNS topic `cdebite-budget-alerts`) | AWS Budgets `cdebite-monthly` ([infra/account](../infra/account/main.tf)) |
+| Spend is heading past 15 USD this month | Email (SNS topic `cdebite-budget-alerts`) | AWS Budgets `cdebite-monthly` ([infra/modules/account](../infra/modules/account/main.tf)) |
 | Something in my account is shared outside it | IAM Access Analyzer findings | `cdebite-account` analyzer |
 
 The checks on the data itself, from source to gold, and what each one stops:
@@ -38,22 +38,21 @@ How to read it:
 - Right: where I hear about it. Every problem ends in a Slack alert; dbt results also go to the Elementary report (dashed).
 
 
-## Failure drills
+## Failure tests
 
-`bash scripts/run-failure-drills.sh` breaks production on purpose, one thing at a time, and
-checks the reaction. The first three are DAG runs with a `drill` param; each breaks one thing
-in the place it would really break, and the rest of the run behaves as it would for real.
+Before I called production done (13 Dec 2026), I broke it on purpose, one thing at a time, in
+the place it would really break, and checked the reaction. All six passed. The switches I used
+for them are out of the code now; `fail_extract_of` stays as the one way to show an alert end
+to end in a demo.
 
-| Drill | What I break | What must happen |
+| Test | What I broke | What had to happen (and did) |
 |---|---|---|
-| `stale_data` | Every load is skipped, and dbt's freshness limits drop from 26 h / 50 h to 1 minute | `check_freshness` fails (2 tries), dbt never builds gold on stale inputs, alert + red summary |
-| `bad_credential` | The `bootcamp_s3.app_events` extract signs in with a broken secret key | S3 refuses it, 3 tries (2 and 4 minutes apart), alert; every other table still extracts and loads; dbt waits |
-| `failing_test` | A dbt test on silver refunds (`assert_refunds_failure_drill_is_off`) returns rows | The test task fails, dbt skips `fct_refunds` and `fct_orders` (they keep their last good version), the rest of gold builds, failing rows stored, alert |
-| `backfill` | Nothing: I backfill a day the host never ran | The backfill run is green and every gold table is byte for byte the same (count and `HASH_AGG`) |
-| `terminate` | I terminate the host instance, as a Spot interruption would | The old host backs up as it stops, Auto Scaling launches a new one, it attaches the same volume without formatting it, every run is still there, Slack hears both |
-| `restore` | Nothing: I restore the newest backup | The dump restores into a throwaway Postgres and matches the live database |
-
-Normal runs never see a drill: the `drill` param is empty unless I trigger one with it.
+| `stale_data` | Every load skipped, and dbt's freshness limits drop from 26 h / 50 h to 1 minute | `check_freshness` fails (2 tries), dbt never builds gold on stale inputs, alert + red summary |
+| `bad_credential` | The `bootcamp_s3.app_events` extract signed in with a broken secret key | S3 refuses it, 3 tries (2 and 4 minutes apart), alert; every other table still extracts and loads; dbt waits |
+| `failing_test` | A dbt test on silver refunds returned rows | The test task fails, dbt skips `fct_refunds` and `fct_orders` (they keep their last good version), the rest of gold builds, failing rows stored, alert |
+| `backfill` | Nothing: I backfilled a day the host never ran | The backfill run is green and every gold table is byte for byte the same (count and `HASH_AGG`) |
+| `terminate` | I terminated the host instance, as a Spot interruption would | The old host backs up as it stops, Auto Scaling launches a new one, it attaches the same volume without formatting it, every run is still there, Slack hears both |
+| `restore` | Nothing: I restored the newest backup (`bash scripts/airflow-host.sh restore-test`) | The dump restores into a throwaway Postgres and matches the live database |
 
 ## Recovery runbook
 
@@ -67,7 +66,7 @@ what is new, COPY never loads a file twice, gold merges on `_changed_at`.
 The pipeline reads secrets at run time, so nothing needs a restart.
 
 **Stale sources.** `check_freshness` names the tables. Usually a load failed earlier: its files
-wait in S3 until that load task is cleared or `python -m load run <source>` runs.
+wait in S3 until that load task is cleared or `python -m pipeline.load run <source>` runs.
 
 **A dbt test failed.** `select * from CDEBITE_PROD.TEST_FAILURES.<test name>` shows the rows.
 Gold downstream of it kept yesterday's version. Fix the data or the model, then clear the test
@@ -82,7 +81,7 @@ the newest `pg_dump`:
 
 1. `bash scripts/airflow-host.sh restore-test` first, on any running host, to pick a backup
    that restores (it prints the newest run in it).
-2. Let a new host boot on a new, empty volume (infra/storage creates it; it gets formatted on
+2. Let a new host boot on a new, empty volume (infra/modules/storage creates it; it gets formatted on
    first use). Airflow starts with an empty database.
 3. On the host (`bash scripts/airflow-host.sh shell`), stop the Airflow services, restore the
    dump into Postgres and start them again:
@@ -96,12 +95,11 @@ the newest `pg_dump`:
    Airflow's Fernet key lived on the old volume, so connections and variables encrypted with
    it can't be read: my DAG keeps none (secrets come from SSM), so nothing is lost.
 
-**Budget alert.** `bash scripts/review-security.sh` shows this month's cost by service and by
-Component tag. The usual cause is the runtime left on: set `infra/runtime.json` to false.
+**Budget alert.** Cost Explorer, grouped by the `Component` tag, shows which part costs what
+this month. The usual cause is the runtime left on: set `infra/runtime.json` to false.
 
-## Reviews I run before a demo
+## Reviews I do before a demo
 
-| Script | What it shows |
-|---|---|
-| `bash scripts/review-security.sh` | Root MFA, leftover IAM users and keys, every role policy through IAM Access Analyzer validation, external access findings, every Checkov skip with its reason, the budget and this month's cost |
-| `uv run python scripts/review_flow_logs.py --hours 6` | Every internet host my network connected to, on which ports and how much data, what knocked on my Elastic IP, and what the NAT gateway rejected |
+- IAM Access Analyzer (console): nothing shared outside the account except GitHub's OIDC provider and Snowflake's landing role.
+- Cost Explorer by `Component` tag: the runtime is off and the month is under the budget.
+- The VPC flow logs in the ops bucket: only the hosts I expect (sources, Snowflake, AWS APIs, Slack).

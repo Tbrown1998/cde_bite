@@ -19,7 +19,7 @@ Run each script from anywhere inside the repo: it moves to the repo root itself.
 |---|---|
 | `airflow-local.sh` | Runs Airflow on my laptop with Docker Compose: `up`, `password`, `airflow <command>`, `logs`, `refresh-aws`, `down`, `reset`. The image carries it too, and the production server uses it at boot |
 | `airflow-host.sh` | Reaches the production server through AWS Systems Manager (no SSH, no open port): `status`, `tunnel` (Airflow UI on http://localhost:8080), `password`, `airflow <command>`, `logs`, `boot-log`, `backup`, `restore-test`, `roll` (replace the server with the newest release), `shell`, `run` |
-| `encrypt-secrets-with-data-key.sh` | Re-saves my SSM secrets on my own data key instead of the AWS managed key, so each role can read only the secrets named in `infra/iam` |
+| `encrypt-secrets-with-data-key.sh` | Re-saves my SSM secrets on my own data key instead of the AWS managed key, so each role can read only the secrets named in `infra/modules/iam` |
 | `store-sheet-ids.py` | Saves my four Google Sheet IDs to SSM from my git-ignored `.env`, so they never appear in this public repo |
 
 Scripts that belong to one tool live next to it: the CI helpers in [.github/scripts](../.github/scripts), the diagram renderer in [docs/diagrams/render](../docs/diagrams/render), the Snowflake setup SQL renderer in [infra/snowflake/bootstrap](../infra/snowflake/bootstrap).

@@ -42,13 +42,13 @@ Airflow 3.4 pins `pathspec 1.1.1`, and dlt or the Snowflake connector can move w
 Airflow's constraints.
 
 Airflow's side is installed from `requirements.txt`, which
-`scripts/ci/check-airflow-fit.sh --write` resolves against
+`.github/scripts/check-airflow-fit.sh --write` resolves against
 [Airflow's constraints file](https://airflow.apache.org/docs/apache-airflow/stable/installation/installing-from-pypi.html),
 so Cosmos can't move a version Airflow was tested with. CI fails if that file is out of date.
 After changing `requirements.in`:
 
 ```bash
-bash scripts/ci/check-airflow-fit.sh --write
+bash .github/scripts/check-airflow-fit.sh --write
 ```
 
 The pipeline environment comes straight from `uv.lock` (`uv sync --locked`), so a change to the
@@ -74,7 +74,7 @@ Every task signs in to SSM, S3 and Snowflake (workload identity) with those AWS 
 CD builds this image on every merge to `main` that changes it and publishes it, for
 `linux/amd64` and `linux/arm64`, to ECR (`cdebite-airflow:<commit>`, private, for the Airflow
 host) and Docker Hub (`tbrown98/cde_bite:<commit>` and `:latest`, public). Both registries serve
-the same digest. Pull requests build it and run [`scripts/ci/check-image.sh`](../scripts/ci/check-image.sh)
+the same digest. Pull requests build it and run [`.github/scripts/check-image.sh`](../.github/scripts/check-image.sh)
 on it without pushing anything (`image-build`, a required check). How to run the published
 image, and how it gets there: [docs/run-the-published-image.md](../docs/run-the-published-image.md).
 
@@ -87,7 +87,7 @@ The image also carries `docker/compose.yaml`, `docker/compose.host.yaml` and
 `scripts/airflow-local.sh`. My production host pulls the release image from ECR, unpacks those
 three files from it and runs the same `airflow-local.sh up`, with `compose.host.yaml` on top:
 Postgres, the admin password and the task logs go on the host's EBS data volume instead of
-Docker volumes. Details in [infra/host](../infra/host/README.md).
+Docker volumes. Details in [infra/modules/host](../infra/modules/host/README.md).
 
 ## Commands
 
@@ -106,10 +106,10 @@ The UI listens on `127.0.0.1:8080` only.
 
 | Direction | Folder or system | What passes |
 |---|---|---|
-| Packs | [extract/](../extract/README.md), [load/](../load/README.md), [orchestration/](../orchestration/README.md), [dbt/](../dbt/README.md), [airflow/dags](../airflow/README.md), [config/](../config/README.md) | Code and lock files |
+| Packs | [pipeline/](../pipeline/extract/README.md), [dbt/](../dbt/README.md), [airflow/dags](../airflow/README.md), [config/](../pipeline/sources.md) | Code and lock files |
 | Built by | [.github/workflows/image.yml](../.github/README.md) | On pull requests (check only) and merges (publish) |
-| Pushed to | ECR `cdebite-airflow` ([infra/storage](../infra/storage/README.md)), Docker Hub `tbrown98/cde_bite` | Same digest |
-| Pulled by | [infra/host](../infra/host/README.md) | The release in `image_tag` |
+| Pushed to | ECR `cdebite-airflow` ([infra/modules/storage](../infra/modules/storage/README.md)), Docker Hub `tbrown98/cde_bite` | Same digest |
+| Pulled by | [infra/modules/host](../infra/modules/host/README.md) | The release in `image_tag` |
 | Started by | `scripts/airflow-local.sh` | Laptop and server |
 
 ## When it breaks
@@ -117,7 +117,7 @@ The UI listens on `127.0.0.1:8080` only.
 | Symptom | Likely cause | Confirm | Fix |
 |---|---|---|---|
 | Build very slow downloading packages | Docker Desktop's default network is slow to PyPI | Build log speed | The Compose build already uses `network: host`; check WSL integration is on |
-| `requirements.txt is out of date` in CI | `requirements.in` changed without regenerating | CI log | `bash scripts/ci/check-airflow-fit.sh --write` |
+| `requirements.txt is out of date` in CI | `requirements.in` changed without regenerating | CI log | `bash .github/scripts/check-airflow-fit.sh --write` |
 | A container keeps restarting | Bad setting in `.env` or Postgres not ready | `bash scripts/airflow-local.sh logs <service>` | Fix `.env`, then `up` again |
 | UI not reachable | It listens on `127.0.0.1:8080` only | `docker ps` shows the port | Open http://localhost:8080 on the same machine (or tunnel to the server) |
 | Pulled image runs but every task fails | No AWS sign-in (expected with `CDEBITE_AWS_FROM_ENV=none`) | First task's log | See [run-the-published-image](../docs/run-the-published-image.md) |

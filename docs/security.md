@@ -53,7 +53,7 @@ nothing to rotate. ([Snowflake docs](https://docs.snowflake.com/en/user-guide/wo
 Limits stack up in three layers: the role's own policy, the permissions boundary
 (`cdebite-ci-boundary` for CI roles, `cdebite-workload-boundary` for workload roles), and the
 bucket and key policies, which refuse the server's role outside my network and refuse landing
-deletes from anyone but my admin role. Details: [infra/iam](../infra/iam/README.md) and
+deletes from anyone but my admin role. Details: [infra/modules/iam](../infra/modules/iam/README.md) and
 [infra/README.md](../infra/README.md#how-changes-reach-aws).
 
 ## Snowflake roles
@@ -93,11 +93,9 @@ parameters, so a role that can read one secret can't decrypt another.
 
 ## Reviewing it
 
-```bash
-bash scripts/review-security.sh     # root MFA, leftover users and keys, Access Analyzer, Checkov skips, budget
-bash scripts/check-ci-oidc.sh       # each CI role allowed and refused the right actions
-bash scripts/check-storage-and-roles.sh   # each workload role allowed its job and denied the rest
-```
+- IAM Access Analyzer (console) lists anything shared outside the account. The expected ones are GitHub's OIDC provider and Snowflake's landing role.
+- Checkov runs on every pull request, and each skip in the code carries its reason.
+- CI plans `infra/ci` and `infra/aws` on every pull request and every Monday, so a role changed by hand shows up as drift.
 
 ## When it breaks
 
@@ -105,7 +103,7 @@ bash scripts/check-storage-and-roles.sh   # each workload role allowed its job a
 |---|---|---|---|
 | `aws` commands: "token has expired" | SSO session ended (4 hours) | `aws sts get-caller-identity` | `aws sso login`; also `unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN` if old keys are exported |
 | Snowflake 394725 "Unable to find an associated Snowflake user" | The user's workload identity names a role ARN with a path | `SHOW USER WORKLOAD IDENTITY AUTHENTICATION METHODS FOR USER ...` | Register the role ARN without its `/cdebite/` path |
-| A task fails with "AccessDenied" on SSM | The secret isn't in the role's list, or wasn't encrypted with my key | `bash scripts/check-storage-and-roles.sh` | Re-save it with `scripts/encrypt-secrets-with-data-key.sh` |
+| A task fails with "AccessDenied" on SSM | The secret isn't in the role's list, or wasn't encrypted with my key | The `AccessDenied` message names the parameter | Re-save it with `scripts/encrypt-secrets-with-data-key.sh` |
 | CI apply: "AccessDenied" creating a resource | The stack's CI policy doesn't cover it | The failing action in the apply log | Add it to that stack's policy in `infra/ci` and apply from my laptop first |
 
 ## Docs

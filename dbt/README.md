@@ -20,7 +20,7 @@ How to read it:
 - Second: each kind of bad data, where it's caught (light blue) and how I hear about it (green).
 - Third: the gold tables and how they join. Each line says what one row in one table means to the other.
 
-Turns bronze (`CDEBITE_RAW.BRONZE`, loaded by `load/`) into silver and gold on Snowflake.
+Turns bronze (`CDEBITE_RAW.BRONZE`, loaded by `pipeline/load/`) into silver and gold on Snowflake.
 The model design, the bus matrix and the ERD are in [docs/data-model.md](../docs/data-model.md).
 
 | Layer | Folder | Prod schema | Materialized |
@@ -63,8 +63,6 @@ uv run dbt source freshness               # are the daily full-copy sources fres
 DBT_TARGET=prod uv run dbt build          # production schemas
 ```
 
-`bash scripts/check-dbt-models.sh` proves the whole thing end to end.
-
 ## Pull request builds
 
 Every pull request that changes a model, test, seed or a macro a model uses gets a real build
@@ -82,7 +80,6 @@ required check `dbt-pr-build`):
 
 CI signs in as `CI_DBT` through the `cdebite-github-dbt` AWS role (no password, no key). Its
 role, `CI_TRANSFORMER`, reads bronze and production but can only build in `CDEBITE_CI`.
-`bash scripts/check-dbt-pr-builds.sh` proves it with a throwaway pull request.
 
 The same comparison on my laptop, to see what a pull request would build:
 
@@ -144,8 +141,8 @@ cost - approved refund (delivered orders), or minus the approved refund (cancell
 
 | Direction | Folder or system | What passes |
 |---|---|---|
-| Reads | `CDEBITE_RAW.BRONZE` from [load/](../load/README.md) | Every source table as it arrived |
-| Reads | [config/sources.yml](../config/README.md) names | Source names in `_bronze__sources.yml` match |
+| Reads | `CDEBITE_RAW.BRONZE` from [pipeline/load/](../pipeline/load/README.md) | Every source table as it arrived |
+| Reads | [pipeline/sources.yml](../pipeline/sources.md) names | Source names in `_bronze__sources.yml` match |
 | Writes | `CDEBITE_PROD.SILVER`, `GOLD`, `TEST_FAILURES`, `ELEMENTARY` | Tables, failing rows, run results |
 | Started by | [airflow/](../airflow/README.md) through Cosmos | `dbt build` once, a task per model and test |
 | Built in | [docker/](../docker/README.md) | `/opt/dbt-venv`, packages and manifest baked in |

@@ -4,7 +4,7 @@ flowchart LR
   T["A task fails"]
   R{"Retries left?"}
   WAIT["wait and try again<br/>extract and load: 2 retries,<br/>2 then 4 minutes apart<br/>dbt model or test: 1 retry"]
-  CB["on_failure_callback<br/>python -m orchestration alert-task"]
+  CB["on_failure_callback<br/>python -m pipeline.orchestration alert-task"]
   SL1["Slack: task, run,<br/>error and a log link"]
   DOWN["Tasks after it don't run<br/>(other tables carry on)"]
   FIN["finish_run (teardown)<br/>audit row FAILED with<br/>the failed tasks"]

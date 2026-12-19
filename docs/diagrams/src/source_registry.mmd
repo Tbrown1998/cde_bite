@@ -1,7 +1,7 @@
-%% config/sources.yml is the one list of every source table. Four parts of the repo read
+%% pipeline/sources.yml is the one list of every source table. Four parts of the repo read
 %% it, so adding a table there adds it everywhere.
 flowchart LR
-  REG["config/sources.yml<br/>3 sources, 12 tables<br/>key, load type, cursor, secrets"]
+  REG["pipeline/sources.yml<br/>3 sources, 12 tables<br/>key, load type, cursor, secrets"]
   RULES["extract/registry.py<br/>the rules the file must follow"]
   subgraph USERS["Read by"]
     direction TB

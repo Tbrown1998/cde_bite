@@ -7,7 +7,7 @@ to be built locally to run it.
 | Registry | Image | Who pulls it |
 |---|---|---|
 | Docker Hub (public) | [`tbrown98/cde_bite`](https://hub.docker.com/r/tbrown98/cde_bite) `:latest` or `:<commit>` | Anyone, no sign-in |
-| Amazon ECR (private) | `cdebite-airflow:<commit>` | My Airflow EC2 host ([infra/host](../infra/host/README.md)); the layers come through my S3 gateway endpoint |
+| Amazon ECR (private) | `cdebite-airflow:<commit>` | My Airflow EC2 host ([infra/modules/host](../infra/modules/host/README.md)); the layers come through my S3 gateway endpoint |
 
 `<commit>` is the first 12 characters of the Git commit the image was built from. Both
 registries serve the same digest, for `linux/amd64` and `linux/arm64` (Apple Silicon runs it
@@ -64,7 +64,7 @@ for an AWS identity my Snowflake account trusts, which today means my own admin 
 ## How it gets published
 
 ```text
-pull request ──> image-build (amd64 build + scripts/ci/check-image.sh, nothing pushed)
+pull request ──> image-build (amd64 build + .github/scripts/check-image.sh, nothing pushed)
 merge to main ─> version ──> build amd64 ─┐  push by digest, check  ┌─> publish: tag <commit>
                              build arm64 ─┘  (native runners)       │   in ECR and Docker Hub,
                                                                     └─  latest on Docker Hub,

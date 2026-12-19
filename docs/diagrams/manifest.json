@@ -13,7 +13,7 @@
     "animated": true
   },
   "bronze_load": {
-    "sha256": "61d0a3ca2a6b5b7bd184d34e940ce932176994861207bfe6f51d4a7b10a1550b",
+    "sha256": "9b8b829635005c29507827d3f5a2f1d3a33fd980d9663675b9d2aaa7475a1f4e",
     "animated": true
   },
   "commit_to_production": {
@@ -41,7 +41,7 @@
     "animated": true
   },
   "extraction": {
-    "sha256": "99081e3058b6d3389c63a0978f27a53b5bb4d6d1a290687b2dbe124e9b40ba32",
+    "sha256": "2ab8f255bc7404b8f3785938673978bd938086f67af691a356cccd6de30ff9c8",
     "animated": true
   },
   "gold_star_schema": {
@@ -53,11 +53,11 @@
     "animated": true
   },
   "image_layout": {
-    "sha256": "bf6894182c5aa9137404acf170c7b58d7f8426242ac1c89b7258b6a6f2b40788",
+    "sha256": "656958471c5750745973e427a7d22befd404488cb42d87153079581ccaec3b49",
     "animated": false
   },
   "image_release": {
-    "sha256": "83ba14d0fdde1d43aad3a696dce6f119e6d02cc76031ae0e90a48df3a7ee8c99",
+    "sha256": "253212c3946dbc00e91eb20a6f24324ce163d2a6ae04d5fadabd2446e38ef899",
     "animated": true
   },
   "landing_layout": {
@@ -73,7 +73,7 @@
     "animated": true
   },
   "retries_and_alerts": {
-    "sha256": "0bf9e8e18a06d566ec442644029ff23d78fbd6b41b8f7466540ce782a9f0214a",
+    "sha256": "1e1bf55f2c0fd8f1bb47843bab503eebd20468e5d0d3416a49e8056b439fc897",
     "animated": true
   },
   "scaling_to_production": {
@@ -89,7 +89,7 @@
     "animated": false
   },
   "source_registry": {
-    "sha256": "f9c89499c0d03434a59ed0749d42a81caf9a7dcf6ec2ee68fd73262da5435d13",
+    "sha256": "3a215728538127f82d7f9f863219e873a58b38ddf07f43a6fe53849ab6edeff2",
     "animated": true
   },
   "storage_and_keys": {
@@ -97,15 +97,15 @@
     "animated": false
   },
   "task_runner": {
-    "sha256": "a686a5637ce9e2b4a9c0bd6cef63b3560556015bef63b51453b9b15ff2717945",
+    "sha256": "8f6df4e24cf8817107d5529761c595be7d4af8cd0004637496a6a5073deee7ff",
     "animated": true
   },
   "terraform_stacks": {
-    "sha256": "2fd15b98810cd31b517fd5c9b4c1bf5f0d5be820493ec735b85b4c48365806ae",
+    "sha256": "00e0650a0debf820800eac3ae62490c5573275377eaf6ab00f6740088bb4bb70",
     "animated": false
   },
   "troubleshooting_map": {
-    "sha256": "88a6b38a11b9a8c1801ffd6a898c03b010d7f4ec6380d5640f71f89ba8031322",
+    "sha256": "725d2d0ceb3eb82c4e477bac50d741766262518d99b841a2e36195ce938654b1",
     "animated": false
   },
   "where_it_runs": {

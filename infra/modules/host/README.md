@@ -1,14 +1,14 @@
-# infra/host
+# infra/modules/host
 
 **In one sentence:** My production Airflow server: one private Spot instance that replaces itself when it disappears, keeps Airflow's history on its own disk, and backs it up on every stop.
 
-<p align="center"><img src="../../docs/diagrams/gif/host_lifecycle.gif" alt="Boot, run, stop, replace" width="100%"></p>
+<p align="center"><img src="../../../docs/diagrams/gif/host_lifecycle.gif" alt="Boot, run, stop, replace" width="100%"></p>
 
-<sub>Still picture: [PNG](../../docs/diagrams/png/host_lifecycle.png) · Source: [host_lifecycle.mmd](../../docs/diagrams/src/host_lifecycle.mmd) · [How to read my diagrams](../../docs/diagrams/README.md#how-to-read-my-diagrams)</sub>
+<sub>Still picture: [PNG](../../../docs/diagrams/png/host_lifecycle.png) · Source: [host_lifecycle.mmd](../../../docs/diagrams/src/host_lifecycle.mmd) · [How to read my diagrams](../../../docs/diagrams/README.md#how-to-read-my-diagrams)</sub>
 
-<p align="center"><img src="../../docs/diagrams/gif/reaching_the_host.gif" alt="How I reach the server with no open port" width="100%"></p>
+<p align="center"><img src="../../../docs/diagrams/gif/reaching_the_host.gif" alt="How I reach the server with no open port" width="100%"></p>
 
-<sub>Still picture: [PNG](../../docs/diagrams/png/reaching_the_host.png) · Source: [reaching_the_host.mmd](../../docs/diagrams/src/reaching_the_host.mmd) · [How to read my diagrams](../../docs/diagrams/README.md#how-to-read-my-diagrams)</sub>
+<sub>Still picture: [PNG](../../../docs/diagrams/png/reaching_the_host.png) · Source: [reaching_the_host.mmd](../../../docs/diagrams/src/reaching_the_host.mmd) · [How to read my diagrams](../../../docs/diagrams/README.md#how-to-read-my-diagrams)</sub>
 
 How to read it:
 
@@ -29,10 +29,10 @@ pipeline image with Docker Compose, built as an Auto Scaling group of one on Spo
 | Network | No public IP, the `cdebite-airflow-host` security group (no inbound rule, egress 443 and 5432) | Nothing on the internet can open a connection to it. |
 | Access | SSM Session Manager and Run Command, no key pair | The SSM agent dials out; I never open a port. |
 | Instance metadata | IMDSv2 only, hop limit 2 | Tokens required; the extra hop lets containers on Docker's bridge network reach the instance role. |
-| Role | Instance profile `cdebite-airflow-host` (infra/iam) | Pull the image, attach the data volume, read its own secrets, add files to landing, write backups. |
+| Role | Instance profile `cdebite-airflow-host` (infra/modules/iam) | Pull the image, attach the data volume, read its own secrets, add files to landing, write backups. |
 | Root disk | 30 GiB gp3, encrypted (account default key), deleted with the instance | OS, Docker images, swap, dlt's scratch folder. Nothing on it needs to survive. |
-| Data volume | `cdebite-airflow-postgres` from infra/storage, attached at boot, mounted at `/data` | Airflow's database, its secrets and the task logs outlive every instance. |
-| Release | `image_tag` in `terraform.tfvars` | One ECR image. The image carries its own Compose files, so the host runs exactly what CI built and checked. A new release reaches the next instance, or the running one with `roll`. |
+| Data volume | `cdebite-airflow-postgres` from infra/modules/storage, attached at boot, mounted at `/data` | Airflow's database, its secrets and the task logs outlive every instance. |
+| Release | `image_tag` in `infra/aws/terraform.tfvars` | One ECR image. The image carries its own Compose files, so the host runs exactly what CI built and checked. A new release reaches the next instance, or the running one with `roll`. |
 
 ## How a boot goes
 
@@ -70,9 +70,9 @@ when Spot gives notice. A replaced instance shows up as "stopping" from the old 
 
 ## Switching it on and off
 
-`../runtime.json` drives both the NAT gateway (infra/network) and this group. CI applies
-network before host (`APPLY_STACKS` order), so the NAT gateway is up before the instance
-needs it.
+`infra/runtime.json` drives both the NAT gateway (infra/modules/network) and this group. Both
+are in `infra/aws`, and the host reads the network module's outputs, so Terraform builds the
+NAT gateway before the instance needs it.
 
 | `runtime_enabled` | `image_tag` | Result |
 |---|---|---|
@@ -104,8 +104,6 @@ bash scripts/airflow-host.sh airflow dags list-runs cdebite_daily
 bash scripts/airflow-host.sh boot-log        # what the boot service did
 bash scripts/airflow-host.sh roll            # replace the instance (new release or AMI)
 bash scripts/airflow-host.sh restore-test    # prove the newest backup restores (throwaway Postgres)
-bash scripts/check-production-host.sh        # read-only check of all of the above
-bash scripts/check-production-host.sh --run  # plus a green production run
 ```
 
 `tunnel` and `shell` need the Session Manager plugin for the AWS CLI. On Ubuntu (WSL):
@@ -121,10 +119,10 @@ session-manager-plugin --version
 
 Only while the runtime is on: the Spot instance (a few US cents an hour for these types in
 Frankfurt; the EC2 console's Spot pricing history has the current price), 30 GiB of gp3 for
-the root disk (about 0.004 USD an hour), and the NAT gateway from infra/network (0.052 USD
+the root disk (about 0.004 USD an hour), and the NAT gateway from infra/modules/network (0.052 USD
 an hour plus 0.052 USD per GB). The image layers come from S3 through the free gateway
 endpoint, so the 3 GB image pull doesn't go through the NAT gateway. Off, this stack costs
-nothing; the data volume (infra/storage) costs the same either way.
+nothing; the data volume (infra/modules/storage) costs the same either way.
 
 ## Trade-offs I made
 
@@ -144,10 +142,10 @@ nothing; the data volume (infra/storage) costs the same either way.
 
 | Direction | Folder or system | What passes |
 |---|---|---|
-| Reads | [infra/network](../network/README.md), [infra/storage](../storage/README.md), [infra/iam](../iam/README.md), [infra/snowflake](../snowflake/README.md) | Subnet, security group, volume, ECR, instance profile |
-| Reads | [infra/runtime.json](../README.md) | Whether the server exists |
-| Pulls | ECR `cdebite-airflow:<image_tag>` ([docker/](../../docker/README.md)) | The release |
-| Runs | [airflow/](../../airflow/README.md) | The daily DAG, building `prod` |
+| Reads | [infra/modules/network](../network/README.md), [infra/modules/storage](../storage/README.md), [infra/modules/iam](../iam/README.md), [infra/snowflake](../../snowflake/README.md) | Subnet, security group, volume, ECR, instance profile |
+| Reads | [infra/runtime.json](../../README.md) | Whether the server exists |
+| Pulls | ECR `cdebite-airflow:<image_tag>` ([docker/](../../../docker/README.md)) | The release |
+| Runs | [airflow/](../../../airflow/README.md) | The daily DAG, building `prod` |
 | Writes | Ops bucket `airflow/pg_dump/` | Airflow database backups |
 | Alerts | Slack | Up, stopping, failed boot, Spot notice |
 
@@ -155,9 +153,9 @@ nothing; the data volume (infra/storage) costs the same either way.
 
 | Symptom | Likely cause | Confirm | Fix |
 |---|---|---|---|
-| `status`: no instance | Runtime off, or `image_tag` empty | `cat infra/runtime.json`; `terraform.tfvars` | Switch on with a release named |
+| `status`: no instance | Runtime off, or `image_tag` empty | `cat infra/runtime.json`; `infra/aws/terraform.tfvars` | Switch on with a release named |
 | Slack: boot attempt failed | A boot step failed | `bash scripts/airflow-host.sh boot-log` | Fix the step's cause, then `roll` |
 | Boot waits on the volume | Old instance still holds it | `status` | Wait; AWS detaches it when the old one stops |
 | Spot can't launch | No Spot capacity in zone a for the three types | Auto Scaling activity in the console | Wait, or add another type to the launch template |
-| Run history gone after a replace | The volume was formatted or replaced | `boot-log` shows mkfs | Restore the newest `pg_dump` ([runbook](../../docs/operations.md#recovery-runbook)) |
+| Run history gone after a replace | The volume was formatted or replaced | `boot-log` shows mkfs | Restore the newest `pg_dump` ([runbook](../../../docs/operations.md#recovery-runbook)) |
 | `tunnel` fails | Session Manager plugin missing, or agent offline | `session-manager-plugin --version`; `status` | Install the plugin; check NAT |

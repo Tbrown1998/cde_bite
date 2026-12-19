@@ -113,20 +113,20 @@ Each layer has a picture and a page. Start with the one that matches the problem
 
 | Layer | What it does | Picture | Read more |
 |---|---|---|---|
-| Source registry | One list of every source table that every other part reads | [source_registry](docs/diagrams/gif/source_registry.gif) | [config/](config/README.md) |
-| Extraction | dlt copies new rows from each source into landing | [extraction](docs/diagrams/gif/extraction.gif), [landing layout](docs/diagrams/png/landing_layout.png) | [extract/](extract/README.md) |
-| Bronze load | Snowflake copies each landing file into bronze, once | [bronze_load](docs/diagrams/gif/bronze_load.gif) | [load/](load/README.md) |
+| Source registry | One list of every source table that every other part reads | [source_registry](docs/diagrams/gif/source_registry.gif) | [pipeline/sources.yml](pipeline/sources.md) |
+| Extraction | dlt copies new rows from each source into landing | [extraction](docs/diagrams/gif/extraction.gif), [landing layout](docs/diagrams/png/landing_layout.png) | [pipeline/extract/](pipeline/extract/README.md) |
+| Bronze load | Snowflake copies each landing file into bronze, once | [bronze_load](docs/diagrams/gif/bronze_load.gif) | [pipeline/load/](pipeline/load/README.md) |
 | Silver and gold | dbt cleans, joins, and builds the star schema, testing every step | [dbt_layers](docs/diagrams/gif/dbt_layers.gif), [star schema](docs/diagrams/png/gold_star_schema.png), [data quality](docs/diagrams/gif/data_quality.gif) | [dbt/](dbt/README.md), [data model](docs/data-model.md) |
-| Orchestration | Airflow runs every step in order, with retries and alerts | [daily_dag](docs/diagrams/gif/daily_dag.gif), [retries and alerts](docs/diagrams/gif/retries_and_alerts.gif), [task runner](docs/diagrams/gif/task_runner.gif) | [airflow/](airflow/README.md), [orchestration/](orchestration/README.md) |
+| Orchestration | Airflow runs every step in order, with retries and alerts | [daily_dag](docs/diagrams/gif/daily_dag.gif), [retries and alerts](docs/diagrams/gif/retries_and_alerts.gif), [task runner](docs/diagrams/gif/task_runner.gif) | [airflow/](airflow/README.md), [pipeline/orchestration/](pipeline/orchestration/README.md) |
 | The image | One Docker image holds Airflow, my pipeline and dbt | [image_layout](docs/diagrams/png/image_layout.png) | [docker/](docker/README.md) |
-| Network | Private network, one fixed IP out, nothing in | [private_network](docs/diagrams/gif/private_network.gif), [allowlists](docs/diagrams/gif/allowlists.gif) | [networking](docs/networking.md), [infra/network](infra/network/README.md) |
-| Security | Who can sign in to what, with no stored keys | [sign_in_map](docs/diagrams/gif/sign_in_map.gif), [aws_roles](docs/diagrams/png/aws_roles.png) | [security](docs/security.md), [infra/iam](infra/iam/README.md) |
-| Storage | Buckets, the encryption key, the image registry, the server's disk | [storage_and_keys](docs/diagrams/png/storage_and_keys.png) | [infra/storage](infra/storage/README.md) |
+| Network | Private network, one fixed IP out, nothing in | [private_network](docs/diagrams/gif/private_network.gif), [allowlists](docs/diagrams/gif/allowlists.gif) | [networking](docs/networking.md), [infra/modules/network](infra/modules/network/README.md) |
+| Security | Who can sign in to what, with no stored keys | [sign_in_map](docs/diagrams/gif/sign_in_map.gif), [aws_roles](docs/diagrams/png/aws_roles.png) | [security](docs/security.md), [infra/modules/iam](infra/modules/iam/README.md) |
+| Storage | Buckets, the encryption key, the image registry, the server's disk | [storage_and_keys](docs/diagrams/png/storage_and_keys.png) | [infra/modules/storage](infra/modules/storage/README.md) |
 | Snowflake | Databases, roles, users and the warehouse | [snowflake_layout](docs/diagrams/png/snowflake_layout.png) | [infra/snowflake](infra/snowflake/README.md) |
-| Production server | One private Spot server that replaces itself and keeps its data | [host_lifecycle](docs/diagrams/gif/host_lifecycle.gif), [reaching the host](docs/diagrams/gif/reaching_the_host.gif) | [infra/host](infra/host/README.md) |
+| Production server | One private Spot server that replaces itself and keeps its data | [host_lifecycle](docs/diagrams/gif/host_lifecycle.gif), [reaching the host](docs/diagrams/gif/reaching_the_host.gif) | [infra/modules/host](infra/modules/host/README.md) |
 | Delivery | Every change is checked, reviewed and approved before it reaches AWS | [commit_to_production](docs/diagrams/gif/commit_to_production.gif), [image_release](docs/diagrams/gif/image_release.gif) | [ci-cd](docs/ci-cd.md), [.github/](.github/README.md) |
 | Infrastructure as code | Every cloud resource is Terraform, in stacks applied in order | [terraform_stacks](docs/diagrams/png/terraform_stacks.png) | [infra/](infra/README.md) |
-| Cost | What costs money and what stops it running away | [cost_guardrails](docs/diagrams/png/cost_guardrails.png) | [infra/account](infra/account/README.md) |
+| Cost | What costs money and what stops it running away | [cost_guardrails](docs/diagrams/png/cost_guardrails.png) | [infra/modules/account](infra/modules/account/README.md) |
 
 [docs/architecture.md](docs/architecture.md) walks through all of them in order, with every
 picture inline.
@@ -135,18 +135,17 @@ picture inline.
 
 | Folder | What lives there |
 |---|---|
-| [`config/`](config/README.md) | `sources.yml`, the single list of every source table |
-| [`extract/`](extract/README.md) | dlt pipelines: Supabase, the bootcamp S3 bucket and Google Sheets into landing |
-| [`load/`](load/README.md) | The bronze loader: COPY INTO from landing, with a record of every file |
+| [`pipeline/sources.yml`](pipeline/sources.md) | `sources.yml`, the single list of every source table |
+| [`pipeline/extract/`](pipeline/extract/README.md) | dlt pipelines: Supabase, the bootcamp S3 bucket and Google Sheets into landing |
+| [`pipeline/load/`](pipeline/load/README.md) | The bronze loader: COPY INTO from landing, with a record of every file |
 | [`dbt/`](dbt/README.md) | The dbt project: silver cleaning and the gold star schema, with its tests |
 | [`airflow/`](airflow/README.md) | The daily DAG |
-| [`orchestration/`](orchestration/README.md) | How Airflow starts each step, the run audit and Slack alerts |
+| [`pipeline/orchestration/`](pipeline/orchestration/README.md) | How Airflow starts each step, the run audit and Slack alerts |
 | [`docker/`](docker/README.md) | The pipeline image and Docker Compose |
-| [`infra/`](infra/README.md) | Terraform for AWS, Snowflake, GitHub and Google, one folder per stack |
+| [`infra/`](infra/README.md) | Terraform for AWS, Snowflake, GitHub and Google: one root per state, plus the modules `infra/aws` uses |
 | [`.github/`](.github/README.md) | CI/CD workflows and the pull request template |
-| [`scripts/`](scripts/README.md) | Checks that prove each part works, and helpers to run it |
+| [`scripts/`](scripts/README.md) | Helpers to run Airflow on my laptop, reach the production server and load secrets |
 | [`tests/`](tests/README.md) | Unit tests for extract, load and orchestration, on fakes |
-| [`analysis/`](analysis/profiling/README.md) | The source profiling notebooks I ran before writing any pipeline code |
 | [`docs/`](docs/README.md) | Architecture, networking, security, CI/CD, operations, troubleshooting, data model, decisions, glossary, diagrams |
 
 ## When something breaks
@@ -206,7 +205,7 @@ bash scripts/airflow-host.sh status       # the production host and its services
 bash scripts/airflow-host.sh tunnel       # its Airflow UI on http://localhost:8080
 ```
 
-How it alerts me, the failure drills I run against it and what I do when something breaks:
+How it alerts me, the failure tests I ran against it and what I do when something breaks:
 [docs/operations.md](docs/operations.md).
 
 ## Quality gates
@@ -224,9 +223,9 @@ tokens, so no AWS keys are stored in GitHub. The whole path is in [docs/ci-cd.md
 
 ## Checks
 
-Every part has a script that proves it works against the real accounts. Which one covers
-which layer: [checks map](docs/diagrams/png/checks_map.png); the full list, with what each
-one proves, is in [scripts/README.md](scripts/README.md).
+CI is the proof: unit tests, the image check, dbt builds on Snowflake for every pull request,
+and Terraform plans for every root on every pull request and every Monday. In production, every
+daily run writes an audit row and posts its summary to Slack.
 
 ## Cost
 
@@ -237,7 +236,7 @@ one proves, is in [scripts/README.md](scripts/README.md).
 | Snowflake | per second while the warehouse runs; a resource monitor stops it at 30 credits a month |
 
 A 15 USD monthly budget emails me at 50 % and 80 % spent, and as soon as the month's forecast goes
-over. Details: [infra/account](infra/account/README.md).
+over. Details: [infra/modules/account](infra/modules/account/README.md).
 
 ## Reporting
 
@@ -251,7 +250,7 @@ its diagram and page list once the report lands in `reporting/`.
 - [Architecture, layer by layer](docs/architecture.md)
 - [Data model: bus matrix, star schema, every rule](docs/data-model.md)
 - [Source profile: what the data looked like before I wrote any code](docs/source-profile.md)
-- [Operations: alerts, failure drills, recovery](docs/operations.md)
+- [Operations: alerts, failure tests, recovery](docs/operations.md)
 - [Decisions and trade-offs](docs/decisions.md)
 - [Scaling to production](docs/scaling-to-production.md)
 - [Glossary](docs/glossary.md)

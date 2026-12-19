@@ -1,10 +1,10 @@
-# infra/storage
+# infra/modules/storage
 
 **In one sentence:** Everything that holds data and outlives the runtime switch: my data key, the landing and ops buckets, the image registry and the server's data disk.
 
-<p align="center"><img src="../../docs/diagrams/png/storage_and_keys.png" alt="Buckets, disk, registry, secrets and the one key" width="100%"></p>
+<p align="center"><img src="../../../docs/diagrams/png/storage_and_keys.png" alt="Buckets, disk, registry, secrets and the one key" width="100%"></p>
 
-<sub>Still picture: [PNG](../../docs/diagrams/png/storage_and_keys.png) · Source: [storage_and_keys.mmd](../../docs/diagrams/src/storage_and_keys.mmd) · [How to read my diagrams](../../docs/diagrams/README.md#how-to-read-my-diagrams)</sub>
+<sub>Still picture: [PNG](../../../docs/diagrams/png/storage_and_keys.png) · Source: [storage_and_keys.mmd](../../../docs/diagrams/src/storage_and_keys.mmd) · [How to read my diagrams](../../../docs/diagrams/README.md#how-to-read-my-diagrams)</sub>
 
 How to read it:
 
@@ -33,7 +33,7 @@ Both buckets come from `modules/private_bucket`, so they share every guard:
 ## Why one key for everything
 
 - One customer managed key costs 1 USD a month; one per purpose would triple that for little gain at this size.
-- Each role is still limited to its own data. The roles in `infra/iam` can use the key only through one service (`kms:ViaService`) and only for named buckets or parameters (`kms:EncryptionContext`). S3 puts the bucket's ARN in the context, and SSM puts the parameter's ARN.
+- Each role is still limited to its own data. The roles in `infra/modules/iam` can use the key only through one service (`kms:ViaService`) and only for named buckets or parameters (`kms:EncryptionContext`). S3 puts the bucket's ARN in the context, and SSM puts the parameter's ARN.
 - With the AWS managed keys (`aws/s3`, `aws/ssm`, `aws/ebs`) anyone in the account who can call the service can decrypt. A customer managed key adds a second permission check that I control.
 
 ## Why the volumes live here
@@ -42,7 +42,7 @@ The Airflow host runs as an Auto Scaling group of one on a Spot instance, so the
 
 ## Secrets
 
-The secret values are not in Terraform (state would hold them in plain text). I set them by hand as SSM SecureStrings and keep them on this key with `scripts/encrypt-secrets-with-data-key.sh`. Which role reads which parameter is in `infra/iam`.
+The secret values are not in Terraform (state would hold them in plain text). I set them by hand as SSM SecureStrings and keep them on this key with `scripts/encrypt-secrets-with-data-key.sh`. Which role reads which parameter is in `infra/modules/iam`.
 
 ## Cost (Frankfurt list prices)
 
@@ -62,24 +62,22 @@ The apply role's `stack-storage` policy can create and change everything here bu
 
 ## Proving it
 
-```bash
-bash scripts/check-storage-and-roles.sh
-```
+CI plans `infra/aws` on every pull request and every Monday. A plan with no changes means AWS still matches this code.
 
 ## Connects to
 
 | Direction | Folder or system | What passes |
 |---|---|---|
-| Reads | [infra/network](../network/README.md) | The S3 endpoint for bucket policies |
-| Read by | [infra/iam](../iam/README.md) | Bucket, key and volume ARNs for role policies |
-| Read by | [infra/snowflake](../snowflake/README.md), [infra/host](../host/README.md) | Landing bucket, ECR, volume |
-| Written by | [extract/](../../extract/README.md), the server's backups | Landing files, `pg_dump` files |
+| Reads | [infra/modules/network](../network/README.md) | The S3 endpoint for bucket policies |
+| Read by | [infra/modules/iam](../iam/README.md) | Bucket, key and volume ARNs for role policies |
+| Read by | [infra/snowflake](../../snowflake/README.md), [infra/modules/host](../host/README.md) | Landing bucket, ECR, volume |
+| Written by | [pipeline/extract/](../../../pipeline/extract/README.md), the server's backups | Landing files, `pg_dump` files |
 
 ## When it breaks
 
 | Symptom | Likely cause | Confirm | Fix |
 |---|---|---|---|
-| `AccessDenied` on a bucket from the server | Not through the S3 endpoint, or wrong prefix | `bash scripts/check-storage-and-roles.sh` | Check routes and the role's prefixes |
-| `KMS AccessDenied` | The role may use the key only through S3/SSM/EC2 and only for its own resources | The error names the key and context | Add the resource to the role's policy in `infra/iam` |
+| `AccessDenied` on a bucket from the server | Not through the S3 endpoint, or wrong prefix | The `AccessDenied` message names the bucket and action | Check routes and the role's prefixes |
+| `KMS AccessDenied` | The role may use the key only through S3/SSM/EC2 and only for its own resources | The error names the key and context | Add the resource to the role's policy in `infra/modules/iam` |
 | Can't delete a landing file | On purpose | Bucket policy | Only my admin role can, and versioning keeps it 90 days anyway |
 | Volume won't attach | The server isn't in `eu-central-1a`, or lacks `Component=airflow` | `bash scripts/airflow-host.sh status` | Keep the server in subnet a with the tag |

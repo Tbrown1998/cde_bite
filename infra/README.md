@@ -8,14 +8,14 @@
 
 How to read it:
 
-- Each box is one folder (a "stack") with its own state file.
-- A solid arrow means the stack on the right reads the outputs of the one on the left, so it must be applied after it.
+- Each purple, teal or yellow box is a root folder with its own state file; the big box is `aws/`, one root built from five modules.
+- A solid arrow means the part on the right reads the outputs of the one on the left, so it is built after it.
 - Dotted arrows: the state bucket that holds every state file, and the runtime switch that turns the NAT gateway and the server on or off.
 
 Every folder has its own README with a picture, what it builds, how it connects and what to do when it breaks:
-[bootstrap](bootstrap/README.md) · [github](github/README.md) · [ci](ci/README.md) · [google](google/README.md) · [account](account/README.md) · [network](network/README.md) · [storage](storage/README.md) · [iam](iam/README.md) · [snowflake](snowflake/README.md) · [host](host/README.md) · [slack](slack/README.md) (a Slack app manifest, not Terraform)
+[bootstrap](bootstrap/README.md) · [github](github/README.md) · [ci](ci/README.md) · [google](google/README.md) · [account](modules/account/README.md) · [network](modules/network/README.md) · [storage](modules/storage/README.md) · [iam](modules/iam/README.md) · [snowflake](snowflake/README.md) · [host](modules/host/README.md) · [slack](slack/README.md) (a Slack app manifest, not Terraform)
 
-Terraform for everything outside the code. Each folder is its own Terraform root ("stack") with its own state file, all in one S3 bucket.
+Terraform for everything outside the code. Each root folder has its own state file, all in one S3 bucket. The code for what I run in AWS lives in reusable modules that one root calls.
 
 | Folder | What it manages | State key | Runs from |
 |---|---|---|---|
@@ -23,16 +23,23 @@ Terraform for everything outside the code. Each folder is its own Terraform root
 | `google/` | Google Cloud project, Sheets and Drive APIs, the Sheets reader service account for dlt (no key) | `google/terraform.tfstate` | Laptop (gcloud) |
 | `github/` | Repo settings, `protect-main` ruleset with required checks, Dependabot alerts, `production` environment, Actions variable and AWS role secrets | `github/terraform.tfstate` | Laptop (`gh auth token`) |
 | `ci/` | GitHub OIDC provider, the plan, apply, image and dbt roles, and their permissions boundary | `ci/terraform.tfstate` | Laptop only; CI plans it |
-| `account/` | Account guardrails: S3 public access block, EBS encryption by default, IAM Access Analyzer, cost allocation tags, the `cdebite-monthly` budget (15 USD) with its alert topic | `account/terraform.tfstate` | CI, after my approval |
-| `network/` | Private VPC: private subnets only, regional NAT gateway with a fixed Elastic IP, S3 gateway endpoint, host security groups, VPC flow logs to S3 (see `network/README.md`) | `network/terraform.tfstate` | CI, after my approval |
-| `iam/` | Workload roles: the Airflow host role with its instance profile and Snowflake's landing role, all under `/cdebite/` with the workload boundary (see `iam/README.md`) | `iam/terraform.tfstate` | CI, after my approval |
+| `aws/` | Everything I run in AWS, one module each: account guardrails, private network, storage, workload roles and the Airflow host. Also holds the release (`image_tag`) in `terraform.tfvars` | `aws/terraform.tfstate` | CI, after my approval |
 | `snowflake/` | Snowflake warehouse, RAW, PROD, DEV, CI and ADMIN databases, LOADER, TRANSFORMER, CI_TRANSFORMER and REPORTER roles, the Airflow service user with its IP-locked network policy, the CI_DBT user for pull request builds, the storage integration and stage over landing (see `snowflake/README.md`) | `snowflake/terraform.tfstate` | CI, after my approval |
-| `host/` | The Airflow host: launch template and Auto Scaling group of one Spot instance, private, SSM access only, running the release image with Docker Compose (see `host/README.md`) | `host/terraform.tfstate` | CI, after my approval |
-| `storage/` | Data key `alias/cdebite-data`, landing (append-only) and ops buckets, ECR repository, the Airflow host's data volume (see `storage/README.md`) | `storage/terraform.tfstate` | CI, after my approval |
 
-`runtime.json` is the runtime switch: `network/` and `host/` read it to decide whether the NAT gateway and the Airflow host exist.
+The modules `aws/` calls:
 
-Stacks read each other's outputs through `terraform_remote_state`: `storage/` reads `network/`, `iam/` reads `storage/`, `snowflake/` reads `network/`, `storage/` and `iam/`, and `host/` reads all four. CI applies them in the order of `APPLY_STACKS`, so a stack always applies after the stacks it reads.
+| Module | What it builds |
+|---|---|
+| [`modules/account`](modules/account/README.md) | S3 public access block, EBS encryption by default, IAM Access Analyzer, cost allocation tags, the `cdebite-monthly` budget (15 USD) with its alert topic |
+| [`modules/network`](modules/network/README.md) | Private VPC: private subnets only, regional NAT gateway with a fixed Elastic IP, S3 gateway endpoint, host security groups, VPC flow logs to S3 |
+| [`modules/storage`](modules/storage/README.md) | Data key `alias/cdebite-data`, landing (append-only) and ops buckets, ECR repository, the Airflow host's data volume |
+| [`modules/iam`](modules/iam/README.md) | Workload roles: the Airflow host role with its instance profile and Snowflake's landing role, all under `/cdebite/` with the workload boundary |
+| [`modules/host`](modules/host/README.md) | The Airflow host: launch template and Auto Scaling group of one Spot instance, private, SSM access only, running the release image with Docker Compose |
+| `modules/private_bucket` | One private, encrypted, versioned bucket (storage uses it for landing and ops) |
+
+Each module gets its own AWS provider alias in `aws/terraform.tf`, so every resource carries its own `Component` tag in cost reports. The modules hand each other their outputs directly; `snowflake/` reads the network, storage and iam outputs from the `aws` state through `terraform_remote_state`.
+
+`runtime.json` is the runtime switch: the network and host modules read it to decide whether the NAT gateway and the Airflow host exist.
 
 ## Using a stack
 
@@ -44,7 +51,7 @@ terraform plan
 terraform apply
 ```
 
-`backend.hcl` holds the settings every stack shares; each stack's `versions.tf` adds only its own `key`.
+`backend.hcl` holds the settings every root shares; each root's `terraform.tf` adds only its own `key`.
 
 ## How changes reach AWS
 
@@ -52,7 +59,7 @@ GitHub Actions signs in to AWS with short-lived OIDC tokens; no AWS keys are sto
 
 | When | What runs | Role |
 |---|---|---|
-| Every pull request | `terraform plan` for `account`, `bootstrap`, `ci`, `host`, `iam`, `network`, `snowflake` and `storage`, posted as one PR comment per folder | `cdebite-github-plan` (read only, no lock, can't read data or secrets) |
+| Every pull request | `terraform plan` for `aws`, `bootstrap`, `ci` and `snowflake`, posted as one PR comment per folder | `cdebite-github-plan` (read only, no lock, can't read data or secrets) |
 | Merge to `main`, or a manual run on `main` | Plan again; folders listed in `APPLY_STACKS` that have changes wait for my approval in the `production` environment, then apply | `cdebite-github-apply` (only in `production`, only from `main`) |
 | Mondays 05:00 UTC | Plan `main` and fail if AWS has drifted from the code | `cdebite-github-plan` |
 
@@ -73,7 +80,7 @@ Not in Terraform on purpose: the `DOCKERHUB_TOKEN` Actions secret and the SSM se
 
 ## Budget alerts
 
-`account/` creates the monthly budget `cdebite-monthly` and the SNS topic `cdebite-budget-alerts`
+The account module creates the monthly budget `cdebite-monthly` and the SNS topic `cdebite-budget-alerts`
 it emails through (50 % and 80 % of 15 USD spent, or the month's forecast over 15 USD). My
 email address isn't in this repo: I subscribe it to the topic once, and AWS sends a link to
 confirm it.
@@ -83,17 +90,19 @@ aws sns subscribe --region eu-central-1 --protocol email --notification-endpoint
   --topic-arn "$(aws sns list-topics --region eu-central-1 --query 'Topics[?ends_with(TopicArn, `:cdebite-budget-alerts`)].TopicArn' --output text)"
 ```
 
-`bash scripts/review-security.sh` shows whether the subscription is confirmed, plus this
-month's spend.
+To see whether the subscription is confirmed:
+
+```bash
+aws sns list-subscriptions --region eu-central-1 --query 'Subscriptions[?ends_with(TopicArn, `:cdebite-budget-alerts`)].SubscriptionArn' --output text
+```
 
 ## Connects to
 
 | Direction | Folder or system | What passes |
 |---|---|---|
 | Applied by | [.github/workflows/terraform.yml](../.github/README.md) | Plans on every PR; applies `APPLY_STACKS` after my approval |
-| Proved by | [scripts/](../scripts/README.md) | One check per stack (see the checks map) |
-| Builds what runs | [docker/](../docker/README.md), [airflow/](../airflow/README.md) | The server runs the release image named in `host/terraform.tfvars` |
-| Builds where data lives | [extract/](../extract/README.md), [load/](../load/README.md), [dbt/](../dbt/README.md) | Landing bucket, Snowflake databases, roles and users |
+| Builds what runs | [docker/](../docker/README.md), [airflow/](../airflow/README.md) | The server runs the release image named in `aws/terraform.tfvars` |
+| Builds where data lives | [pipeline/extract/](../pipeline/extract/README.md), [pipeline/load/](../pipeline/load/README.md), [dbt/](../dbt/README.md) | Landing bucket, Snowflake databases, roles and users |
 
 ## When it breaks
 

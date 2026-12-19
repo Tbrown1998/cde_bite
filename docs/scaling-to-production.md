@@ -65,7 +65,7 @@ step below uses managed AWS services or what's already here.
 
 ## What already scales
 
-- **Adding a source table** is one entry in `config/sources.yml`.
+- **Adding a source table** is one entry in `pipeline/sources.yml`.
 - **Every step is safe to repeat,** so retries and backfills never duplicate data.
 - **Everything is code,** so a second environment is a second set of variables.
 - **No stored keys,** so more people and more services don't mean more secrets to rotate.

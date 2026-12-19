@@ -2,9 +2,9 @@
 
 **In one sentence:** My loader tells Snowflake to copy each new landing file into its bronze table exactly once, and records every file it loaded or skipped.
 
-<p align="center"><img src="../docs/diagrams/gif/bronze_load.gif" alt="Landing file to bronze row" width="100%"></p>
+<p align="center"><img src="../../docs/diagrams/gif/bronze_load.gif" alt="Landing file to bronze row" width="100%"></p>
 
-<sub>Still picture: [PNG](../docs/diagrams/png/bronze_load.png) · Source: [bronze_load.mmd](../docs/diagrams/src/bronze_load.mmd) · [How to read my diagrams](../docs/diagrams/README.md#how-to-read-my-diagrams)</sub>
+<sub>Still picture: [PNG](../../docs/diagrams/png/bronze_load.png) · Source: [bronze_load.mmd](../../docs/diagrams/src/bronze_load.mmd) · [How to read my diagrams](../../docs/diagrams/README.md#how-to-read-my-diagrams)</sub>
 
 How to read it:
 
@@ -15,7 +15,7 @@ How to read it:
 
 My loader copies every landing file into Snowflake with
 [COPY INTO](https://docs.snowflake.com/en/sql-reference/sql/copy-into-table), one bronze table per
-table in [config/sources.yml](../config/sources.yml). Airflow starts it as a command from its own
+table in [pipeline/sources.yml](../sources.yml). Airflow starts it as a command from its own
 environment in my image (`/opt/pipeline-venv`), one table at a time right after that table's
 extract; on my laptop I run it by hand.
 
@@ -78,11 +78,10 @@ A file that loaded on a later run has a newer `LOADED` row, so this keeps only f
 aws sso login
 set -a; source .env; set +a                           # SNOWFLAKE_ACCOUNT, SNOWFLAKE_USER=LAPTOP_ADMIN
 eval "$(aws configure export-credentials --format env)" # the Snowflake driver signs with these
-uv run python -m load list                            # which bronze table each registry table feeds
-uv run python -m load run supabase
-uv run python -m load run all --json
+uv run python -m pipeline.load list                            # which bronze table each registry table feeds
+uv run python -m pipeline.load run supabase
+uv run python -m pipeline.load run all --json
 uv run pytest tests/load                              # fake Snowflake cursor, no account needed
-bash scripts/check-bronze-load.sh                     # proves it against my real account
 ```
 
 Exit codes: 0 when every table ran (skipped files are reported, not fatal), 1 on any error, and
@@ -101,20 +100,20 @@ Exit codes: 0 when every table ran (skipped files are reported, not fatal), 1 on
 
 | Direction | Folder or system | What passes |
 |---|---|---|
-| Reads | [config/sources.yml](../config/README.md) | Which bronze table each source table feeds |
-| Reads | Landing bucket, through the stage `CDEBITE_RAW.LANDING.LANDING_FILES` | Parquet files from [extract/](../extract/README.md) |
+| Reads | [pipeline/sources.yml](../sources.md) | Which bronze table each source table feeds |
+| Reads | Landing bucket, through the stage `CDEBITE_RAW.LANDING.LANDING_FILES` | Parquet files from [pipeline/extract/](../extract/README.md) |
 | Writes | `CDEBITE_RAW.BRONZE`, `CDEBITE_RAW.AUDIT.FILE_LOADS` | Rows, plus a record per file |
-| Uses | [infra/snowflake](../infra/snowflake/README.md) | The `LOADER` role, the stage, the file format, workload identity |
-| Started by | [airflow/](../airflow/README.md) | `python -m load run <source> --tables <table> --json`, right after that table's extract |
-| Read next by | [dbt/](../dbt/README.md) | Bronze tables are dbt's sources |
+| Uses | [infra/snowflake](../../infra/snowflake/README.md) | The `LOADER` role, the stage, the file format, workload identity |
+| Started by | [airflow/](../../airflow/README.md) | `python -m pipeline.load run <source> --tables <table> --json`, right after that table's extract |
+| Read next by | [dbt/](../../dbt/README.md) | Bronze tables are dbt's sources |
 
 ## When it breaks
 
 | Symptom | Likely cause | Confirm | Fix |
 |---|---|---|---|
-| Snowflake refuses the login | IP not on the network policy, or the AWS role isn't mapped to the user | Task log; `bash scripts/check-snowflake.sh` | [networking](../docs/networking.md#when-it-breaks), [security](../docs/security.md#when-it-breaks) |
+| Snowflake refuses the login | IP not on the network policy, or the AWS role isn't mapped to the user | Task log | [networking](../../docs/networking.md#when-it-breaks), [security](../../docs/security.md#when-it-breaks) |
 | Task green, `files_skipped` above 0 | A file couldn't be read (corrupt, or a type clash) | The quarantine query above | Fix the cause; the file loads by itself next run |
-| `Access Denied` reading the stage | Snowflake's AWS user or external ID no longer matches the landing role's trust | `DESC INTEGRATION CDEBITE_LANDING_S3` | Set `snowflake_iam_user_arn` in `infra/iam/terraform.tfvars` and apply |
+| `Access Denied` reading the stage | Snowflake's AWS user or external ID no longer matches the landing role's trust | `DESC INTEGRATION CDEBITE_LANDING_S3` | Set `snowflake_iam_user_arn` in `infra/aws/terraform.tfvars` and apply |
 | New column missing in bronze | Schema evolution needs one COPY per change; it gave up after 5 | `AUDIT.FILE_LOADS` first error | Run the load again; it carries on |
 | `No active warehouse` | `SNOWFLAKE_WAREHOUSE` empty and `CDEBITE_WH` missing | `SHOW WAREHOUSES` | Re-apply `infra/snowflake` |
-| A file older than 64 days never loaded | Snowflake forgets load history after 64 days and skips unknown old files | `bash scripts/check-bronze-load.sh` compares landing and bronze | Load it on purpose with a one-off COPY of that file |
+| A file older than 64 days never loaded | Snowflake forgets load history after 64 days and skips unknown old files | `AUDIT.FILE_LOADS` has no row for that file | Load it on purpose with a one-off COPY of that file |

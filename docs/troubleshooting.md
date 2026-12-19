@@ -35,7 +35,6 @@ detail; this page is the index to all of them.
 | What the server did when it booted | `bash scripts/airflow-host.sh boot-log` |
 | The last runs from the command line | `bash scripts/airflow-host.sh airflow dags list-runs cdebite_daily` |
 | A shell on the server | `bash scripts/airflow-host.sh shell` |
-| Everything about production at once | `bash scripts/check-production-host.sh` |
 
 ## By layer
 
@@ -49,7 +48,7 @@ detail; this page is the index to all of them.
 | Slack: "Spot gave notice" | AWS took the Spot capacity back | Nothing to do | The group starts a replacement; it re-attaches the disk and carries on |
 | Server keeps waiting for the volume | The old server still holds it | `status` shows the attachment | It waits until AWS detaches it; if stuck, stop the old instance |
 
-More: [infra/host](../infra/host/README.md#when-it-breaks), [operations.md](operations.md#recovery-runbook).
+More: [infra/modules/host](../infra/modules/host/README.md#when-it-breaks), [operations.md](operations.md#recovery-runbook).
 
 ### Extract (`<source>.<table>.extract`)
 
@@ -60,7 +59,7 @@ More: [infra/host](../infra/host/README.md#when-it-breaks), [operations.md](oper
 | Sheets: 403 or 404 | Sheet unshared from the service account, or its ID changed | Task log | Reshare with the service account, or update `google/sheet_ids` |
 | Timeouts on every source | No route out (NAT gateway missing) | [networking.md](networking.md#when-it-breaks) | Runtime on, NAT present |
 
-More: [extract/](../extract/README.md#when-it-breaks).
+More: [pipeline/extract/](../pipeline/extract/README.md#when-it-breaks).
 
 ### Load (`<source>.<table>.load`)
 
@@ -68,7 +67,7 @@ More: [extract/](../extract/README.md#when-it-breaks).
 |---|---|---|---|
 | Snowflake refuses the login | IP not allowed, or workload identity mismatch | Task log | [networking.md](networking.md#allowlists-who-trusts-my-fixed-ip), [security.md](security.md#when-it-breaks) |
 | Task green, but `files_skipped` > 0 | A file couldn't be read | Query below | Fix the cause; the file retries by itself next run |
-| Stage error: access denied to S3 | Snowflake's role trust or external ID changed | `bash scripts/check-snowflake.sh` | Re-apply `infra/iam` with the right `snowflake_iam_user_arn` |
+| Stage error: access denied to S3 | Snowflake's role trust or external ID changed | `DESC INTEGRATION CDEBITE_LANDING_S3` in Snowsight | Re-apply `infra/aws` with the right `snowflake_iam_user_arn` |
 
 ```sql
 -- files still out of bronze
@@ -79,7 +78,7 @@ qualify row_number() over (partition by bronze_table, file_name order by recorde
 order by recorded_at desc;
 ```
 
-More: [load/](../load/README.md#when-it-breaks).
+More: [pipeline/load/](../pipeline/load/README.md#when-it-breaks).
 
 ### Freshness (`check_freshness`)
 
@@ -109,7 +108,7 @@ More: [dbt/](../dbt/README.md#when-it-breaks).
 |---|---|
 | Pull request can't merge | [ci-cd.md](ci-cd.md#when-it-breaks) |
 | Terraform apply fails | [infra/](../infra/README.md#when-it-breaks) |
-| Budget email | [infra/account](../infra/account/README.md#when-it-breaks) |
+| Budget email | [infra/modules/account](../infra/modules/account/README.md#when-it-breaks) |
 
 ## After any fix
 

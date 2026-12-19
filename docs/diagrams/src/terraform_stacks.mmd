@@ -1,29 +1,28 @@
-%% Every folder under infra/ is its own Terraform stack with its own state file. Arrows show
-%% which stack reads another's outputs, so it must be applied after it.
+%% Every root folder under infra/ has its own state file. infra/aws builds everything in AWS
+%% from five modules; arrows show which part reads another's outputs.
 flowchart LR
   BOOT["bootstrap<br/>state bucket + key<br/>(laptop, once)"]
   GH["github<br/>repo settings, ruleset,<br/>environments (laptop)"]
   GOO["google<br/>project, Sheets API,<br/>service account (laptop)"]
   CIS["ci<br/>OIDC provider, CI roles,<br/>boundaries (laptop)"]
-  ACC["account<br/>guardrails, budget,<br/>cost tags"]
-  NET["network<br/>VPC, subnets, NAT,<br/>fixed IP, flow logs"]
-  STO["storage<br/>KMS key, buckets,<br/>ECR, data volume"]
-  IAM["iam<br/>host role,<br/>Snowflake landing role"]
-  SNOW["snowflake<br/>warehouse, databases,<br/>roles, users, stage"]
-  HOST["host<br/>launch template,<br/>Spot Auto Scaling group"]
+  subgraph AWSR["aws: one root, five modules (CI)"]
+    ACC["account<br/>guardrails, budget,<br/>cost tags"]
+    NET["network<br/>VPC, subnets, NAT,<br/>fixed IP, flow logs"]
+    STO["storage<br/>KMS key, buckets,<br/>ECR, data volume"]
+    IAM["iam<br/>host role,<br/>Snowflake landing role"]
+    HOST["host<br/>launch template,<br/>Spot Auto Scaling group"]
+  end
+  SNOW["snowflake<br/>warehouse, databases,<br/>roles, users, stage (CI)"]
   RT["runtime.json<br/>on or off switch"]
 
   BOOT -. "holds every state file" .-> CIS
   CIS --> GH
   NET --> STO
   STO --> IAM
-  NET --> SNOW
-  STO --> SNOW
-  IAM --> SNOW
   NET --> HOST
   STO --> HOST
   IAM --> HOST
-  SNOW --> HOST
+  AWSR -- "network, storage, iam outputs" --> SNOW
   RT -.-> NET
   RT -.-> HOST
 

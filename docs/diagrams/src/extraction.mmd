@@ -11,7 +11,7 @@ flowchart LR
 
   subgraph HOST["Airflow host (private network)"]
     direction TB
-    DLT["dlt pipelines<br/>python -m extract run SOURCE<br/>one table per Airflow task"]
+    DLT["dlt pipelines<br/>python -m pipeline.extract run SOURCE<br/>one table per Airflow task"]
   end
 
   NAT["NAT gateway<br/>fixed IP"]

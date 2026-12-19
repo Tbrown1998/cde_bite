@@ -51,6 +51,6 @@ Not in here on purpose: the `DOCKERHUB_TOKEN` secret (its value would sit in sta
 | Symptom | Likely cause | Confirm | Fix |
 |---|---|---|---|
 | A PR can't merge although checks are green | A check name changed in a workflow and no longer matches | The PR's checks list shows "Expected, waiting" | Make the job `name:` match, or update the ruleset here |
-| A push to `main` was refused | On purpose | `bash scripts/check-state-and-github.sh` | Use a branch and a PR |
+| A push to `main` was refused | On purpose | The push error names the `protect-main` ruleset | Use a branch and a PR |
 | `401 Bad credentials` on plan | No `GITHUB_TOKEN` exported | `gh auth status` | `export GITHUB_TOKEN="$(gh auth token)"` |
 | Apply jobs fail with `Not authorized` after rebuilding CI roles | The role ARN secrets are stale | Compare with `terraform output` in `infra/ci` | Re-apply this folder |

@@ -32,7 +32,7 @@ The `protect-main` ruleset (in [infra/github](../infra/github/README.md)) won't 
 | `quality-gates` | `quality.yml` | A hook, a test, the Cosmos fit or `dbt parse` fails |
 | `secret-scan` | `quality.yml` | gitleaks finds a key, token or password anywhere in history |
 | `terraform-plan` | `terraform.yml` | Any stack fails to plan |
-| `image-build` | `image.yml` | The image doesn't build or fails `scripts/ci/check-image.sh` |
+| `image-build` | `image.yml` | The image doesn't build or fails `.github/scripts/check-image.sh` |
 | `dbt-pr-build` | `dbt.yml` | A changed model or anything downstream fails to build or fails a test |
 
 ## How CI signs in
@@ -64,10 +64,10 @@ The role ARNs are Actions secrets written by `infra/github`; the roles themselve
 | Symptom | Likely cause | Confirm | Fix |
 |---|---|---|---|
 | `quality-gates` fails, my laptop passed | A hook I skipped locally, or a file pre-commit fixed in CI | The job log names the hook | `uv run pre-commit run --all-files`, commit the fixes |
-| `Not authorized to perform sts:AssumeRoleWithWebIdentity` | The role doesn't trust this branch, event or environment | `bash scripts/check-ci-oidc.sh` | Fix the trust in `infra/ci` from my laptop |
+| `Not authorized to perform sts:AssumeRoleWithWebIdentity` | The role doesn't trust this branch, event or environment | The failed job's log names the role and the token's `sub` | Fix the trust in `infra/ci` from my laptop |
 | `terraform-plan` fails with `AccessDenied` | The plan role lacks a read for a new resource type | The plan log names the action | Add it to `infra/ci` policies, apply from my laptop |
 | An apply waits forever | It needs my approval | The run page shows "Review deployments" | Approve it in GitHub |
 | Apply stops with "plan changed" | Something changed between plan and apply | The fingerprint lines in the log | Re-run the workflow on `main` and approve the new plan |
-| `dbt-pr-build` fails at sign-in | The dbt role or `CI_DBT` user changed | `bash scripts/check-dbt-pr-builds.sh` | Fix in `infra/ci` or `infra/snowflake` |
+| `dbt-pr-build` fails at sign-in | The dbt role or `CI_DBT` user changed | The job log shows the Snowflake sign-in error | Fix in `infra/ci` or `infra/snowflake` |
 | `publish` says the digests differ | A registry push half failed | The job log | Re-run the failed jobs |
 | Monday drift check fails | Someone changed AWS by hand | The plan shows the difference | Put the change in code, or apply to undo it |

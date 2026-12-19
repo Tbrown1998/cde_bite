@@ -33,14 +33,14 @@ The URL is a secret (anyone with it can post to my channel), so it lives only in
 
 | Direction | Folder or system | What passes |
 |---|---|---|
-| Used by | [orchestration/alerts.py](../../orchestration/README.md) | Task alerts and run summaries |
-| Used by | [infra/host](../host/README.md) server notices | Server up, stopping, boot failed, Spot notice |
+| Used by | [orchestration/alerts.py](../../pipeline/orchestration/README.md) | Task alerts and run summaries |
+| Used by | [infra/modules/host](../modules/host/README.md) server notices | Server up, stopping, boot failed, Spot notice |
 | Secret in | AWS SSM `/cdebite/shared/slack/alerts_webhook_url` | The webhook URL |
 
 ## When it breaks
 
 | Symptom | Likely cause | Confirm | Fix |
 |---|---|---|---|
-| No messages at all | Webhook removed or app uninstalled | `bash scripts/check-accounts.sh` (Slack line) | Add a new webhook, save it to SSM |
+| No messages at all | Webhook removed or app uninstalled | `aws ssm get-parameter --name /cdebite/shared/slack/alerts_webhook_url --with-decryption` exists | Add a new webhook, save it to SSM |
 | `404 no_service` from Slack | The webhook URL was revoked | Same | Same |
 | Messages reach the wrong channel | The webhook belongs to another channel | Slack app page, Incoming Webhooks | Make a webhook for the right channel |

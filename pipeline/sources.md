@@ -37,27 +37,27 @@ Secrets are only names here (for example `supabase/credentials`). The values liv
 
 | Reader | What it takes |
 |---|---|
-| [extract/](../extract/README.md) | What to pull from each source, the cursor, and which secrets to read |
-| [load/](../load/README.md) | One bronze table per table, same name |
-| [airflow/dags](../airflow/README.md) (through `orchestration/runner.py`) | An `extract`, `new_rows` and `load` task per table, and which run in parallel |
+| [pipeline/extract/](extract/README.md) | What to pull from each source, the cursor, and which secrets to read |
+| [pipeline/load/](load/README.md) | One bronze table per table, same name |
+| [airflow/dags](../airflow/README.md) (through `pipeline/orchestration/runner.py`) | An `extract`, `new_rows` and `load` task per table, and which run in parallel |
 | [dbt/](../dbt/README.md) sources | The same table names (written in dbt's own `sources` file, checked against this one) |
 
 ## Adding a table
 
 1. Add it under its source with `name`, `primary_key` and `load` (and `cursor` for `incremental`).
-2. Check it: `uv run python -m extract.registry`.
+2. Check it: `uv run python -m pipeline.extract.registry`.
 3. Add it to dbt's sources and build its staging model.
 4. Open a pull request. The DAG picks up the new tasks on its own once the image is released.
 
 ## The rules it must follow
 
-`extract/registry.py` holds the rules, and `python -m extract.registry` checks them. Pre-commit runs it when this file changes, and so does CI. A few of them: every table has a key, `incremental` needs a cursor and the other types must not have one, S3 tables need a prefix ending in `/`, secrets must be relative names under the SSM folder, and table names are lowercase and unique. [tests/extract/test_registry.py](../tests/README.md) proves each rule fails when broken.
+`pipeline/extract/registry.py` holds the rules, and `python -m pipeline.extract.registry` checks them. Pre-commit runs it when this file changes, and so does CI. A few of them: every table has a key, `incremental` needs a cursor and the other types must not have one, S3 tables need a prefix ending in `/`, secrets must be relative names under the SSM folder, and table names are lowercase and unique. [tests/extract/test_registry.py](../tests/README.md) proves each rule fails when broken.
 
 ## Connects to
 
 | Direction | Folder or system | What passes |
 |---|---|---|
-| Read by | [extract/](../extract/README.md), [load/](../load/README.md), [orchestration/](../orchestration/README.md), [airflow/](../airflow/README.md) | The table list |
+| Read by | [pipeline/extract/](extract/README.md), [pipeline/load/](load/README.md), [pipeline/orchestration/](orchestration/README.md), [airflow/](../airflow/README.md) | The table list |
 | Names match | [dbt/](../dbt/README.md) | Source table names |
 | Names secrets in | AWS SSM `/cdebite/shared/` | Credentials per source |
 | Baked into | The release image ([docker/](../docker/README.md)) | A change needs a new release to reach production |

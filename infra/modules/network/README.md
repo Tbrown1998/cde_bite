@@ -1,10 +1,10 @@
-# infra/network
+# infra/modules/network
 
 **In one sentence:** My private network in Frankfurt, where nothing can connect in and everything going out leaves from one fixed IP.
 
-<p align="center"><img src="../../docs/diagrams/gif/private_network.gif" alt="VPC, subnets, NAT, fixed IP, no way in" width="100%"></p>
+<p align="center"><img src="../../../docs/diagrams/gif/private_network.gif" alt="VPC, subnets, NAT, fixed IP, no way in" width="100%"></p>
 
-<sub>Still picture: [PNG](../../docs/diagrams/png/private_network.png) · Source: [private_network.mmd](../../docs/diagrams/src/private_network.mmd) · [How to read my diagrams](../../docs/diagrams/README.md#how-to-read-my-diagrams)</sub>
+<sub>Still picture: [PNG](../../../docs/diagrams/png/private_network.png) · Source: [private_network.mmd](../../../docs/diagrams/src/private_network.mmd) · [How to read my diagrams](../../../docs/diagrams/README.md#how-to-read-my-diagrams)</sub>
 
 How to read it:
 
@@ -53,10 +53,7 @@ Two flow logs write Parquet files, partitioned by hour, to the `cdebite-flow-log
 
 ## Proving it
 
-```bash
-bash scripts/probe-network.sh   # throwaway t4g.nano: no public IP, egress IP = my Elastic IP, S3 reachable
-bash scripts/check-network.sh   # every rule above, the CI permissions, no drift, cost right now
-```
+CI plans `infra/aws` on every pull request and every Monday. A plan with no changes means AWS still matches this code.
 
 ## What CI may change
 
@@ -66,18 +63,18 @@ The apply role's `stack-network` policy can build everything here and switch the
 
 | Direction | Folder or system | What passes |
 |---|---|---|
-| Read by | [infra/storage](../storage/README.md) | The S3 endpoint ID for bucket policies |
-| Read by | [infra/snowflake](../snowflake/README.md) | The Elastic IP for the network policy |
-| Read by | [infra/host](../host/README.md) | Subnet and security group for the server |
-| Reads | [infra/runtime.json](../README.md) | Whether the NAT gateway exists |
+| Read by | [infra/modules/storage](../storage/README.md) | The S3 endpoint ID for bucket policies |
+| Read by | [infra/snowflake](../../snowflake/README.md) | The Elastic IP for the network policy |
+| Read by | [infra/modules/host](../host/README.md) | Subnet and security group for the server |
+| Reads | [infra/runtime.json](../../README.md) | Whether the NAT gateway exists |
 
 ## When it breaks
 
 | Symptom | Likely cause | Confirm | Fix |
 |---|---|---|---|
 | Everything times out going out | Runtime off, NAT gateway gone | `aws ec2 describe-nat-gateways --region eu-central-1` | Runtime on through a pull request |
-| Snowflake refuses the server's IP | Egress isn't the Elastic IP | `bash scripts/probe-network.sh` | Re-apply this stack; check the NAT has the EIP |
-| Server's S3 requests denied | Not routed through the endpoint | `bash scripts/check-network.sh` | Re-apply; both route tables need the endpoint |
+| Snowflake refuses the server's IP | Egress isn't the Elastic IP | `aws ec2 describe-nat-gateways --filter Name=tag:Project,Values=cdebite` shows the NAT and its address | Re-apply `infra/aws`; check the NAT has the EIP |
+| Server's S3 requests denied | Not routed through the endpoint | `aws ec2 describe-route-tables --filters Name=tag:Project,Values=cdebite` | Re-apply `infra/aws`; both route tables need the endpoint |
 | CI apply refused deleting something | On purpose: CI can't delete the VPC, subnets, IGW, EIP | Apply log | Do it from my laptop, deliberately |
 
-Full networking picture, with allowlists and how I reach the server: [docs/networking.md](../../docs/networking.md).
+Full networking picture, with allowlists and how I reach the server: [docs/networking.md](../../../docs/networking.md).

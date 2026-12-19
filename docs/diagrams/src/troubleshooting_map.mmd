@@ -10,14 +10,14 @@ flowchart LR
   A6["Budget email"]
 
   Q1{"Which task?"}
-  E["*.extract: source down,<br/>secret expired, network<br/>-> extract/ and networking"]
-  L["*.load: Snowflake sign-in,<br/>bad file, stage<br/>-> load/ and infra/snowflake"]
+  E["*.extract: source down,<br/>secret expired, network<br/>-> pipeline/extract and networking"]
+  L["*.load: Snowflake sign-in,<br/>bad file, stage<br/>-> pipeline/load and infra/snowflake"]
   D["dbt.*: a test or model<br/>-> dbt/ and TEST_FAILURES"]
-  H["Is the host running?<br/>airflow-host.sh status<br/>-> infra/host"]
+  H["Is the host running?<br/>airflow-host.sh status<br/>-> infra/modules/host"]
   F["A load failed earlier, or<br/>the source stopped updating<br/>-> load/ then extract/"]
   G["Gold kept yesterday's version<br/>after a failed test<br/>-> dbt/, PIPELINE_RUNS"]
   C["Which check is red?<br/>-> .github/ and ci-cd.md"]
-  R["Runtime left on?<br/>-> infra/account, runtime.json"]
+  R["Runtime left on?<br/>-> infra/modules/account, runtime.json"]
 
   Q0 --> A1 --> Q1
   Q1 --> E

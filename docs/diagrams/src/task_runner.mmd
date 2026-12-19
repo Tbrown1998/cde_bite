@@ -6,7 +6,7 @@ flowchart LR
     RUN["orchestration/runner.py<br/>builds the command,<br/>reads the JSON result"]
   end
   subgraph PV["/opt/pipeline-venv"]
-    CLI["python -m extract run supabase --tables orders --json<br/>python -m load run supabase --tables orders --json<br/>python -m orchestration audit-start / audit-finish / alert-task"]
+    CLI["python -m pipeline.extract run supabase --tables orders --json<br/>python -m pipeline.load run supabase --tables orders --json<br/>python -m pipeline.orchestration audit-start / audit-finish / alert-task"]
   end
   subgraph DV["/opt/dbt-venv"]
     DBTC["dbt build / dbt source freshness"]

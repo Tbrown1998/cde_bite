@@ -6,7 +6,7 @@ flowchart LR
     ROLE["IAM role<br/>cdebite-snowflake-landing<br/>read landing only,<br/>needs my external ID"]
   end
   subgraph HOST["Airflow host"]
-    LOADER["load task<br/>python -m load run SOURCE<br/>signs in as LOADER,<br/>no password"]
+    LOADER["load task<br/>python -m pipeline.load run SOURCE<br/>signs in as LOADER,<br/>no password"]
   end
   subgraph SF["Snowflake: CDEBITE_RAW"]
     direction TB

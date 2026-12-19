@@ -39,14 +39,14 @@ Laptop only: CI has no Google credentials.
 
 | Direction | Folder or system | What passes |
 |---|---|---|
-| Used by | [extract/](../../extract/README.md) Sheets pipeline | The service account's key (from SSM) |
+| Used by | [pipeline/extract/](../../pipeline/extract/README.md) Sheets pipeline | The service account's key (from SSM) |
 | Key stored in | AWS SSM `/cdebite/shared/google/` | The key and the sheet IDs |
-| Listed in | [config/sources.yml](../../config/README.md) | Source `sheets`, four tables |
+| Listed in | [pipeline/sources.yml](../../pipeline/sources.md) | Source `sheets`, four tables |
 
 ## When it breaks
 
 | Symptom | Likely cause | Confirm | Fix |
 |---|---|---|---|
-| Sheets extract fails with `403` | A sheet isn't shared with the service account | `bash scripts/check-accounts.sh` (Sheets line) | Share the sheet with the `terraform output` address as Viewer |
+| Sheets extract fails with `403` | A sheet isn't shared with the service account | The extract task log names the sheet | Share the sheet with the `terraform output` address as Viewer |
 | `invalid_grant` or `Invalid JWT` | The key was deleted or disabled in Google | Google console, service account, Keys | Make a new key, save it to SSM, delete the old one |
 | `API has not been used in project` | An API was switched off | `gcloud services list --project <id>` | `terraform apply` here |

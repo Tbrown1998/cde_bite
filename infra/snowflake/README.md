@@ -31,7 +31,7 @@ My Snowflake account runs on AWS in eu-central-1, the same region as everything 
 | Service user | `CI_DBT` | Workload identity (AWS role `cdebite-github-dbt`, pull requests only), role `CI_TRANSFORMER`, no secondary roles, no network policy (GitHub's addresses change) |
 | Network policy | `AIRFLOW_HOST_ONLY` | Allows only rule `CDEBITE_ADMIN.NETWORK.AIRFLOW_EGRESS_IP` (my NAT gateway's Elastic IP, read from the network stack) |
 | Storage integration | `CDEBITE_LANDING_S3` | Role `cdebite-snowflake-landing`, my external ID from the iam stack, allowed location: the landing bucket only |
-| File format | `CDEBITE_RAW.LANDING.PARQUET_FILES` | Parquet with logical types on, used by the bronze loader (`load/`) for INFER_SCHEMA and COPY INTO; only `LOADER` may use it |
+| File format | `CDEBITE_RAW.LANDING.PARQUET_FILES` | Parquet with logical types on, used by the bronze loader (`pipeline/load/`) for INFER_SCHEMA and COPY INTO; only `LOADER` may use it |
 
 ## Who can do what
 
@@ -80,14 +80,14 @@ The plan user uses the same `TERRAFORM` role as the apply user. Snowflake has no
 - The `CDEBITE_MONTHLY` resource monitor on the whole account: emails at 50 and 75 percent, suspend at 90, suspend immediately at 100. Only ACCOUNTADMIN can create or assign resource monitors.
 
 ```bash
-bash scripts/render-snowflake-bootstrap.sh 30 | clip.exe   # fills in my role ARNs, then paste into Snowsight
+bash infra/snowflake/bootstrap/render-bootstrap.sh 30 | clip.exe   # fills in my role ARNs, then paste into Snowsight
 ```
 
 ## The landing trust, in order
 
-1. This stack creates the integration with the role ARN and external ID from `infra/iam`.
+1. This stack creates the integration with the role ARN and external ID from `infra/modules/iam`.
 2. `terraform output storage_aws_iam_user_arn` shows the AWS user Snowflake made for my account.
-3. That value goes into `snowflake_iam_user_arn` in `infra/iam/terraform.tfvars`, so the landing role trusts only that user, and only with my external ID.
+3. That value goes into `snowflake_iam_user_arn` in `infra/aws/terraform.tfvars`, so the landing role trusts only that user, and only with my external ID.
 4. The stage over landing is created after that, and `LIST @CDEBITE_RAW.LANDING.LANDING_FILES` works.
 
 ## Cost
@@ -96,17 +96,15 @@ Nothing here runs all the time. The warehouse bills per second while it's runnin
 
 ## Proving it
 
-```bash
-bash scripts/check-snowflake.sh
-```
+CI plans this root on every pull request and every Monday. A plan with no changes means Snowflake still matches this code.
 
 ## Connects to
 
 | Direction | Folder or system | What passes |
 |---|---|---|
-| Reads | [infra/network](../network/README.md) | The Elastic IP for the network rule |
-| Reads | [infra/storage](../storage/README.md), [infra/iam](../iam/README.md) | Landing bucket, landing role, external ID |
-| Used by | [load/](../../load/README.md) | `LOADER`, the stage, the file format |
+| Reads | [infra/modules/network](../modules/network/README.md) | The Elastic IP for the network rule |
+| Reads | [infra/modules/storage](../modules/storage/README.md), [infra/modules/iam](../modules/iam/README.md) | Landing bucket, landing role, external ID |
+| Used by | [pipeline/load/](../../pipeline/load/README.md) | `LOADER`, the stage, the file format |
 | Used by | [dbt/](../../dbt/README.md) | `TRANSFORMER`, `CI_TRANSFORMER` |
 | Used by | Power BI | `REPORTER` |
 
@@ -118,4 +116,4 @@ bash scripts/check-snowflake.sh
 | Network policy refuses `AIRFLOW_HOST` | Sign-in came from another IP | `select * from table(information_schema.login_history())` | See [networking](../../docs/networking.md#when-it-breaks) |
 | Warehouse suspended mid-month | Resource monitor hit its quota | `SHOW RESOURCE MONITORS` | Raise the quota in `bootstrap.sql` (ACCOUNTADMIN) or wait for the month |
 | Grant missing on a new table | Future grants only cover new objects in managed schemas from this stack | `SHOW GRANTS ON TABLE ...` | Re-apply this stack |
-| CI plan fails to sign in | CI user's role mapping changed | Plan log | Re-run `scripts/render-snowflake-bootstrap.sh` and fix in Snowsight |
+| CI plan fails to sign in | CI user's role mapping changed | Plan log | Re-run `infra/snowflake/bootstrap/render-bootstrap.sh` and fix in Snowsight |

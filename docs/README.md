@@ -8,7 +8,7 @@ The pages that span more than one folder. Each folder's own README covers just t
 | [networking.md](networking.md) | Something can't connect, or I want to know what can reach what |
 | [security.md](security.md) | I want to know who can sign in to what, and with which permissions |
 | [ci-cd.md](ci-cd.md) | A pull request is blocked, or I want to know how a change reaches production |
-| [operations.md](operations.md) | Alerts, failure drills, and the recovery runbook |
+| [operations.md](operations.md) | Alerts, the failure tests I ran, and the recovery runbook |
 | [troubleshooting.md](troubleshooting.md) | Something is broken and I need to find which layer |
 | [data-model.md](data-model.md) | The gold star schema, its grains, keys and every business rule |
 | [source-profile.md](source-profile.md) | What the source data looked like before I wrote any code |

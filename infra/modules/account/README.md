@@ -1,10 +1,10 @@
-# infra/account
+# infra/modules/account
 
 **In one sentence:** Account-wide guardrails that cost nothing: no public buckets anywhere, every disk encrypted, a scanner for anything shared outside the account, cost tags, and a 15 USD monthly budget that emails me.
 
-<p align="center"><img src="../../docs/diagrams/png/cost_guardrails.png" alt="What costs money, when, and what stops it running away" width="100%"></p>
+<p align="center"><img src="../../../docs/diagrams/png/cost_guardrails.png" alt="What costs money, when, and what stops it running away" width="100%"></p>
 
-<sub>Still picture: [PNG](../../docs/diagrams/png/cost_guardrails.png) · Source: [cost_guardrails.mmd](../../docs/diagrams/src/cost_guardrails.mmd) · [How to read my diagrams](../../docs/diagrams/README.md#how-to-read-my-diagrams)</sub>
+<sub>Still picture: [PNG](../../../docs/diagrams/png/cost_guardrails.png) · Source: [cost_guardrails.mmd](../../../docs/diagrams/src/cost_guardrails.mmd) · [How to read my diagrams](../../../docs/diagrams/README.md#how-to-read-my-diagrams)</sub>
 
 How to read it:
 
@@ -34,7 +34,7 @@ aws sns subscribe --region eu-central-1 --protocol email --notification-endpoint
   --topic-arn "$(aws sns list-topics --region eu-central-1 --query 'Topics[?ends_with(TopicArn, `:cdebite-budget-alerts`)].TopicArn' --output text)"
 ```
 
-`bash scripts/review-security.sh` shows whether the subscription is confirmed, plus this month's spend.
+`aws sns list-subscriptions-by-topic --topic-arn <topic ARN>` shows whether the subscription is confirmed.
 
 ## Connects to
 
@@ -42,13 +42,13 @@ aws sns subscribe --region eu-central-1 --protocol email --notification-endpoint
 |---|---|---|
 | Watches | The whole AWS account | Spend, public access, external sharing |
 | Uses | The tags every stack sets through `default_tags` | Cost per project, environment and component |
-| Applied by | [.github/workflows/terraform.yml](../../.github/README.md) | First in `APPLY_STACKS` |
+| Applied by | [.github/workflows/terraform.yml](../../../.github/README.md) | As part of `infra/aws` |
 
 ## When it breaks
 
 | Symptom | Likely cause | Confirm | Fix |
 |---|---|---|---|
-| No budget emails ever | Subscription never confirmed | `bash scripts/review-security.sh` (budget line) | Subscribe again and click the link |
+| No budget emails ever | Subscription never confirmed | `aws sns list-subscriptions-by-topic --topic-arn <topic ARN>` | Subscribe again and click the link |
 | Budget email arrives | Spend is climbing | Cost Explorer, grouped by `Component` | Usually the runtime was left on: set `runtime_enabled` to false in a PR |
-| Access Analyzer finding | Something is shared outside the account | `bash scripts/review-security.sh` | Expected ones (GitHub OIDC, Snowflake) are listed as OK; anything else, remove the sharing |
+| Access Analyzer finding | Something is shared outside the account | IAM Access Analyzer in the console lists each finding | Expected ones: GitHub OIDC and Snowflake. Anything else, remove the sharing |
 | A bucket refuses a public policy | On purpose | | Nothing in this project should be public |

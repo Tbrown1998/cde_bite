@@ -45,30 +45,29 @@ Numbers on arrows give the order things happen in.
 | [daily_run](gif/daily_run.gif) | One nightly run, step by step | Root README |
 | [where_it_runs](png/where_it_runs.png) | The same image on my laptop, the server, any machine | Root README, run-the-published-image |
 | [troubleshooting_map](png/troubleshooting_map.png) | From a symptom to the layer to check | Root README, troubleshooting |
-| [source_registry](gif/source_registry.gif) | `sources.yml` and everything that reads it | config/ |
-| [extraction](gif/extraction.gif) | How dlt reads each source and writes landing | extract/ |
-| [landing_layout](png/landing_layout.png) | Folders and files inside the landing bucket | extract/, infra/storage |
-| [bronze_load](gif/bronze_load.gif) | Landing file to bronze row, with the file record | load/ |
+| [source_registry](gif/source_registry.gif) | `sources.yml` and everything that reads it | pipeline/ |
+| [extraction](gif/extraction.gif) | How dlt reads each source and writes landing | pipeline/extract/ |
+| [landing_layout](png/landing_layout.png) | Folders and files inside the landing bucket | pipeline/extract/, infra/modules/storage |
+| [bronze_load](gif/bronze_load.gif) | Landing file to bronze row, with the file record | pipeline/load/ |
 | [dbt_layers](gif/dbt_layers.gif) | Bronze to silver to gold, tests at every hop | dbt/ |
 | [gold_star_schema](png/gold_star_schema.png) | The gold tables and their keys | dbt/, data-model |
 | [data_quality](gif/data_quality.gif) | Where bad data is caught and what happens to it | dbt/, operations |
 | [daily_dag](gif/daily_dag.gif) | The Airflow DAG, grouped | airflow/ |
 | [retries_and_alerts](gif/retries_and_alerts.gif) | What happens when a task fails | airflow/, operations |
-| [task_runner](gif/task_runner.gif) | How one Airflow task runs a pipeline command | orchestration/ |
+| [task_runner](gif/task_runner.gif) | How one Airflow task runs a pipeline command | pipeline/orchestration/ |
 | [image_layout](png/image_layout.png) | Inside the Docker image, and the Compose services | docker/ |
 | [terraform_stacks](png/terraform_stacks.png) | Every Terraform stack and the order they apply in | infra/ |
-| [private_network](gif/private_network.gif) | VPC, subnets, NAT, fixed IP, no way in | networking, infra/network |
+| [private_network](gif/private_network.gif) | VPC, subnets, NAT, fixed IP, no way in | networking, infra/modules/network |
 | [allowlists](gif/allowlists.gif) | Snowflake accepts my pipeline only from my fixed IP | networking, infra/snowflake |
-| [reaching_the_host](gif/reaching_the_host.gif) | How I reach the server with no open port | networking, infra/host |
-| [storage_and_keys](png/storage_and_keys.png) | Buckets, disk, registry, secrets, one key | infra/storage |
-| [aws_roles](png/aws_roles.png) | Every AWS role and who may use it | security, infra/iam |
+| [reaching_the_host](gif/reaching_the_host.gif) | How I reach the server with no open port | networking, infra/modules/host |
+| [storage_and_keys](png/storage_and_keys.png) | Buckets, disk, registry, secrets, one key | infra/modules/storage |
+| [aws_roles](png/aws_roles.png) | Every AWS role and who may use it | security, infra/modules/iam |
 | [sign_in_map](gif/sign_in_map.gif) | Every sign-in, none with a stored key | security |
 | [snowflake_layout](png/snowflake_layout.png) | Databases, roles, users, warehouse | infra/snowflake |
-| [host_lifecycle](gif/host_lifecycle.gif) | Boot, run, stop, replace; the disk survives | infra/host |
+| [host_lifecycle](gif/host_lifecycle.gif) | Boot, run, stop, replace; the disk survives | infra/modules/host |
 | [commit_to_production](gif/commit_to_production.gif) | A change from commit to AWS | ci-cd, .github/ |
 | [image_release](gif/image_release.gif) | A merged change to the image in production | ci-cd, docker/ |
-| [cost_guardrails](png/cost_guardrails.png) | What costs money and what caps it | infra/account |
-| [checks_map](png/checks_map.png) | Which script proves which layer | scripts/ |
+| [cost_guardrails](png/cost_guardrails.png) | What costs money and what caps it | infra/modules/account |
 | [scaling_to_production](png/scaling_to_production.png) | Today versus at scale | scaling-to-production |
 
 ## Changing a diagram
@@ -78,19 +77,19 @@ Numbers on arrows give the order things happen in.
 2. Redraw it:
 
    ```bash
-   bash scripts/render-diagrams.sh            # only sources that changed
-   bash scripts/render-diagrams.sh --all      # everything (after a theme change)
-   bash scripts/render-diagrams.sh daily_run  # just one
+   bash docs/diagrams/render/render-diagrams.sh            # only sources that changed
+   bash docs/diagrams/render/render-diagrams.sh --all      # everything (after a theme change)
+   bash docs/diagrams/render/render-diagrams.sh daily_run  # just one
    ```
 
 3. Commit the source and its pictures together. Pre-commit (and CI) run
-   `scripts/check_diagrams.py`, which fails if a source changed but its pictures didn't.
+   `docs/diagrams/render/check_diagrams.py`, which fails if a source changed but its pictures didn't.
 
 A new diagram is a new `.mmd` file; the renderer picks it up by itself.
 
 ### How the renderer works
 
-`scripts/render-diagrams.sh` builds a small image (Playwright's Chromium with Mermaid) and
+`docs/diagrams/render/render-diagrams.sh` builds a small image (Playwright's Chromium with Mermaid) and
 runs `render/render.mjs` in it, so the only thing my machine needs is Docker:
 
 1. Load Mermaid and two logo packs ([Iconify](https://icon-sets.iconify.design/) `logos` and

@@ -8,7 +8,7 @@ My pipeline runs in a private network in Frankfurt. Three rules hold everywhere:
    two ports only: 443 (HTTPS) and 5432 (Postgres).
 3. **S3 traffic never leaves AWS.** It goes through a free gateway endpoint inside my network.
 
-The Terraform is in [infra/network](../infra/network/README.md). Words like VPC, subnet and
+The Terraform is in [infra/modules/network](../infra/modules/network/README.md). Words like VPC, subnet and
 NAT are in the [glossary](glossary.md).
 
 ## The network
@@ -78,7 +78,7 @@ bash scripts/airflow-host.sh tunnel   # Airflow UI on http://localhost:8080
 bash scripts/airflow-host.sh shell    # a shell on the server
 ```
 
-Both need the Session Manager plugin for the AWS CLI ([install steps](../infra/host/README.md#operating-it)).
+Both need the Session Manager plugin for the AWS CLI ([install steps](../infra/modules/host/README.md#operating-it)).
 
 ## The runtime switch
 
@@ -88,19 +88,17 @@ stay, so switching back on gives the same addresses and the same allowlist.
 
 ## Proving it
 
-```bash
-bash scripts/probe-network.sh      # a throwaway t4g.nano: no public IP, egress IP = my Elastic IP
-bash scripts/check-network.sh      # every rule above, CI permissions, no drift, cost
-uv run python scripts/review_flow_logs.py --hours 6   # every host my network reached, and who knocked
-```
+- CI plans `infra/aws` on every pull request and every Monday: no changes means the network still matches this page.
+- The VPC flow logs in S3 show every connection the network made, and anything that knocked on the Elastic IP.
+- Snowflake's login history shows every Airflow sign-in coming from the Elastic IP.
 
 ## When it breaks
 
 | Symptom | Likely cause | Confirm | Fix |
 |---|---|---|---|
 | Every extract fails with a timeout | Runtime off, or NAT gateway missing | `cat infra/runtime.json`; `aws ec2 describe-nat-gateways --region eu-central-1` | Switch the runtime on through a pull request |
-| Snowflake: "IP not allowed" or network policy error | Traffic left from a different IP | `bash scripts/check-network.sh` shows the egress IP | Make sure the server is in `cdebite-private-a` and the Elastic IP is attached to the NAT |
-| S3 "Access Denied" from the server | Request didn't come through the S3 endpoint (bucket policy demands it) | `bash scripts/check-network.sh` checks the endpoint routes | Re-apply `infra/network`; check both route tables have the endpoint |
+| Snowflake: "IP not allowed" or network policy error | Traffic left from a different IP | `aws ec2 describe-nat-gateways --filter Name=tag:Project,Values=cdebite` shows the egress IP | Make sure the server is in `cdebite-private-a` and the Elastic IP is attached to the NAT |
+| S3 "Access Denied" from the server | Request didn't come through the S3 endpoint (bucket policy demands it) | `aws ec2 describe-route-tables --filters Name=tag:Project,Values=cdebite` | Re-apply `infra/aws`; check both route tables have the endpoint |
 | `airflow-host.sh tunnel` hangs | Session Manager plugin missing, or the SSM agent can't reach out | `bash scripts/airflow-host.sh status` shows the agent | Install the plugin; if the agent is offline, check the NAT gateway exists |
 | Supabase extract: "connection refused" or banned | The pooler banned the IP after failed logins | Supabase dashboard, or retry later | Fix the password in Parameter Store, wait for the ban to lift |
 

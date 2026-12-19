@@ -1,8 +1,7 @@
 # Source profile
 
-I profiled all 12 source entities on 11 Dec 2026 with the notebooks in
-[analysis/profiling](../analysis/profiling/README.md), before writing any extract or dbt code.
-Row counts at that moment are in [snapshot.json](../analysis/profiling/snapshot.json).
+I profiled all 12 source entities on 11 Dec 2026 with DuckDB notebooks, before writing any
+extract or dbt code. This page keeps what I found; the notebooks stay in the repo's history.
 
 The short version: the data is small (about 30 MB, one month), static, and clean at the key
 level. The grime sits in phone formats, promo code casing, sheet timestamps and refund order IDs,
@@ -138,8 +137,7 @@ operations staff type them, and convert to UTC in silver.
 No. All 12 sources are static: orders stop on 1 Nov, the S3 files were written once on 25 Nov,
 restaurants last changed on 11 Nov, and the brief calls the sheets static. The pipeline still runs
 incrementally, so a rerun loads nothing new and it behaves correctly if the sources ever start
-moving. `bash scripts/check-source-profile.sh` compares live counts with the snapshot and
-reports any change.
+moving.
 
 ## Decisions
 

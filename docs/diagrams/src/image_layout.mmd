@@ -5,7 +5,7 @@ flowchart TB
     A["Airflow's Python<br/>Airflow 3.4.1 + Cosmos<br/>(orchestration only)"]
     P["/opt/pipeline-venv<br/>dlt, Snowflake connector, boto3<br/>my extract/, load/, orchestration/"]
     D["/opt/dbt-venv<br/>dbt-core 1.12, dbt-snowflake<br/>my dbt/ project, packages, manifest"]
-    F["Also carried: DAG file,<br/>config/sources.yml,<br/>compose files, airflow-local.sh"]
+    F["Also carried: DAG file,<br/>pipeline/sources.yml,<br/>compose files, airflow-local.sh"]
   end
   subgraph COMPOSE["Docker Compose (laptop and production host)"]
     direction LR

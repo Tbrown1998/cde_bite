@@ -68,7 +68,7 @@ New per-stack permissions go in a managed policy `cdebite-ci-stack-<name>`: inli
 
 | Symptom | Likely cause | Confirm | Fix |
 |---|---|---|---|
-| `Not authorized to perform sts:AssumeRoleWithWebIdentity` | The job's branch, event or environment isn't the one the role trusts | `bash scripts/check-ci-oidc.sh` | Run from the right context, or fix the trust here |
+| `Not authorized to perform sts:AssumeRoleWithWebIdentity` | The job's branch, event or environment isn't the one the role trusts | The failed job's log names the role and the token's `sub` | Run from the right context, or fix the trust here |
 | Apply fails with `AccessDenied` on a new resource | The stack's policy lacks that action | The error names the action | Add it here, apply from my laptop, re-run |
 | Apply fails `explicitly denied ... boundary` | The boundary blocks it on purpose | The statement Sid in the error | Do it from my laptop if it really is needed |
 | `LimitExceeded: inline policy size` | The 10,240-character cap | `aws iam list-role-policies --role-name cdebite-github-apply` | Move a stack's policy to a managed `cdebite-ci-stack-<name>` |

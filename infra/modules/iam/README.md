@@ -1,14 +1,14 @@
-# infra/iam
+# infra/modules/iam
 
 **In one sentence:** The two roles my workloads run as, each allowed its own job and refused everything else.
 
-<p align="center"><img src="../../docs/diagrams/png/aws_roles.png" alt="Every AWS role and who may use it" width="100%"></p>
+<p align="center"><img src="../../../docs/diagrams/png/aws_roles.png" alt="Every AWS role and who may use it" width="100%"></p>
 
-<sub>Still picture: [PNG](../../docs/diagrams/png/aws_roles.png) · Source: [aws_roles.mmd](../../docs/diagrams/src/aws_roles.mmd) · [How to read my diagrams](../../docs/diagrams/README.md#how-to-read-my-diagrams)</sub>
+<sub>Still picture: [PNG](../../../docs/diagrams/png/aws_roles.png) · Source: [aws_roles.mmd](../../../docs/diagrams/src/aws_roles.mmd) · [How to read my diagrams](../../../docs/diagrams/README.md#how-to-read-my-diagrams)</sub>
 
 How to read it:
 
-- Left: who uses each role. Orange box: the two workload roles here, capped by `cdebite-workload-boundary`. Purple box: the CI roles from [infra/ci](../ci/README.md).
+- Left: who uses each role. Orange box: the two workload roles here, capped by `cdebite-workload-boundary`. Purple box: the CI roles from [infra/ci](../../ci/README.md).
 
 | Role | Used by | Can | Can't |
 |---|---|---|---|
@@ -29,14 +29,14 @@ The bootcamp's S3 bucket is in another AWS account and its bucket policy doesn't
    - `kms:EncryptionContext:aws:s3:arn`: the key only works for the named buckets.
    - `aws:ResourceTag/Component`: the host attaches only the Airflow volume, only to an Airflow instance.
 2. The `cdebite-workload-boundary` permissions boundary (from `infra/ci`) caps every role here: read, add and decrypt only, Frankfurt only, no IAM, no deletes.
-3. The bucket policies in `infra/storage` refuse the host role outside my VPC and refuse landing deletes from anyone but my admin role.
+3. The bucket policies in `infra/modules/storage` refuse the host role outside my VPC and refuse landing deletes from anyone but my admin role.
 
 No AWS managed policies. `AmazonSSMManagedInstanceCore` grants `ssm:GetParameter` on every parameter, so the Session Manager permissions are a copy of it without those two actions.
 
 ## The Snowflake trust
 
 - The external ID is generated here (`random_uuid`) and given to Snowflake as `STORAGE_AWS_EXTERNAL_ID`, so recreating the integration doesn't change the trust policy.
-- The role trusts only Snowflake's AWS user for my account (`snowflake_iam_user_arn` in `terraform.tfvars`), and only with my external ID. Snowflake creates that user once per account, so the value stays the same when the integration is recreated. Before it was set, the role trusted only my own account.
+- The role trusts only Snowflake's AWS user for my account (`snowflake_iam_user_arn` in `infra/aws/terraform.tfvars`), and only with my external ID. Snowflake creates that user once per account, so the value stays the same when the integration is recreated. Before it was set, the role trusted only my own account.
 - `infra/snowflake` outputs the value as `storage_aws_iam_user_arn` (the same as `STORAGE_AWS_IAM_USER_ARN` in `DESC INTEGRATION`).
 
 ```bash
@@ -50,23 +50,21 @@ The apply role's `stack-iam` policy can create and change roles and instance pro
 
 ## Proving it
 
-```bash
-bash scripts/check-storage-and-roles.sh   # each role allowed its job and denied the rest, in the IAM policy simulator
-```
+CI plans `infra/aws` on every pull request and every Monday. A plan with no changes means AWS still matches this code.
 
 ## Connects to
 
 | Direction | Folder or system | What passes |
 |---|---|---|
-| Reads | [infra/storage](../storage/README.md) | Bucket, key, volume and ECR ARNs |
-| Read by | [infra/snowflake](../snowflake/README.md) | Landing role ARN and external ID |
-| Read by | [infra/host](../host/README.md) | The instance profile |
-| Capped by | [infra/ci](../ci/README.md) | `cdebite-workload-boundary` |
+| Reads | [infra/modules/storage](../storage/README.md) | Bucket, key, volume and ECR ARNs |
+| Read by | [infra/snowflake](../../snowflake/README.md) | Landing role ARN and external ID |
+| Read by | [infra/modules/host](../host/README.md) | The instance profile |
+| Capped by | [infra/ci](../../ci/README.md) | `cdebite-workload-boundary` |
 
 ## When it breaks
 
 | Symptom | Likely cause | Confirm | Fix |
 |---|---|---|---|
-| Task: `AccessDenied` reading a secret | Secret not in the host role's list, or not on my data key | `bash scripts/check-storage-and-roles.sh` | Add it here; re-save it with `scripts/encrypt-secrets-with-data-key.sh` |
+| Task: `AccessDenied` reading a secret | Secret not in the host role's list, or not on my data key | `aws iam get-role-policy --role-name cdebite-airflow-host --policy-name airflow-host` | Add it here; re-save it with `scripts/encrypt-secrets-with-data-key.sh` |
 | Snowflake can't read landing | Trust policy has the wrong Snowflake user or external ID | `terraform output`, then `DESC INTEGRATION` in Snowflake | Update `snowflake_iam_user_arn` and apply |
 | IAM simulator says explicitDeny for everything | Missing `aws:RequestedRegion` or `aws:PrincipalArn` context | The check script passes them | Use the check script rather than the console simulator |

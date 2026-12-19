@@ -21,7 +21,7 @@ touches AWS. Nobody, me included, can push to `main` directly.
    | `quality-gates` | `quality.yml` | The same hooks pass on every file, the unit tests pass, Cosmos fits Airflow's constraints, the dbt project parses |
    | `secret-scan` | `quality.yml` | gitleaks finds no secret anywhere in the Git history |
    | `terraform-plan` | `terraform.yml` | Every AWS stack plans cleanly; each plan is posted on the PR as a comment |
-   | `image-build` | `image.yml` | The image builds for amd64 and passes `scripts/ci/check-image.sh` (skipped in seconds if nothing the image uses changed) |
+   | `image-build` | `image.yml` | The image builds for amd64 and passes `.github/scripts/check-image.sh` (skipped in seconds if nothing the image uses changed) |
    | `dbt-pr-build` | `dbt.yml` | Changed dbt models and everything downstream build and pass their tests on real data in `CDEBITE_CI.PR_<number>_*` |
 
 4. **Merge.** Squash only, once all five are green. The PR's dbt schemas are dropped
@@ -42,7 +42,7 @@ touches AWS. Nobody, me included, can push to `main` directly.
 <sub>Source: [image_release.mmd](diagrams/src/image_release.mmd)</sub>
 
 The image tag is the first 12 characters of the merge commit. A second small pull request
-sets `image_tag` in `infra/host/terraform.tfvars`; its apply writes a new launch template
+sets `image_tag` in `infra/aws/terraform.tfvars`; its apply writes a new launch template
 version, and the next server that starts runs it (or `bash scripts/airflow-host.sh roll`
 replaces the running one now). The plan fails if that tag isn't in ECR.
 

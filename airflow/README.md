@@ -19,15 +19,15 @@ One DAG, [`dags/cdebite_daily.py`](dags/cdebite_daily.py), runs my whole pipelin
 02:00 Lisbon time. It runs in my Docker image (see [docker/](../docker/README.md)).
 
 Airflow only orchestrates. Each task starts a command in its own Python environment and keeps the
-command's JSON result: `python -m extract`, `python -m load` and `python -m orchestration` from
+command's JSON result: `python -m pipeline.extract`, `python -m pipeline.load` and `python -m pipeline.orchestration` from
 `/opt/pipeline-venv`, and `dbt` from `/opt/dbt-venv`. Airflow's own Python has only Airflow and
 Cosmos, so the DAG file says what runs, in what order and with which retries, and nothing else.
-[`orchestration/runner.py`](../orchestration/runner.py) is the small bridge that starts the
+[`pipeline/orchestration/runner.py`](../pipeline/orchestration/runner.py) is the small bridge that starts the
 commands.
 
 ```text
 start_run (setup)
-   ├─ supabase                        one group per source in config/sources.yml
+   ├─ supabase                        one group per source in pipeline/sources.yml
    │    ├─ users                      one group per table
    │    │    extract -> new_rows ─┬─> load          (COPY INTO -> CDEBITE_RAW.BRONZE)
    │    │                         └─> nothing_new   (no new rows: skip the load)
@@ -52,10 +52,9 @@ start_run (setup)
 | `dbt.*` | Cosmos runs one `dbt build` (the `dbt_producer_watcher` task) and each model and test task follows its own result | A failed model or test retries once on its own |
 | `finish_run` | Writes the final status, failed tasks, rows and freshness to the audit row and posts the run summary to Slack | Doesn't change the run's state (teardown) |
 
-A run triggered with the `drill` param (`bad_credential`, `stale_data` or `failing_test`)
-breaks one thing on purpose to prove the table above; `fail_extract_of` fails one extract at
-once. Normal runs leave both empty. The drills and what each must show are in
-[docs/operations.md](../docs/operations.md#failure-drills).
+A run triggered with the `fail_extract_of` param fails that one extract at once, to show an
+alert end to end. Normal runs leave it empty. The failure tests I ran before launch are in
+[docs/operations.md](../docs/operations.md#failure-tests).
 
 ## Choices
 
@@ -64,7 +63,7 @@ once. Normal runs leave both empty. The drills and what each must show are in
   dlt or the connector without waiting for Airflow's constraints, and run any task by hand with
   the same command.
 - **A task per table.** A failed table retries on its own and its alert names the table, while the
-  other tables carry on. Adding a table or a source to `config/sources.yml` adds its tasks the
+  other tables carry on. Adding a table or a source to `pipeline/sources.yml` adds its tasks the
   next time the DAG file is parsed, with no DAG change.
 - **A pool per source, one slot each.** The tables of a source share one dlt pipeline and its state
   file, so two of them extracting at once could overwrite each other's state. The pool runs a
@@ -86,7 +85,7 @@ once. Normal runs leave both empty. The drills and what each must show are in
   red. The webhook URL is read from SSM when a message is sent. Posting never fails a task.
 - **Safe to run again.** dlt only extracts what's new (its state is in landing), COPY never loads a
   file twice, and the gold facts merge on `_changed_at`. A second run on the same day leaves every
-  gold table as it was (`scripts/check-airflow-dag.sh --full` proves it).
+  gold table as it was.
 - **One run at a time, no catchup.** Two runs at once would race on dlt's state and the facts. A
   missed day isn't replayed on its own: the next run picks up everything since the last one.
 
@@ -100,26 +99,26 @@ bash scripts/airflow-local.sh airflow dags unpause cdebite_daily   # a paused DA
 bash scripts/airflow-local.sh airflow dags trigger cdebite_daily
 ```
 
-Checks, smallest first:
+To check the image the same way CI does (Airflow version, the three environments, the DAG
+parses with a task per table and per dbt node):
 
 ```bash
-bash scripts/check-airflow-dag.sh            # quick: image, containers, DAG shape (a few minutes)
-bash scripts/check-airflow-dag.sh --smoke    # + one sheet extracted and loaded, dbt signs in (about 2 more)
-bash scripts/check-airflow-dag.sh --full     # + two full runs and a failure drill (45 to 60 more)
+docker compose -f docker/compose.yaml build
+bash .github/scripts/check-image.sh cdebite-airflow:local
 ```
 
 Any single task can also run by hand inside the stack, with the same command Airflow uses:
 
 ```bash
 bash scripts/airflow-local.sh compose exec -w /opt/cde_bite airflow-scheduler \
-  /opt/pipeline-venv/bin/python -m extract run sheets --tables marketing_campaigns_promos --json
+  /opt/pipeline-venv/bin/python -m pipeline.extract run sheets --tables marketing_campaigns_promos --json
 ```
 
 On my laptop the DAG starts paused and `DBT_TARGET=dev` builds my own dev schemas. On the EC2
-host it starts unpaused and builds `prod` (see [infra/host](../infra/host/README.md)). AWS credentials come from my SSO session and expire with it: after `aws sso login`, run
+host it starts unpaused and builds `prod` (see [infra/modules/host](../infra/modules/host/README.md)). AWS credentials come from my SSO session and expire with it: after `aws sso login`, run
 `bash scripts/airflow-local.sh refresh-aws`.
 
-Failure drill: trigger with `{"fail_extract_of": "sheets.marketing_campaigns_promos"}`. That one
+To see an alert: trigger with `{"fail_extract_of": "sheets.marketing_campaigns_promos"}`. That one
 extract fails at once (no retries), the other tables still load, dbt never starts, Slack gets the
 alert and the red summary, and the audit row says FAILED with that one task.
 
@@ -135,12 +134,12 @@ alert and the red summary, and the audit row says FAILED with that one task.
 
 | Direction | Folder or system | What passes |
 |---|---|---|
-| Reads | [config/sources.yml](../config/README.md) | Which task groups and tasks to draw |
-| Runs | [orchestration/runner.py](../orchestration/README.md) | Every task's command, in its own environment |
-| Runs | [extract/](../extract/README.md), [load/](../load/README.md), [dbt/](../dbt/README.md) | The pipeline's steps |
+| Reads | [pipeline/sources.yml](../pipeline/sources.md) | Which task groups and tasks to draw |
+| Runs | [orchestration/runner.py](../pipeline/orchestration/README.md) | Every task's command, in its own environment |
+| Runs | [pipeline/extract/](../pipeline/extract/README.md), [pipeline/load/](../pipeline/load/README.md), [dbt/](../dbt/README.md) | The pipeline's steps |
 | Writes | `CDEBITE_RAW.AUDIT.PIPELINE_RUNS` | One row per run |
 | Alerts | Slack `#cdebite-alerts` | Failed tasks, run summaries |
-| Runs inside | [docker/](../docker/README.md) | The image, on my laptop or [the server](../infra/host/README.md) |
+| Runs inside | [docker/](../docker/README.md) | The image, on my laptop or [the server](../infra/modules/host/README.md) |
 
 ## When it breaks
 

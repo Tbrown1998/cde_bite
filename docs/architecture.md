@@ -10,31 +10,31 @@ explaining are in the [glossary](glossary.md); colours and arrows are explained 
 
 | # | Layer | Lives in | One line |
 |---|---|---|---|
-| 1 | [Source registry](#1-source-registry) | `config/` | One list of every source table |
-| 2 | [Extraction](#2-extraction) | `extract/` | Copy what's new from each source into landing |
-| 3 | [Landing](#3-landing) | S3, `infra/storage` | Raw files, kept forever, never changed |
-| 4 | [Bronze](#4-bronze) | `load/`, Snowflake | Each file copied into Snowflake once |
+| 1 | [Source registry](#1-source-registry) | `pipeline/sources.yml` | One list of every source table |
+| 2 | [Extraction](#2-extraction) | `pipeline/extract/` | Copy what's new from each source into landing |
+| 3 | [Landing](#3-landing) | S3, `infra/modules/storage` | Raw files, kept forever, never changed |
+| 4 | [Bronze](#4-bronze) | `pipeline/load/`, Snowflake | Each file copied into Snowflake once |
 | 5 | [Silver and gold](#5-silver-and-gold) | `dbt/` | Cleaned, joined, shaped for reporting, tested |
-| 6 | [Orchestration](#6-orchestration) | `airflow/`, `orchestration/` | Runs it all in order, retries, alerts, audit |
+| 6 | [Orchestration](#6-orchestration) | `airflow/`, `pipeline/orchestration/` | Runs it all in order, retries, alerts, audit |
 | 7 | [The image](#7-the-image) | `docker/` | One image holds all of it |
-| 8 | [The production server](#8-the-production-server) | `infra/host` | One private Spot server that replaces itself |
-| 9 | [Network](#9-network) | `infra/network` | Nothing gets in; everything leaves from one IP |
-| 10 | [Security](#10-security) | `infra/iam`, `infra/ci`, `infra/snowflake` | No stored keys; every role does one job |
+| 8 | [The production server](#8-the-production-server) | `infra/modules/host` | One private Spot server that replaces itself |
+| 9 | [Network](#9-network) | `infra/modules/network` | Nothing gets in; everything leaves from one IP |
+| 10 | [Security](#10-security) | `infra/modules/iam`, `infra/ci`, `infra/snowflake` | No stored keys; every role does one job |
 | 11 | [Delivery](#11-delivery) | `.github/`, `infra/ci`, `infra/github` | Every change checked, reviewed, approved |
 | 12 | [Infrastructure as code](#12-infrastructure-as-code) | `infra/` | Every cloud resource in Terraform |
-| 13 | [Cost and guardrails](#13-cost-and-guardrails) | `infra/account`, `infra/runtime.json` | A switch, a budget, cost tags |
+| 13 | [Cost and guardrails](#13-cost-and-guardrails) | `infra/modules/account`, `infra/runtime.json` | A switch, a budget, cost tags |
 
 ## 1. Source registry
 
 <img src="diagrams/gif/source_registry.gif" alt="sources.yml and everything that reads it" width="100%">
 
-`config/sources.yml` lists every source table once: its name, its key, and how it loads
+`pipeline/sources.yml` lists every source table once: its name, its key, and how it loads
 (only new rows by a timestamp, a full copy every run, or only new files). The extract
 pipelines, the bronze loader, the Airflow DAG and dbt's source list all read it, so adding a
 table there adds its extract, load and Airflow tasks with no other change. A rules file checks
 it on every commit, so a typo fails the pull request instead of the 02:00 run.
 
-Next: [config/README.md](../config/README.md).
+Next: [pipeline/sources.md](../pipeline/sources.md).
 
 ## 2. Extraction
 
@@ -53,7 +53,7 @@ dlt writes Parquet files and keeps its own bookmarks ("state") in the landing bu
 the data, so a brand-new server carries on exactly where the last one stopped. Passwords are
 read from Parameter Store at run time and kept in memory only.
 
-Next: [extract/README.md](../extract/README.md).
+Next: [extract/README.md](../pipeline/extract/README.md).
 
 ## 3. Landing
 
@@ -64,7 +64,7 @@ pipeline can add files but has no permission to delete or change one, and the bu
 deletes from anyone but my admin role. If anything downstream goes wrong, I can rebuild
 everything from landing. Folders are the date the file arrived (UTC).
 
-Next: [infra/storage/README.md](../infra/storage/README.md).
+Next: [infra/modules/storage/README.md](../infra/modules/storage/README.md).
 
 ## 4. Bronze
 
@@ -76,7 +76,7 @@ to `CDEBITE_RAW.BRONZE.<SOURCE>__<TABLE>`, adding the file name, row number and 
 each row. Snowflake remembers every file it loaded, so a retry never duplicates rows. A file it
 can't read is skipped, recorded as `LOAD_FAILED` in `AUDIT.FILE_LOADS`, and tried again next run.
 
-Next: [load/README.md](../load/README.md).
+Next: [load/README.md](../pipeline/load/README.md).
 
 ## 5. Silver and gold
 
@@ -119,7 +119,7 @@ summary always goes out:
 
 <img src="diagrams/gif/retries_and_alerts.gif" alt="Retries and alerts" width="100%">
 
-Next: [airflow/README.md](../airflow/README.md), [orchestration/README.md](../orchestration/README.md),
+Next: [airflow/README.md](../airflow/README.md), [orchestration/README.md](../pipeline/orchestration/README.md),
 [operations.md](operations.md).
 
 ## 7. The image
@@ -141,7 +141,7 @@ discount that AWS can take back with two minutes' notice). If the server disappe
 starts a new one, which re-attaches the same data disk, so Airflow's history survives. On every
 stop it backs Airflow's database up to S3. It exists only while `infra/runtime.json` is on.
 
-Next: [infra/host/README.md](../infra/host/README.md).
+Next: [infra/modules/host/README.md](../infra/modules/host/README.md).
 
 ## 9. Network
 
@@ -152,7 +152,7 @@ can open a connection to it. It reaches the internet only through the NAT gatewa
 fixed IP, on ports 443 and 5432 only. S3 traffic goes through a free gateway endpoint and never
 leaves AWS. I reach the server through AWS Systems Manager, with no open port.
 
-Next: [networking.md](networking.md), [infra/network/README.md](../infra/network/README.md).
+Next: [networking.md](networking.md), [infra/modules/network/README.md](../infra/modules/network/README.md).
 
 ## 10. Security
 
@@ -180,10 +180,11 @@ Next: [ci-cd.md](ci-cd.md), [.github/README.md](../.github/README.md).
 
 <img src="diagrams/png/terraform_stacks.png" alt="Terraform stacks" width="100%">
 
-Every folder under `infra/` is a separate Terraform stack with its own state file in one
-encrypted S3 bucket. Stacks read each other's outputs, so CI applies them in a fixed order.
-Four stacks (bootstrap, ci, github, google) only ever run from my laptop, because they hold
-the state store, CI's own permissions, or credentials CI must never have.
+Every root folder under `infra/` has its own state file in one encrypted S3 bucket. `infra/aws`
+builds everything I run in AWS from five modules, and `infra/snowflake` reads its outputs, so CI
+applies aws, then snowflake. Four roots (bootstrap, ci, github, google) only ever run from my
+laptop, because they hold the state store, CI's own permissions, or credentials CI must never
+have.
 
 Next: [infra/README.md](../infra/README.md).
 
@@ -191,4 +192,4 @@ Next: [infra/README.md](../infra/README.md).
 
 <img src="diagrams/png/cost_guardrails.png" alt="Cost and guardrails" width="100%">
 
-Next: [infra/account/README.md](../infra/account/README.md).
+Next: [infra/modules/account/README.md](../infra/modules/account/README.md).

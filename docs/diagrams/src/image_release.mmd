@@ -4,7 +4,7 @@ flowchart LR
   BUILD["Image workflow<br/>build amd64 and arm64<br/>check each one"]
   ECR[("ECR<br/>cdebite-airflow:COMMIT")]
   HUB[("Docker Hub<br/>tbrown98/cde_bite:COMMIT<br/>and :latest")]
-  TAG["PR: set image_tag<br/>in infra/host/terraform.tfvars"]
+  TAG["PR: set image_tag<br/>in infra/aws/terraform.tfvars"]
   APPLY["CI apply: new<br/>launch template version"]
   NEXT["Next instance runs it<br/>(or airflow-host.sh roll now)"]
 

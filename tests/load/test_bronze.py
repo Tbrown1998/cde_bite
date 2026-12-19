@@ -9,9 +9,9 @@ from typing import Any
 
 import pytest
 
-from extract.registry import load_registry
-from load import bronze
-from load.targets import target_for, targets
+from pipeline.extract.registry import load_registry
+from pipeline.load import bronze
+from pipeline.load.targets import target_for, targets
 
 USERS = target_for("supabase", "users")
 COPY_COLUMNS = [

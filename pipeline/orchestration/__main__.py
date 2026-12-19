@@ -1,12 +1,12 @@
 """Command line for the run audit and Slack alerts. Airflow calls it; it reads JSON on stdin.
 
-    python -m orchestration audit-start   < {"run_id", "dag_id", "run_type", "logical_date",
-                                             "started_at", "dbt_target", "image_version"}
-    python -m orchestration audit-finish  < {"run_id", "dag_id", "started_at", "finished_at",
-                                             "task_states", "extracts", "loads", "freshness",
-                                             "dbt_target", "image_version", "skip_tasks"}
-    python -m orchestration alert-task    < {"dag_id", "task_id", "run_id", "try_number",
-                                             "error", "log_url", "map_label"}
+    python -m pipeline.orchestration audit-start    reads {"run_id", "dag_id", "run_type",
+        "logical_date", "started_at", "dbt_target", "image_version"}
+    python -m pipeline.orchestration audit-finish   reads {"run_id", "dag_id", "started_at",
+        "finished_at", "task_states", "extracts", "loads", "freshness", "dbt_target",
+        "image_version", "skip_tasks"}
+    python -m pipeline.orchestration alert-task     reads {"dag_id", "task_id", "run_id",
+        "try_number", "error", "log_url", "map_label"}
 
 Each prints one JSON line. audit-finish also posts the run summary to Slack. The audit
 signs in to Snowflake as LOADER (workload identity), like the bronze loader.
@@ -21,7 +21,7 @@ import sys
 from datetime import datetime
 from typing import Any
 
-from orchestration import alerts, run_audit
+from pipeline.orchestration import alerts, run_audit
 
 
 def _when(value: str | None) -> datetime | None:
@@ -29,7 +29,7 @@ def _when(value: str | None) -> datetime | None:
 
 
 def audit_start(data: dict[str, Any]) -> dict[str, Any]:
-    from load.connection import connect
+    from pipeline.load.connection import connect
 
     with connect(data["run_id"]) as conn, conn.cursor() as cur:
         run_audit.start(
@@ -46,7 +46,7 @@ def audit_start(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def audit_finish(data: dict[str, Any]) -> dict[str, Any]:
-    from load.connection import connect
+    from pipeline.load.connection import connect
 
     record = run_audit.RunRecord(
         run_id=data["run_id"],
@@ -86,7 +86,7 @@ COMMANDS = {"audit-start": audit_start, "audit-finish": audit_finish, "alert-tas
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        prog="python -m orchestration", description=__doc__.split("\n")[0]
+        prog="python -m pipeline.orchestration", description=__doc__.split("\n")[0]
     )
     parser.add_argument("command", choices=sorted(COMMANDS))
     args = parser.parse_args(argv)

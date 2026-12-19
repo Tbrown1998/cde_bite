@@ -25,12 +25,9 @@ on:
       - ".dockerignore"
       - ".github/workflows/image.yml"
       - "airflow/dags/**"
-      - "config/**"
       - "dbt/**"
       - "docker/**"
-      - "extract/**"
-      - "load/**"
-      - "orchestration/**"
+      - "pipeline/**"
       - "pyproject.toml"
       - "scripts/airflow-local.sh"
       - ".github/scripts/check-image.sh"
@@ -52,8 +49,8 @@ env:
   DOCKERHUB_REPOSITORY: cde_bite
   # The same list as on.push.paths, for the pull request check.
   IMAGE_PATHS: >-
-    .dockerignore .github/workflows/image.yml airflow/dags config dbt docker extract
-    load orchestration pyproject.toml scripts/airflow-local.sh .github/scripts/check-image.sh uv.lock
+    .dockerignore .github/workflows/image.yml airflow/dags dbt docker pipeline
+    pyproject.toml scripts/airflow-local.sh .github/scripts/check-image.sh uv.lock
 
 jobs:
   # ---- Pull requests: does the image still build and pass its checks? ----

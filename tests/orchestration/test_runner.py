@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from orchestration import runner
+from pipeline.orchestration import runner
 
 POOLS = Path(__file__).resolve().parents[2] / "docker" / "pools.json"
 
@@ -72,7 +72,7 @@ def test_read_freshness_groups_dbt_results() -> None:
 def test_alert_task_command_prints_one_json_result(monkeypatch, capsys) -> None:
     import io
 
-    from orchestration import __main__ as cli
+    from pipeline.orchestration import __main__ as cli
 
     monkeypatch.setenv("CDEBITE_SLACK_ALERTS", "off")
     monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps({"task_id": "sheets.x.extract"})))

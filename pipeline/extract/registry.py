@@ -1,6 +1,6 @@
 """The source registry (config/sources.yml): its rules, and loading it.
 
-Run `python -m extract.registry` to check the file. Pre-commit and CI do that on
+Run `python -m pipeline.extract.registry` to check the file. Pre-commit and CI do that on
 every change, so a broken registry never reaches a scheduled run.
 """
 
@@ -13,7 +13,7 @@ from typing import Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-REGISTRY_PATH = Path(__file__).resolve().parents[1] / "config" / "sources.yml"
+REGISTRY_PATH = Path(__file__).resolve().parents[1] / "sources.yml"
 
 Name = Field(pattern=r"^[a-z][a-z0-9_]*$", max_length=63)
 LoadType = Literal["incremental", "full_refresh_append", "new_files"]

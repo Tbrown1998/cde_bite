@@ -54,11 +54,11 @@ repos:
   - repo: local
     hooks:
       - id: source-registry
-        name: Source registry rules (config/sources.yml)
-        entry: python -m extract.registry
+        name: Source registry rules (pipeline/sources.yml)
+        entry: python -m pipeline.extract.registry
         language: python
         additional_dependencies: ["pydantic==2.14.2", "pyyaml==6.0.3"]
-        files: ^(config/sources\.yml|extract/registry\.py)$
+        files: ^pipeline/(sources\.yml|extract/registry\.py)$
         pass_filenames: false
 
   # ---- Diagrams ----

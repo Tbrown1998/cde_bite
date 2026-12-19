@@ -1,9 +1,9 @@
 """Command line for my bronze loader.
 
-    uv run python -m load list
-    uv run python -m load run supabase
-    uv run python -m load run sheets --tables marketing_campaigns_promos
-    uv run python -m load run all --run-id manual__test
+    uv run python -m pipeline.load list
+    uv run python -m pipeline.load run supabase
+    uv run python -m pipeline.load run sheets --tables marketing_campaigns_promos
+    uv run python -m pipeline.load run all --run-id manual__test
 
 Needs AWS credentials that Snowflake maps to a user with the LOADER role, plus
 SNOWFLAKE_ACCOUNT and SNOWFLAKE_USER (from .env on my laptop, from the environment on
@@ -20,9 +20,9 @@ import json
 import sys
 from datetime import UTC, datetime
 
-from extract.registry import Registry, load_registry
-from load.bronze import load_targets
-from load.targets import Target, targets
+from pipeline.extract.registry import Registry, load_registry
+from pipeline.load.bronze import load_targets
+from pipeline.load.targets import Target, targets
 
 
 def default_run_id() -> str:
@@ -46,7 +46,7 @@ def cmd_list(registry: Registry) -> int:
 
 
 def cmd_run(chosen: list[Target], run_id: str, as_json: bool, strict: bool) -> int:
-    from load.connection import connect
+    from pipeline.load.connection import connect
 
     with connect(run_id) as conn, conn.cursor() as cur:
         results = load_targets(cur, chosen, run_id)
@@ -78,7 +78,9 @@ def cmd_run(chosen: list[Target], run_id: str, as_json: bool, strict: bool) -> i
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="python -m load", description=__doc__.split("\n")[0])
+    parser = argparse.ArgumentParser(
+        prog="python -m pipeline.load", description=__doc__.split("\n")[0]
+    )
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("list", help="show which bronze table each registry table loads into")
     run = sub.add_parser("run", help="COPY one source's landing files (or all) into bronze")

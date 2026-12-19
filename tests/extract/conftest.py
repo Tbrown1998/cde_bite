@@ -10,8 +10,8 @@ from pathlib import Path
 
 import pytest
 
-from extract.pipeline import landing_destination
-from extract.registry import Registry, load_registry
+from pipeline.extract.pipeline import landing_destination
+from pipeline.extract.registry import Registry, load_registry
 
 
 @pytest.fixture

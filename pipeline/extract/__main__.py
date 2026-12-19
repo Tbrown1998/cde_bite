@@ -1,8 +1,8 @@
 """Command line for my extract pipelines.
 
-    uv run python -m extract list
-    uv run python -m extract run supabase
-    uv run python -m extract run sheets --tables marketing_campaigns_promos
+    uv run python -m pipeline.extract list
+    uv run python -m pipeline.extract run supabase
+    uv run python -m pipeline.extract run sheets --tables marketing_campaigns_promos
 
 Needs AWS credentials that can read the secrets in SSM and write to landing, and
 LANDING_BUCKET_URL (from .env on my laptop, from the environment on the host).
@@ -18,23 +18,23 @@ from collections.abc import Iterable
 
 from dlt.extract.resource import DltResource
 
-from extract.pipeline import landing_destination, run_source
-from extract.registry import Registry, Source, load_registry
-from extract.secrets import secret_json
+from pipeline.extract.pipeline import landing_destination, run_source
+from pipeline.extract.registry import Registry, Source, load_registry
+from pipeline.extract.secrets import secret_json
 
 
 def build_resources(source: Source, tables: list[str] | None) -> Iterable[DltResource]:
     """The live resources for one source, signed in with its secrets from SSM."""
     if source.kind == "postgres":
-        from extract.sources.postgres import postgres_resources, supabase_engine
+        from pipeline.extract.sources.postgres import postgres_resources, supabase_engine
 
         return list(postgres_resources(source, supabase_engine(source), tables))
     if source.kind == "s3_parquet":
-        from extract.sources.s3_parquet import bootcamp_credentials, s3_parquet_resources
+        from pipeline.extract.sources.s3_parquet import bootcamp_credentials, s3_parquet_resources
 
         return list(s3_parquet_resources(source, bootcamp_credentials(source), tables))
     if source.kind == "google_sheets":
-        from extract.sources.google_sheets import google_sheets_resources, gspread_reader
+        from pipeline.extract.sources.google_sheets import google_sheets_resources, gspread_reader
 
         ids = secret_json(source.secrets["sheet_ids"])
         return list(google_sheets_resources(source, gspread_reader(source), ids, tables))
@@ -75,7 +75,9 @@ def cmd_run(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="python -m extract", description=__doc__.split("\n")[0])
+    parser = argparse.ArgumentParser(
+        prog="python -m pipeline.extract", description=__doc__.split("\n")[0]
+    )
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("list", help="show every source and table in the registry")
     run = sub.add_parser("run", help="extract one source into landing")

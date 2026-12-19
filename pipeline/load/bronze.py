@@ -26,7 +26,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
-from load.targets import Target
+from pipeline.load.targets import Target
 
 DATABASE = "CDEBITE_RAW"
 STAGE = f"{DATABASE}.LANDING.LANDING_FILES"

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from orchestration import alerts, run_audit
+from pipeline.orchestration import alerts, run_audit
 
 START = datetime(2026, 12, 12, 2, 0, tzinfo=UTC)
 
@@ -149,9 +149,11 @@ def test_post_can_be_switched_off(monkeypatch) -> None:
 
 
 def test_webhook_must_be_slack(monkeypatch) -> None:
-    import extract.secrets
+    import pipeline.extract.secrets
 
-    monkeypatch.setattr(extract.secrets, "secret", lambda path: "https://evil.example.com/x")
+    monkeypatch.setattr(
+        pipeline.extract.secrets, "secret", lambda path: "https://evil.example.com/x"
+    )
     try:
         alerts.webhook_url()
     except ValueError as e:

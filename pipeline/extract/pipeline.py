@@ -22,7 +22,7 @@ import dlt
 from dlt.common.pipeline import LoadInfo
 from dlt.extract.resource import DltResource
 
-from extract.registry import Registry, Source
+from pipeline.extract.registry import Registry, Source
 
 PIPELINE_PREFIX = "cdebite_"
 

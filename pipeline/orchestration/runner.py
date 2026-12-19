@@ -3,8 +3,9 @@
 Airflow only orchestrates. Every piece of data work runs as a separate process from its
 own Python environment, never inside Airflow's:
 
-  /opt/pipeline-venv   python -m extract | load | orchestration   (dlt, Snowflake, SSM, Slack)
-  /opt/dbt-venv        dbt                                         (dbt-core, dbt-snowflake)
+  /opt/pipeline-venv   python -m pipeline.extract | .load | .orchestration
+                       (dlt, Snowflake, SSM, Slack)
+  /opt/dbt-venv        dbt (dbt-core, dbt-snowflake)
 
 A command prints its result as one JSON line on stdout; Airflow keeps it as the task's
 XCom. A non-zero exit fails the task, with the end of stderr in the error.
@@ -29,8 +30,8 @@ import yaml
 
 log = logging.getLogger(__name__)
 
-HOME = Path(os.environ.get("CDEBITE_HOME", Path(__file__).resolve().parents[1]))
-REGISTRY = HOME / "config" / "sources.yml"
+HOME = Path(os.environ.get("CDEBITE_HOME", Path(__file__).resolve().parents[2]))
+REGISTRY = HOME / "pipeline" / "sources.yml"
 STDERR_TAIL = 3000
 
 
@@ -46,7 +47,7 @@ def dbt_project_dir() -> Path:
     return Path(os.environ.get("DBT_PROJECT_DIR", str(HOME / "dbt")))
 
 
-# ---- The registry, read as plain YAML (its rules are checked in CI by extract.registry) ----
+# ---- The registry, read as plain YAML (CI checks its rules with pipeline.extract.registry) ----
 
 
 @dataclass(frozen=True)
@@ -110,12 +111,12 @@ def run_pipeline(args: list[str], stdin: dict[str, Any] | None = None) -> dict[s
 
 
 def extract_table(source: str, table: str) -> dict[str, Any]:
-    return run_pipeline(["-m", "extract", "run", source, "--tables", table, "--json"])
+    return run_pipeline(["-m", "pipeline.extract", "run", source, "--tables", table, "--json"])
 
 
 def load_table(source: str, table: str, run_id: str) -> dict[str, Any]:
     return run_pipeline(
-        ["-m", "load", "run", source, "--tables", table, "--run-id", run_id, "--json"]
+        ["-m", "pipeline.load", "run", source, "--tables", table, "--run-id", run_id, "--json"]
     )
 
 
@@ -204,6 +205,6 @@ def on_task_failure(context: Any) -> None:
         "map_label": map_label,
     }
     try:
-        run_pipeline(["-m", "orchestration", "alert-task"], stdin=fields)
+        run_pipeline(["-m", "pipeline.orchestration", "alert-task"], stdin=fields)
     except Exception as e:  # an alert must never fail the callback
         log.warning("Slack alert not sent: %s", e)

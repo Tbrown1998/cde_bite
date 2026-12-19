@@ -14,8 +14,8 @@ import sqlalchemy as sa
 from dlt.extract.resource import DltResource
 from dlt.sources.sql_database import sql_table
 
-from extract.registry import Source
-from extract.secrets import secret_json
+from pipeline.extract.registry import Source
+from pipeline.extract.secrets import secret_json
 
 
 def supabase_engine(source: Source) -> sa.Engine:

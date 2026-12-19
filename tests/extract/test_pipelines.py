@@ -22,11 +22,11 @@ import pyarrow.parquet as pq
 import pytest
 import sqlalchemy as sa
 
-from extract.pipeline import run_source
-from extract.registry import Registry
-from extract.sources.google_sheets import google_sheets_resources, sheet_rows
-from extract.sources.postgres import postgres_resources
-from extract.sources.s3_parquet import s3_parquet_resources
+from pipeline.extract.pipeline import run_source
+from pipeline.extract.registry import Registry
+from pipeline.extract.sources.google_sheets import google_sheets_resources, sheet_rows
+from pipeline.extract.sources.postgres import postgres_resources
+from pipeline.extract.sources.s3_parquet import s3_parquet_resources
 
 from .conftest import data_files
 
@@ -221,7 +221,7 @@ def test_sheets_full_refresh_append(registry: Registry, landing: Path, destinati
 
 def test_landing_never_cleans_up_state(registry: Registry) -> None:
     """dlt deletes old state files past max_state_files; 0 turns that off for good."""
-    from extract.pipeline import landing_destination
+    from pipeline.extract.pipeline import landing_destination
 
     params = landing_destination(registry, "s3://example-bucket").config_params
     assert params["max_state_files"] == 0

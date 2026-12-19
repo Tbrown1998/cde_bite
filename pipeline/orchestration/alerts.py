@@ -23,7 +23,7 @@ MAX_ERROR_CHARS = 600
 
 
 def webhook_url() -> str:
-    from extract.secrets import secret
+    from pipeline.extract.secrets import secret
 
     url = secret(WEBHOOK_SECRET).strip()
     if not url.startswith(SLACK_HOST):
@@ -77,7 +77,7 @@ def task_failure_text(
 
 
 def run_summary_text(summary: Mapping[str, Any]) -> str:
-    """One message per run, from the record the run audit writes (orchestration.run_audit)."""
+    """One message per run, from the record the run audit writes (run_audit.py)."""
     status = summary["status"]
     icon = {"SUCCESS": ":large_green_circle:", "FAILED": ":red_circle:"}.get(
         status, ":white_circle:"

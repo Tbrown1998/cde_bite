@@ -8,7 +8,7 @@ import pytest
 import yaml
 from pydantic import ValidationError
 
-from extract.registry import REGISTRY_PATH, Registry
+from pipeline.extract.registry import REGISTRY_PATH, Registry
 
 
 def raw() -> dict:

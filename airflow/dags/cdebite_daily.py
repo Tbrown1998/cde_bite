@@ -2,8 +2,8 @@
 ### CDEBite daily pipeline
 
 Every day at 02:00 Lisbon time. Airflow only orchestrates: every task starts a command in
-its own Python environment (`python -m extract`, `python -m load`, `dbt`) and keeps the
-command's JSON result. No data work runs inside Airflow.
+its own Python environment (`python -m pipeline.extract`, `python -m pipeline.load`,
+`dbt`) and keeps the command's JSON result. No data work runs inside Airflow.
 
 1. **start_run** writes this run to `CDEBITE_RAW.AUDIT.PIPELINE_RUNS` as RUNNING.
 2. One group per source and one group per table in `config/sources.yml`, each with:
@@ -26,7 +26,7 @@ brings what's new, COPY never loads a file twice, and the gold facts merge on
 `_changed_at`, so a second run on the same day leaves gold as it was.
 
 If a load fails and its next extract finds nothing new, the files from the failed run wait
-in S3: clearing that load task (or running `python -m load run <source>`) picks them up.
+in S3: clearing that load task (or running `python -m pipeline.load run <source>`) picks them up.
 
 To see an alert end to end, trigger a run with
 `{"fail_extract_of": "sheets.marketing_campaigns_promos"}`: that extract fails at once.
@@ -46,7 +46,7 @@ from airflow.timetables.trigger import CronTriggerTimetable
 from cosmos import DbtTaskGroup, ExecutionConfig, ProfileConfig, ProjectConfig, RenderConfig
 from cosmos.constants import ExecutionMode, InvocationMode, LoadMode, TestBehavior
 
-from orchestration import runner
+from pipeline.orchestration import runner
 
 DAG_ID = "cdebite_daily"
 TIMEZONE = "Europe/Lisbon"
@@ -100,7 +100,7 @@ def cdebite_daily() -> None:
         started_at = getattr(dag_run, "start_date", None) or datetime.now(UTC)
         logical_date = getattr(dag_run, "logical_date", None)
         runner.run_pipeline(
-            ["-m", "orchestration", "audit-start"],
+            ["-m", "pipeline.orchestration", "audit-start"],
             stdin={
                 "run_id": dag_run.run_id,
                 "dag_id": dag_run.dag_id,
@@ -201,7 +201,7 @@ def cdebite_daily() -> None:
         ti, dag_run = context["ti"], context["dag_run"]
         states = ti.get_task_states(dag_id=dag_run.dag_id, run_ids=[dag_run.run_id])
         return runner.run_pipeline(
-            ["-m", "orchestration", "audit-finish"],
+            ["-m", "pipeline.orchestration", "audit-finish"],
             stdin={
                 "run_id": dag_run.run_id,
                 "dag_id": dag_run.dag_id,

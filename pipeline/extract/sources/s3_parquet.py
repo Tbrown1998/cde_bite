@@ -19,8 +19,8 @@ from dlt.extract.resource import DltResource
 from dlt.sources.filesystem import filesystem
 from fsspec import AbstractFileSystem
 
-from extract.registry import Source
-from extract.secrets import REGION, secret
+from pipeline.extract.registry import Source
+from pipeline.extract.secrets import REGION, secret
 
 
 def bootcamp_credentials(source: Source) -> AwsCredentials:

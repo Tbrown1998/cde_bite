@@ -19,8 +19,8 @@ extract = [
     "pydantic>=2.11",
     "pyyaml>=6.0",
 ]
-# My bronze loader (load/), plus the run audit in orchestration/. Same environment as the
-# extract group in the image.
+# My bronze loader (pipeline/load), plus the run audit in pipeline/orchestration. Same
+# environment as the extract group in the image.
 load = [
     "snowflake-connector-python>=4.8,<4.9",
 ]
@@ -49,10 +49,11 @@ select = ["E", "W", "F", "I", "B", "UP", "S", "SIM"]
 # assert is fine in tests
 "tests/**" = ["S101"]
 # The bronze loader builds COPY and DDL from registry names, each checked against a strict
-# identifier pattern first (load/bronze.py _ident and _path). Values always go in as binds.
-"load/bronze.py" = ["S608"]
+# identifier pattern first (pipeline/load/bronze.py _ident and _path). Values always go in
+# as binds.
+"pipeline/load/bronze.py" = ["S608"]
 # The run audit's SQL names one fixed table (PIPELINE_RUNS); every value goes in as a bind.
-"orchestration/run_audit.py" = ["S608"]
+"pipeline/orchestration/run_audit.py" = ["S608"]
 # Lint-time stand-ins for dbt_utils macros: they build SQL text from my own model literals.
 "dbt/sqlfluff_libs/**" = ["S608"]
 

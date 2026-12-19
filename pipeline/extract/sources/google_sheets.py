@@ -14,8 +14,8 @@ import dlt
 import gspread
 from dlt.extract.resource import DltResource
 
-from extract.registry import Source
-from extract.secrets import secret_json
+from pipeline.extract.registry import Source
+from pipeline.extract.secrets import secret_json
 
 
 class SheetReader(Protocol):

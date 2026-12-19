@@ -21,8 +21,8 @@ import gspread
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from extract.registry import load_registry  # noqa: E402
-from extract.secrets import REGION, secret_json, ssm_prefix  # noqa: E402
+from pipeline.extract.registry import load_registry  # noqa: E402
+from pipeline.extract.secrets import REGION, secret_json, ssm_prefix  # noqa: E402
 
 KEY_ALIAS = "alias/cdebite-data"
 TAGS = {

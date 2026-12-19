@@ -49,9 +49,9 @@ v=$(in_image 'python -c "import cosmos; print(cosmos.__version__)"')
 [[ -n "$v" ]] && ok "Cosmos in Airflow's Python" "$v" || fail "Cosmos in Airflow's Python"
 in_image 'python -c "import dlt.common"' && fail "dlt kept out of Airflow's Python" "importable" || ok "dlt kept out of Airflow's Python"
 in_image 'python -c "import snowflake.connector"' && fail "Snowflake connector kept out of Airflow's Python" "importable" || ok "Snowflake connector kept out of Airflow's Python"
-v=$(in_image 'cd $CDEBITE_HOME && $PIPELINE_VENV/bin/python -c "import dlt, snowflake.connector as s, extract.registry, load.bronze, orchestration.run_audit; print(dlt.__version__, s.__version__)"')
+v=$(in_image 'cd $CDEBITE_HOME && $PIPELINE_VENV/bin/python -c "import dlt, snowflake.connector as s, pipeline.extract.registry, pipeline.load.bronze, pipeline.orchestration.run_audit; print(dlt.__version__, s.__version__)"')
 [[ -n "$v" ]] && ok "dlt, connector and my commands in /opt/pipeline-venv" "$v" || fail "dlt, connector and my commands in /opt/pipeline-venv"
-in_image 'python -c "import orchestration.runner"' && ok "the DAG's runner imports in Airflow's Python" || fail "the DAG's runner imports in Airflow's Python"
+in_image 'python -c "import pipeline.orchestration.runner"' && ok "the DAG's runner imports in Airflow's Python" || fail "the DAG's runner imports in Airflow's Python"
 n=$(in_image 'ls $DBT_PROJECT_DIR/dbt_packages | wc -l')
 [[ "${n:-0}" -ge 4 ]] && ok "dbt packages baked in" "$n packages" || fail "dbt packages baked in" "${n:-0}"
 in_image 'test -s $DBT_PROJECT_DIR/target/manifest.json' && ok "dbt manifest baked in (Cosmos reads it)" || fail "dbt manifest baked in (Cosmos reads it)"
@@ -64,7 +64,7 @@ raw=$(docker run --rm --entrypoint bash "$IMAGE" -c 'python - <<"EOF"
 import json, logging, os
 logging.disable(logging.CRITICAL)
 from airflow.dag_processing.dagbag import DagBag
-from orchestration.runner import registry_tables
+from pipeline.orchestration.runner import registry_tables
 bag = DagBag(os.environ["AIRFLOW__CORE__DAGS_FOLDER"])  # examples are off: AIRFLOW__CORE__LOAD_EXAMPLES=false
 dag = bag.dags.get("cdebite_daily")  # get_dag() would look in the database; this container has none
 ids = [t.task_id for t in dag.tasks] if dag else []
@@ -92,8 +92,8 @@ if [[ "$e" != "0" ]]; then
 fi
 t=$(jq -r '.tables // 0' <<<"$p" 2>/dev/null)
 n=$(jq -r '.extract // 0' <<<"$p" 2>/dev/null)
-[[ "$n" -gt 0 && "$n" == "$t" ]] && ok "one extract task per table in config/sources.yml" "$n" \
-  || fail "one extract task per table in config/sources.yml" "$n of $t"
+[[ "$n" -gt 0 && "$n" == "$t" ]] && ok "one extract task per table in pipeline/sources.yml" "$n" \
+  || fail "one extract task per table in pipeline/sources.yml" "$n of $t"
 n=$(jq -r '.dbt // 0' <<<"$p" 2>/dev/null)
 [[ "$n" -gt 40 ]] && ok "a task per dbt model and test (Cosmos)" "$n tasks" || fail "a task per dbt model and test (Cosmos)" "$n"
 

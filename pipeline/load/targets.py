@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from extract.registry import Registry
+from pipeline.extract.registry import Registry
 
 
 @dataclass(frozen=True)

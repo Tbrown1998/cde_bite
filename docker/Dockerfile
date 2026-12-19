@@ -6,10 +6,9 @@
 # as separate processes and never imports their libraries.
 #   /home/airflow/.local   Airflow and Cosmos only. Installed from docker/requirements.txt,
 #                          resolved against Airflow's constraints file.
-#   /opt/pipeline-venv     dlt, the Snowflake connector and my extract/, load/ and
-#                          orchestration/ commands, exactly as uv.lock says (groups extract
-#                          and load). Upgrading dlt never has to wait for Airflow, and the
-#                          reverse.
+#   /opt/pipeline-venv     dlt, the Snowflake connector and my pipeline/ commands, exactly
+#                          as uv.lock says (groups extract and load). Upgrading dlt never
+#                          has to wait for Airflow, and the reverse.
 #   /opt/dbt-venv          dbt-core and dbt-snowflake from dbt/uv.lock. dbt-core 1.12 needs an
 #                          older pathspec than Airflow 3.4 pins, so they can't share one.
 
@@ -22,7 +21,7 @@ ENV CDEBITE_HOME=/opt/cde_bite \
     DBT_VENV=/opt/dbt-venv \
     PIPELINE_VENV=/opt/pipeline-venv \
     CDEBITE_IMAGE_VERSION=${IMAGE_VERSION}
-# The DAG imports orchestration.runner from my code; the DAG itself lives in the image.
+# The DAG imports pipeline.orchestration.runner from my code; the DAG itself lives in the image.
 ENV PYTHONPATH=${CDEBITE_HOME} \
     AIRFLOW__CORE__DAGS_FOLDER=${CDEBITE_HOME}/airflow/dags \
     AIRFLOW__CORE__LOAD_EXAMPLES=false \
@@ -66,10 +65,7 @@ RUN SNOWFLAKE_ACCOUNT=build SNOWFLAKE_USER=build ${DBT_VENV}/bin/dbt deps
 
 # ---- My code. Changes most often, so it comes last and rebuilds fast ----
 WORKDIR ${CDEBITE_HOME}
-COPY --chown=airflow:0 config/ config/
-COPY --chown=airflow:0 extract/ extract/
-COPY --chown=airflow:0 load/ load/
-COPY --chown=airflow:0 orchestration/ orchestration/
+COPY --chown=airflow:0 pipeline/ pipeline/
 COPY --chown=airflow:0 dbt/ dbt/
 COPY --chown=airflow:0 airflow/dags/ airflow/dags/
 COPY --chown=airflow:0 docker/pools.json docker/pools.json

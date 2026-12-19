@@ -46,7 +46,6 @@ airflow/standalone_admin_password.txt
 
 # ---- Editors and OS ----
 .vscode/*
-!.vscode/extensions.json
 .idea/
 .DS_Store
 Thumbs.db

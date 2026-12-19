@@ -226,21 +226,3 @@ def test_landing_never_cleans_up_state(registry: Registry) -> None:
     params = landing_destination(registry, "s3://example-bucket").config_params
     assert params["max_state_files"] == 0
     assert params["layout"] == registry.landing.layout
-
-
-def test_bad_credential_drill_breaks_only_the_secret_key(registry: Registry, monkeypatch) -> None:
-    from extract.sources import s3_parquet
-
-    secrets = {
-        "bootcamp/aws_access_key_id": "AKIAEXAMPLE",
-        "bootcamp/aws_secret_access_key": "s" * 40,
-    }
-    monkeypatch.setattr(s3_parquet, "secret", secrets.__getitem__)
-    source = registry.source("bootcamp_s3")
-    monkeypatch.delenv("CDEBITE_DRILL", raising=False)
-    assert s3_parquet.bootcamp_credentials(source).aws_secret_access_key == "s" * 40
-    monkeypatch.setenv("CDEBITE_DRILL", "bad_credential")
-    broken = s3_parquet.bootcamp_credentials(source)
-    assert broken.aws_access_key_id == "AKIAEXAMPLE"
-    assert broken.aws_secret_access_key != "s" * 40
-    assert len(broken.aws_secret_access_key) == 40

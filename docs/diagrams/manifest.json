@@ -1,5 +1,5 @@
 {
-  "_renderer": "18581cc80c3f9c9be72636d78dfdf5be4b306d996d9089c2690018d65e768585",
+  "_renderer": "cec2f460f3c23edf9f5b61316e2dda9d60b579a3df7b4a31018934c985fe2b05",
   "allowlists": {
     "sha256": "7dfc5941b8f7bd29657d05958863d0a7ef3c40af7f5175cf5d82eb1cc66d45cb",
     "animated": true
@@ -15,10 +15,6 @@
   "bronze_load": {
     "sha256": "61d0a3ca2a6b5b7bd184d34e940ce932176994861207bfe6f51d4a7b10a1550b",
     "animated": true
-  },
-  "checks_map": {
-    "sha256": "8f76241ed0cd011f88da40204d5e95fc5e84c4cf32ba4d3f913ccf39e60fa722",
-    "animated": false
   },
   "commit_to_production": {
     "sha256": "83eba0e071627d3d400ad6ceae3ef8b451a1cabdfc0cdad85db7841623e57195",

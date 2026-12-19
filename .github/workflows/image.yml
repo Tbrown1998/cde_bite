@@ -1,5 +1,5 @@
 # My pipeline image (docker/Dockerfile), built and published by GitHub Actions.
-#   Pull request: build it for linux/amd64 and run scripts/ci/check-image.sh on it.
+#   Pull request: build it for linux/amd64 and run .github/scripts/check-image.sh on it.
 #                 Nothing is pushed. Skipped in seconds when nothing the image is built
 #                 from has changed, so the check still reports on every PR.
 #   Push to main (or a manual run on main): build linux/amd64 and linux/arm64, each on its
@@ -33,7 +33,7 @@ on:
       - "orchestration/**"
       - "pyproject.toml"
       - "scripts/airflow-local.sh"
-      - "scripts/ci/check-image.sh"
+      - ".github/scripts/check-image.sh"
       - "uv.lock"
   workflow_dispatch:
 
@@ -53,7 +53,7 @@ env:
   # The same list as on.push.paths, for the pull request check.
   IMAGE_PATHS: >-
     .dockerignore .github/workflows/image.yml airflow/dags config dbt docker extract
-    load orchestration pyproject.toml scripts/airflow-local.sh scripts/ci/check-image.sh uv.lock
+    load orchestration pyproject.toml scripts/airflow-local.sh .github/scripts/check-image.sh uv.lock
 
 jobs:
   # ---- Pull requests: does the image still build and pass its checks? ----
@@ -104,7 +104,7 @@ jobs:
         if: steps.changes.outputs.build == 'true'
         env:
           VERSION: pr-${{ github.event.pull_request.number }}
-        run: bash scripts/ci/check-image.sh cdebite-airflow:pr "$VERSION"
+        run: bash .github/scripts/check-image.sh cdebite-airflow:pr "$VERSION"
 
   # ---- Main: which version, and is it already published? ----
   version:
@@ -233,7 +233,7 @@ jobs:
       - name: Check the pushed image (${{ matrix.platform }})
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
-        run: bash scripts/ci/check-image.sh "$HUB_IMAGE@$DIGEST" "$VERSION"
+        run: bash .github/scripts/check-image.sh "$HUB_IMAGE@$DIGEST" "$VERSION"
 
       - name: Hand the digest to the publish job
         env:

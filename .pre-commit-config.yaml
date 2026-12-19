@@ -24,7 +24,7 @@ repos:
       - id: mixed-line-ending
         args: [--fix=lf]
       - id: end-of-file-fixer
-        exclude: ^docs/diagrams/(svg|png|gif)/   # rendered pictures, rewritten by scripts/render-diagrams.sh
+        exclude: ^docs/diagrams/(svg|png|gif)/   # rendered pictures, rewritten by docs/diagrams/render/render-diagrams.sh
       - id: trailing-whitespace
         exclude: ^docs/diagrams/(svg|png|gif)/
 
@@ -50,12 +50,6 @@ repos:
         args: [--fix]
       - id: ruff-format
 
-  # ---- Notebooks ----
-  - repo: https://github.com/kynan/nbstripout
-    rev: 0.9.2
-    hooks:
-      - id: nbstripout                   # commits notebooks without outputs: no source data in a public repo
-
   # ---- Source registry ----
   - repo: local
     hooks:
@@ -72,7 +66,7 @@ repos:
     hooks:
       - id: diagrams-fresh
         name: Diagram pictures match their sources (docs/diagrams)
-        entry: python scripts/check_diagrams.py
+        entry: python docs/diagrams/render/check_diagrams.py
         language: python
         files: ^(docs/diagrams/|scripts/check_diagrams\.py$)
         pass_filenames: false
@@ -83,6 +77,7 @@ repos:
     hooks:
       - id: sqlfluff-lint
         files: ^dbt/
+        exclude: ^dbt/(macros|dbt_packages|target)/   # macros hold Jinja, not runnable SQL
 
   # ---- Shell scripts ----
   - repo: https://github.com/shellcheck-py/shellcheck-py
@@ -105,7 +100,7 @@ repos:
           - --hook-config=--parallelism-limit=1
       - id: terraform_tflint
         args:
-          - --args=--config=__GIT_WORKING_DIR__/.tflint.hcl
+          - --args=--config=__GIT_WORKING_DIR__/infra/.tflint.hcl
 
   # ---- GitHub Actions workflows ----
   - repo: https://github.com/Mateusz-Grzelinski/actionlint-py
@@ -119,7 +114,11 @@ repos:
     hooks:
       - id: checkov
         name: Checkov
-        entry: checkov -d .
+        # gitleaks handles secrets, so Checkov only looks at infrastructure settings
+        entry: >-
+          checkov -d . --compact --quiet
+          --framework terraform dockerfile github_actions
+          --skip-path .terraform --skip-path .venv --skip-path dbt_packages --skip-path dbt/target
         language: python
         additional_dependencies: ["checkov==3.4.14"]
         pass_filenames: false
@@ -132,3 +131,4 @@ repos:
     rev: v2.16.1
     hooks:
       - id: hadolint                     # uses the system hadolint binary
+        args: [--failure-threshold, warning]

@@ -8,8 +8,8 @@
 # The result is docker/requirements.txt, the exact list my image installs into Airflow's
 # Python. The check also fails when that file is out of date.
 #
-#   bash scripts/ci/check-airflow-fit.sh            # check (CI runs this)
-#   bash scripts/ci/check-airflow-fit.sh --write    # rewrite docker/requirements.txt
+#   bash .github/scripts/check-airflow-fit.sh            # check (CI runs this)
+#   bash .github/scripts/check-airflow-fit.sh --write    # rewrite docker/requirements.txt
 #
 # Airflow version from AIRFLOW_VERSION, or the one in docker/Dockerfile.
 set -euo pipefail
@@ -47,7 +47,7 @@ fi
 
 {
   echo "# Exact versions my image installs into Airflow's own Python. Don't edit by hand:"
-  echo "#   bash scripts/ci/check-airflow-fit.sh --write"
+  echo "#   bash .github/scripts/check-airflow-fit.sh --write"
   echo "# Resolved from docker/requirements.in against"
   echo "# Airflow ${AIRFLOW_VERSION}'s constraints for Python ${PYTHON_VERSION}."
   grep -v '^#' "$work/resolved.txt"
@@ -57,7 +57,7 @@ if [[ "${1:-}" == "--write" ]]; then
   cp "$work/requirements.txt" "$LOCKED"
   echo "OK    wrote ${LOCKED} ($(grep -cv '^#' "$LOCKED") packages)"
 elif ! diff -q "$LOCKED" "$work/requirements.txt" >/dev/null 2>&1; then
-  echo "FAIL  ${LOCKED} is out of date; run: bash scripts/ci/check-airflow-fit.sh --write"
+  echo "FAIL  ${LOCKED} is out of date; run: bash .github/scripts/check-airflow-fit.sh --write"
   diff "$LOCKED" "$work/requirements.txt" | head -20 || true
   exit 1
 fi

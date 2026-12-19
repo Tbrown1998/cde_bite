@@ -3,12 +3,12 @@
 # docs/diagrams/png, svg and gif, inside a small Docker image, so nothing else needs
 # installing. Only sources that changed since the last render are redrawn.
 #
-#   bash scripts/render-diagrams.sh               changed sources only
-#   bash scripts/render-diagrams.sh --all         every diagram
-#   bash scripts/render-diagrams.sh big_picture   just the named ones
+#   bash docs/diagrams/render/render-diagrams.sh               changed sources only
+#   bash docs/diagrams/render/render-diagrams.sh --all         every diagram
+#   bash docs/diagrams/render/render-diagrams.sh big_picture   just the named ones
 set -euo pipefail
 
-repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 image="cdebite-diagrams:local"
 
 docker build --quiet --network host --tag "$image" "$repo_root/docs/diagrams/render" >/dev/null
@@ -19,4 +19,4 @@ docker run --rm \
   --volume "$repo_root/docs/diagrams:/diagrams" \
   "$image" /diagrams "$@"
 
-python3 "$repo_root/scripts/check_diagrams.py"
+python3 "$repo_root/docs/diagrams/render/check_diagrams.py"

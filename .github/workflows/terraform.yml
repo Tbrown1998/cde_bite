@@ -97,7 +97,7 @@ jobs:
           STACK: ${{ matrix.stack }}
           EXITCODE: ${{ steps.plan.outputs.exitcode }}
         run: |
-          fingerprint=$(bash ../../scripts/ci/plan-fingerprint.sh tfplan)
+          fingerprint=$(bash ../../.github/scripts/plan-fingerprint.sh tfplan)
           mkdir -p "$RUNNER_TEMP/plan-result"
           jq -n --arg stack "$STACK" --argjson exitcode "$EXITCODE" --arg fingerprint "$fingerprint" \
             '{stack: $stack, exitcode: $exitcode, fingerprint: $fingerprint}' \
@@ -121,7 +121,7 @@ jobs:
           STACK: ${{ matrix.stack }}
           EXITCODE: ${{ steps.plan.outputs.exitcode }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: bash ../../scripts/ci/post-plan.sh plan.txt
+        run: bash ../../.github/scripts/post-plan.sh plan.txt
 
       - name: Fail on plan errors
         if: steps.plan.outputs.exitcode == '1'
@@ -242,7 +242,7 @@ jobs:
           STACK: ${{ matrix.stack }}
         run: |
           approved=$(jq -r .fingerprint "$RUNNER_TEMP/approved/${STACK}.json")
-          current=$(bash ../../scripts/ci/plan-fingerprint.sh tfplan)
+          current=$(bash ../../.github/scripts/plan-fingerprint.sh tfplan)
           if [ "$approved" != "$current" ]; then
             echo "::error::The plan for infra/${STACK} changed after approval. Nothing applied. Re-run all jobs to review the new plan."
             exit 1

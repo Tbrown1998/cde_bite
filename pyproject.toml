@@ -30,14 +30,6 @@ dev = [
     "ruff>=0.17",
     "sqlfluff>=4.6",
 ]
-profiling = [
-    "boto3>=1.43",
-    "duckdb>=2.0,<2.1",
-    "gspread>=6.2",
-    "ipykernel>=7.4",
-    "pandas>=3.1",
-    "pyarrow>=26",
-]
 
 [tool.uv]
 # This repo is an application, not a library I publish, so uv shouldn't try to build it.
@@ -56,24 +48,13 @@ select = ["E", "W", "F", "I", "B", "UP", "S", "SIM"]
 [tool.ruff.lint.per-file-ignores]
 # assert is fine in tests
 "tests/**" = ["S101"]
-# Profiling builds SQL from my own table and column names, never from outside input
-"analysis/**" = ["S608"]
 # The bronze loader builds COPY and DDL from registry names, each checked against a strict
 # identifier pattern first (load/bronze.py _ident and _path). Values always go in as binds.
 "load/bronze.py" = ["S608"]
-# My bronze check queries my own tables by name; values go in as binds.
-"scripts/check_bronze.py" = ["S608"]
 # The run audit's SQL names one fixed table (PIPELINE_RUNS); every value goes in as a bind.
 "orchestration/run_audit.py" = ["S608"]
-# My dbt check queries my own gold and silver tables by name, nothing from outside input.
-# Its SQL strings read better on one line each than split to fit 100 characters.
-"scripts/check_dbt.py" = ["S608", "E501"]
-# My Airflow check reads my own gold and audit tables by name; values go in as binds.
-"scripts/check_airflow.py" = ["S608", "E501"]
 # Lint-time stand-ins for dbt_utils macros: they build SQL text from my own model literals.
 "dbt/sqlfluff_libs/**" = ["S608"]
-# Long SQL lines in notebooks read better unwrapped
-"analysis/**/*.ipynb" = ["E501"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

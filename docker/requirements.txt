@@ -1,5 +1,5 @@
 # Exact versions my image installs into Airflow's own Python. Don't edit by hand:
-#   bash scripts/ci/check-airflow-fit.sh --write
+#   bash .github/scripts/check-airflow-fit.sh --write
 # Resolved from docker/requirements.in against
 # Airflow 3.4.1's constraints for Python 3.12.
 a2wsgi==1.10.11

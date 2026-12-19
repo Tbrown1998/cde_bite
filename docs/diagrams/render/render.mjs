@@ -2,10 +2,10 @@
 //   svg/<name>.svg  vector, keeps the moving arrows (CSS animation)
 //   png/<name>.png  still picture at 2x, for slides and submission
 //   gif/<name>.gif  the moving arrows as a looping GIF (only for diagrams with animated edges)
-// and records a SHA-256 of each source in manifest.json, so scripts/check_diagrams.py
+// and records a SHA-256 of each source in manifest.json, so docs/diagrams/render/check_diagrams.py
 // can tell when a source changed without its pictures being redrawn.
 //
-// Usage (inside the render image, see scripts/render-diagrams.sh):
+// Usage (inside the render image, see docs/diagrams/render/render-diagrams.sh):
 //   node render.mjs <diagrams dir>              only sources whose hash changed
 //   node render.mjs <diagrams dir> --all        every source
 //   node render.mjs <diagrams dir> big_picture  just these names

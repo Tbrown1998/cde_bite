@@ -9,13 +9,13 @@
 #   - the image says which version it is (CDEBITE_IMAGE_VERSION)
 #   - it carries the Compose files and helper script my EC2 host unpacks at boot
 #
-#   bash scripts/ci/check-image.sh <image>          e.g. cdebite-airflow:local
+#   bash .github/scripts/check-image.sh <image>          e.g. cdebite-airflow:local
 #
 # CI runs it on every pull request that touches the image, and on each platform's build
-# before CD tags it. scripts/check-airflow-dag.sh runs it on my laptop's build.
+# before CD tags it.
 set -uo pipefail
 
-IMAGE=${1:?usage: bash scripts/ci/check-image.sh <image>}
+IMAGE=${1:?usage: bash .github/scripts/check-image.sh <image>}
 EXPECTED_VERSION=${2:-}
 
 ok()   { printf "  %-60s OK    %s\n" "$1" "${2:-}"; }

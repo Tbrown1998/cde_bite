@@ -2,8 +2,8 @@
 # Prints infra/snowflake/bootstrap/bootstrap.sql with my AWS role ARNs and the monthly
 # credit quota filled in, ready to paste into a Snowsight worksheet as ACCOUNTADMIN.
 #
-#   bash scripts/render-snowflake-bootstrap.sh            # quota 30 credits a month
-#   bash scripts/render-snowflake-bootstrap.sh 20 | clip.exe   # WSL: straight to the Windows clipboard
+#   bash infra/snowflake/bootstrap/render-bootstrap.sh            # quota 30 credits a month
+#   bash infra/snowflake/bootstrap/render-bootstrap.sh 20 | clip.exe   # WSL: straight to the Windows clipboard
 #
 # Needs an AWS session (aws sso login) as my Identity Center admin.
 set -euo pipefail

@@ -28,15 +28,8 @@ brings what's new, COPY never loads a file twice, and the gold facts merge on
 If a load fails and its next extract finds nothing new, the files from the failed run wait
 in S3: clearing that load task (or running `python -m load run <source>`) picks them up.
 
-Failure drills (each one breaks a single thing on purpose, where it would really break):
-- `{"fail_extract_of": "sheets.marketing_campaigns_promos"}` fails that extract at once.
-- `{"drill": "bad_credential"}`: the bootcamp_s3.app_events extract signs in with a broken
-  secret key, S3 rejects it, the task retries twice and then alerts.
-- `{"drill": "stale_data"}`: every load is skipped and the freshness limits drop to one
-  minute, so **check_freshness** fails and dbt never builds gold on stale data.
-- `{"drill": "failing_test"}`: a dbt test on silver refunds fails, dbt skips the gold
-  models built from it, and the test task alerts.
-`bash scripts/run-failure-drills.sh` runs them all against the production host.
+To see an alert end to end, trigger a run with
+`{"fail_extract_of": "sheets.marketing_campaigns_promos"}`: that extract fails at once.
 """
 
 from __future__ import annotations
@@ -94,12 +87,6 @@ def pool_for(source: str) -> str:
             enum=["", *TABLES],
             description="Drill: fail this table's extract on purpose to test the alerts.",
         ),
-        "drill": Param(
-            "",
-            type="string",
-            enum=["", *runner.DRILLS],
-            description="Failure drill: break one thing on purpose (see the DAG docs).",
-        ),
     },
     tags=["cdebite", "daily"],
     doc_md=__doc__,
@@ -130,20 +117,14 @@ def cdebite_daily() -> None:
     def extract(source: str, table: str) -> dict[str, Any]:
         context = get_current_context()
         if context["params"].get("fail_extract_of") == f"{source}.{table}":
-            # Fails at once, no retries: the drill is about the alert, not the wait.
+            # Fails at once, no retries: this is about the alert, not the wait.
             raise AirflowFailException(f"forced failure drill on the {source}.{table} extract")
-        drill = context["params"].get("drill") or ""
-        if runner.DRILL_TABLES.get(drill) != f"{source}.{table}":
-            drill = ""
-        return runner.extract_table(source, table, drill)
+        return runner.extract_table(source, table)
 
     @task.branch
     def new_rows(extracted: dict[str, Any], source: str, table: str, full_copy: bool) -> str:
         rows = runner.landed_rows(extracted)
         print(f"{source}.{table}: {rows} rows landed (full copy: {full_copy})")
-        if get_current_context()["params"].get("drill") == "stale_data":
-            print("stale data drill: skipping the load, as if it had stopped delivering")
-            return f"{source}.{table}.nothing_new"
         if rows > 0 or full_copy:
             return f"{source}.{table}.load"
         return f"{source}.{table}.nothing_new"
@@ -155,7 +136,7 @@ def cdebite_daily() -> None:
 
     @task(retries=1, execution_timeout=timedelta(minutes=15), trigger_rule="none_failed")
     def check_freshness() -> dict[str, Any]:
-        return runner.check_freshness(get_current_context()["params"].get("drill") or "")
+        return runner.check_freshness()
 
     started = start_run()
     freshness = check_freshness()
@@ -210,8 +191,6 @@ def cdebite_daily() -> None:
         operator_args={
             "install_deps": False,
             "retries": 1,
-            # Empty in every normal run; the failing_test drill turns on one silver test.
-            "vars": {"cdebite_drill": "{{ params.drill }}"},
         },
     )
 

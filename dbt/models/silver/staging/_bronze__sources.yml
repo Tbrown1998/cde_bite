@@ -35,13 +35,11 @@ sources:
         identifier: SUPABASE__COURIERS
         data_tests: *watch_bronze_columns
         description: Full copy on every extract, so a load that stops shows up as stale.
-        # Limits are vars so my stale data drill can tighten them to minutes for one run
-        # (orchestration/runner.py); every normal run uses these defaults.
         config:
           loaded_at_field: _LOADED_AT
           freshness:
-            warn_after: {count: "{{ var('freshness_warn_after', 26) }}", period: "{{ var('freshness_period', 'hour') }}"}
-            error_after: {count: "{{ var('freshness_error_after', 50) }}", period: "{{ var('freshness_period', 'hour') }}"}
+            warn_after: {count: 26, period: hour}
+            error_after: {count: 50, period: hour}
 
   - name: bootcamp_s3
     description: App events and courier GPS pings from the bootcamp's S3 bucket, by new file.
@@ -62,8 +60,8 @@ sources:
     config:
       loaded_at_field: _LOADED_AT
       freshness:
-        warn_after: {count: "{{ var('freshness_warn_after', 26) }}", period: "{{ var('freshness_period', 'hour') }}"}
-        error_after: {count: "{{ var('freshness_error_after', 50) }}", period: "{{ var('freshness_period', 'hour') }}"}
+        warn_after: {count: 26, period: hour}
+        error_after: {count: 50, period: hour}
     tables:
       - name: courier_shifts_incentives
         identifier: SHEETS__COURIER_SHIFTS_INCENTIVES

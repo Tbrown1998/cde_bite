@@ -56,7 +56,7 @@ jobs:
           tflint_version: ${{ env.TFLINT_VERSION }}
 
       - name: Install tflint plugins
-        run: tflint --init --config "$GITHUB_WORKSPACE/.tflint.hcl"
+        run: tflint --init --config "$GITHUB_WORKSPACE/infra/.tflint.hcl"
         env:
           GITHUB_TOKEN: ${{ github.token }} # avoids GitHub API rate limits while downloading plugins
 
@@ -96,7 +96,7 @@ jobs:
 
       # The Airflow version comes from the FROM line in docker/Dockerfile.
       - name: Check Cosmos fits Airflow's constraints
-        run: bash scripts/ci/check-airflow-fit.sh
+        run: bash .github/scripts/check-airflow-fit.sh
 
       # dbt has its own environment (dbt/.venv). Parsing reads the whole project, so a
       # broken ref, macro, test or YAML key fails the pull request here. No Snowflake

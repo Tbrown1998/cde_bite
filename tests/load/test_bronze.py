@@ -1,6 +1,6 @@
 """The bronze loader on a fake Snowflake cursor: the SQL it sends and how it reads COPY results.
 
-The real COPY INTO runs in scripts/check-bronze-load.sh against my Snowflake account.
+The real COPY INTO runs in every daily pipeline run against my Snowflake account.
 """
 
 from __future__ import annotations

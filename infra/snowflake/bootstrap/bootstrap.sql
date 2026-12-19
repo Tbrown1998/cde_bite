@@ -2,7 +2,7 @@
 -- is Terraform in infra/snowflake.
 --
 -- Run it once in a Snowsight worksheet as ACCOUNTADMIN ("Run All"). Don't paste this
--- file directly: scripts/render-snowflake-bootstrap.sh fills in my AWS role ARNs and
+-- file directly: infra/snowflake/bootstrap/render-bootstrap.sh fills in my AWS role ARNs and
 -- the credit quota, then prints the SQL to paste.
 --
 -- Safe to run again: every CREATE is IF NOT EXISTS, and grants and settings that

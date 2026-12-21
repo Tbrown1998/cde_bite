@@ -37,7 +37,7 @@ touches AWS. Nobody, me included, can push to `main` directly.
 
 ## Releasing an image to production
 
-<img src="diagrams/gif/image_release.gif" alt="From a merged change to the image in production" width="100%">
+<img src="diagrams/gif/image_release.gif" alt="From a merged change to the image in production" width="60%">
 
 <sub>Source: [image_release.mmd](diagrams/src/image_release.mmd)</sub>
 

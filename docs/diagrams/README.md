@@ -41,6 +41,7 @@ Numbers on arrows give the order things happen in.
 
 | Diagram | Shows | Used in |
 |---|---|---|
+| [hero](gif/hero.gif) | The headline picture: six moves from sources to Slack | Root README (top) |
 | [big_picture](gif/big_picture.gif) | The whole platform on one page | Root README, deck |
 | [daily_run](gif/daily_run.gif) | One nightly run, step by step | Root README |
 | [where_it_runs](png/where_it_runs.png) | The same image on my laptop, the server, any machine | Root README, run-the-published-image |

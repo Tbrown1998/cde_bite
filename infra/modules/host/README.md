@@ -6,7 +6,7 @@
 
 <sub>Still picture: [PNG](../../../docs/diagrams/png/host_lifecycle.png) · Source: [host_lifecycle.mmd](../../../docs/diagrams/src/host_lifecycle.mmd) · [How to read my diagrams](../../../docs/diagrams/README.md#how-to-read-my-diagrams)</sub>
 
-<p align="center"><img src="../../../docs/diagrams/gif/reaching_the_host.gif" alt="How I reach the server with no open port" width="100%"></p>
+<p align="center"><img src="../../../docs/diagrams/gif/reaching_the_host.gif" alt="How I reach the server with no open port" width="50%"></p>
 
 <sub>Still picture: [PNG](../../../docs/diagrams/png/reaching_the_host.png) · Source: [reaching_the_host.mmd](../../../docs/diagrams/src/reaching_the_host.mmd) · [How to read my diagrams](../../../docs/diagrams/README.md#how-to-read-my-diagrams)</sub>
 

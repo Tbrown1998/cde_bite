@@ -9,7 +9,7 @@
     "animated": false
   },
   "big_picture": {
-    "sha256": "377f05167977ae02088fa4af1c4ea8cfe7998ea05de88e259345485eef9912a9",
+    "sha256": "6b6caa53f83ca9ae18d715dcfea540032bcf3f7a47aab715616ec319ba88eced",
     "animated": true
   },
   "bronze_load": {
@@ -29,7 +29,7 @@
     "animated": true
   },
   "daily_run": {
-    "sha256": "ca44cd1982650f12516cc43ab04438b6403187bfdb8552a73fe8d9064d190605",
+    "sha256": "c6d523ca3107a876fa06bfedb364c71b2a87a7b06edc06111d2226648a8d5d1f",
     "animated": true
   },
   "data_quality": {
@@ -37,7 +37,7 @@
     "animated": true
   },
   "dbt_layers": {
-    "sha256": "e71a48fc185ce7674653ef8b53057ea7e1c71fc4bb1c9c9dd9b66fa800140297",
+    "sha256": "d1a2a5c9a8c4c78d7cec9fa613108b89faf37142f5ce6f82796131b44ba32362",
     "animated": true
   },
   "extraction": {
@@ -48,6 +48,10 @@
     "sha256": "cbe89a28afeb4832b0e75d352aac8ecd1c834ddc1607665de674bbeb3e6fdcb0",
     "animated": false
   },
+  "hero": {
+    "sha256": "3c76b47a9b858cbe21beb03dad3e6c2e7cb1a64cf726dd0b71a7df03206ff166",
+    "animated": true
+  },
   "host_lifecycle": {
     "sha256": "233d01d3a4c0038c318376897e4d88231f85604b5d737b99fd79a5e14ade2298",
     "animated": true
@@ -57,7 +61,7 @@
     "animated": false
   },
   "image_release": {
-    "sha256": "253212c3946dbc00e91eb20a6f24324ce163d2a6ae04d5fadabd2446e38ef899",
+    "sha256": "f853855dc2271930840e95b7e58d704b02260bb2f78a37c720493ad67d983392",
     "animated": true
   },
   "landing_layout": {
@@ -69,7 +73,7 @@
     "animated": true
   },
   "reaching_the_host": {
-    "sha256": "1a2d08d6031776a4b60b65f2f0d8b66ea0eeb6cd656c7cb52f36c1ff9eec5dd9",
+    "sha256": "ba457d9f1c3e3949fa265d90e693cd222fbc97ce3ac1aaf3ee94218f4c1e46b9",
     "animated": true
   },
   "retries_and_alerts": {
@@ -81,7 +85,7 @@
     "animated": false
   },
   "sign_in_map": {
-    "sha256": "43e78596afeb233953662e190451b6bdff380529fc5b77ec735e616c2f415c3c",
+    "sha256": "ee69ca2e89c1d1637bb965eebccad704328331aa04cc4999cccf6402cf3b7c74",
     "animated": true
   },
   "snowflake_layout": {

@@ -16,7 +16,7 @@ Words like role, OIDC and KMS are in the [glossary](glossary.md).
 
 ## Every sign-in
 
-<img src="diagrams/gif/sign_in_map.gif" alt="Every sign-in, none with a stored key" width="100%">
+<img src="diagrams/gif/sign_in_map.gif" alt="Every sign-in, none with a stored key" width="85%">
 
 <sub>Source: [sign_in_map.mmd](diagrams/src/sign_in_map.mmd)</sub>
 

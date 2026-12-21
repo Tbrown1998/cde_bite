@@ -64,7 +64,7 @@ These services publish no fixed IP ranges, so the security group limits ports, n
 
 ## Reaching the server
 
-<img src="diagrams/gif/reaching_the_host.gif" alt="SSM port forwarding" width="100%">
+<img src="diagrams/gif/reaching_the_host.gif" alt="SSM port forwarding" width="50%">
 
 <sub>Source: [reaching_the_host.mmd](diagrams/src/reaching_the_host.mmd)</sub>
 

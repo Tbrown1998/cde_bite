@@ -80,7 +80,7 @@ Next: [load/README.md](../pipeline/load/README.md).
 
 ## 5. Silver and gold
 
-<img src="diagrams/gif/dbt_layers.gif" alt="Bronze to silver to gold" width="100%">
+<img src="diagrams/gif/dbt_layers.gif" alt="Bronze to silver to gold" width="80%">
 
 [dbt](https://docs.getdbt.com/docs/introduction) turns SQL files into tables, in dependency
 order, and tests them.
@@ -156,7 +156,7 @@ Next: [networking.md](networking.md), [infra/modules/network/README.md](../infra
 
 ## 10. Security
 
-<img src="diagrams/gif/sign_in_map.gif" alt="Every sign-in" width="100%">
+<img src="diagrams/gif/sign_in_map.gif" alt="Every sign-in" width="85%">
 
 No password or key for my own systems exists anywhere. I sign in with AWS Identity Center,
 GitHub Actions with short-lived OIDC tokens, the server with its instance role, and Snowflake

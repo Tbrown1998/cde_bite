@@ -96,11 +96,11 @@ More: [pipeline/load/](../pipeline/load/README.md#when-it-breaks).
 
 More: [dbt/](../dbt/README.md#when-it-breaks).
 
-### Power BI shows odd numbers
+### Gold shows odd numbers
 
 1. Was last night's run green? (audit query above)
 2. Did a dbt test fail? Then the facts after it kept yesterday's version.
-3. Is the report refreshed after 02:00 Lisbon?
+3. Did every source bring new rows? (`AUDIT.FILE_LOADS` for last night)
 
 ### Delivery and infrastructure
 

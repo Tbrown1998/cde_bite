@@ -235,7 +235,7 @@ Cancelled orders get minus the approved refund; open orders have no margin yet.
   (orders not yet assigned a courier, orders without a promo code).
 - Timestamps are stored in UTC. Date keys and hour-of-day columns use Lisbon time. Sheet
   times are typed in Lisbon time and converted to UTC in staging.
-- Names, emails and phone numbers stay in silver. `REPORTER` (Power BI) reads gold only.
+- Names, emails and phone numbers stay in silver. The read-only `REPORTER` role reads gold only.
 
 ## Incremental loads
 
@@ -251,7 +251,7 @@ items, refund, pings, courier shift or restaurant contract.
 
 ## Contracts
 
-Gold is what Power BI reads, so its shape is a promise. Every gold model has an enforced
+Gold is what analysts read, so its shape is a promise. Every gold model has an enforced
 dbt contract: the YAML lists every column with its data type, and dbt refuses to build a
 model whose SQL returns a missing, extra, renamed or retyped column.
 

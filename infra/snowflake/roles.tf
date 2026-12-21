@@ -6,7 +6,7 @@
 #   LOADER          Airflow (dlt loads)        read the landing stage, create and fill bronze and audit tables
 #   TRANSFORMER     Airflow (dbt), me          read bronze and audit, build in PROD and DEV
 #   CI_TRANSFORMER  pull request dbt builds    read bronze, audit and production silver and gold, build in CI only
-#   REPORTER        Power BI                   read gold and audit
+#   REPORTER        analysts, reporting tools  read gold and audit
 
 locals {
   roles = {

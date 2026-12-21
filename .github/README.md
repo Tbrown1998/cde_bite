@@ -52,7 +52,7 @@ The role ARNs are Actions secrets written by `infra/github`; the roles themselve
 
 | Direction | Folder or system | What passes |
 |---|---|---|
-| Runs | [scripts/ci](../scripts/README.md#ci) | Image check, Cosmos fit, plan fingerprint, plan comments |
+| Runs | [.github/scripts](scripts) | Image check, Cosmos fit, plan fingerprint, plan comments |
 | Runs | `.pre-commit-config.yaml`, [tests/](../tests/README.md), [dbt/](../dbt/README.md) | The same checks I run locally |
 | Applies | [infra/](../infra/README.md) | The stacks in `APPLY_STACKS` |
 | Publishes | ECR `cdebite-airflow`, Docker Hub | The release image |

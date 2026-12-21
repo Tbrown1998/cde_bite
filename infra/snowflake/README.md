@@ -40,7 +40,7 @@ My Snowflake account runs on AWS in eu-central-1, the same region as everything 
 | `LOADER` | Airflow (loads) | Use the warehouse; read the landing stage and its file format; create tables in `RAW.BRONZE` and `RAW.AUDIT` and write to the tables it owns | Read or write `PROD`, `DEV`, `CI`; create stages or integrations |
 | `TRANSFORMER` | Airflow (dbt), me while developing | Use the warehouse; read every table in `RAW.BRONZE` and `RAW.AUDIT`; create tables and views in `PROD.SILVER` and `PROD.GOLD`; create schemas in `PROD` and `DEV` | Read the landing stage; write bronze or audit; build in `CI` |
 | `CI_TRANSFORMER` | Pull request dbt builds (GitHub Actions) | Use the warehouse; read every table in `RAW.BRONZE`, `RAW.AUDIT` and `PROD.SILVER`, every table and view in `PROD.GOLD`; create schemas in `CI` | Write anything outside `CI`: unreviewed code never touches bronze, production or my dev schemas |
-| `REPORTER` | Power BI | Use the warehouse; read every table and view in `PROD.GOLD` and every table in `RAW.AUDIT` | Read bronze or silver; write anything |
+| `REPORTER` | Analysts and reporting tools (read only) | Use the warehouse; read every table and view in `PROD.GOLD` and every table in `RAW.AUDIT` | Read bronze or silver; write anything |
 
 Read grants are future grants, so each new table gets them the moment it's created, whoever creates it. `CI_TRANSFORMER` came after its tables, so it also gets SELECT on the ones that already existed.
 
@@ -106,7 +106,7 @@ CI plans this root on every pull request and every Monday. A plan with no change
 | Reads | [infra/modules/storage](../modules/storage/README.md), [infra/modules/iam](../modules/iam/README.md) | Landing bucket, landing role, external ID |
 | Used by | [pipeline/load/](../../pipeline/load/README.md) | `LOADER`, the stage, the file format |
 | Used by | [dbt/](../../dbt/README.md) | `TRANSFORMER`, `CI_TRANSFORMER` |
-| Used by | Power BI | `REPORTER` |
+| Used by | Analysts and reporting tools | `REPORTER` |
 
 ## When it breaks
 

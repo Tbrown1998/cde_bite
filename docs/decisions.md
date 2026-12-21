@@ -24,7 +24,7 @@ was made for this project's size: one daily batch, about 30 MB, one person, a ti
 | Processing engine | SQL in Snowflake | Spark | 30 MB fits in memory a thousand times over; Spark would add a cluster for nothing |
 | Layers | Landing, bronze, silver, gold | Fewer layers | Each layer has one job, and a failure shows which one |
 | Silver | Always tables | Views | Cleaning happens once; gold and anyone reading silver see the same rows |
-| Gold | Star schema with enforced contracts | Wide flat tables | Power BI works best with stars; contracts stop a column changing silently |
+| Gold | Star schema with enforced contracts | Wide flat tables | Reporting tools and analysts work best with stars; contracts stop a column changing silently |
 | History | SCD2 for restaurants and contracts, built from bronze in dbt | dbt snapshots | Bronze keeps every version already, so history can be rebuilt any time |
 | Incremental facts | Merge on `_changed_at` | Merge on load time | Full-copy sources would look new every day by load time |
 | Metadata | One registry file (`sources.yml`), an audit table, dbt docs | A governance database | Enough for 12 tables; nothing extra to run |

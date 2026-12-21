@@ -9,7 +9,7 @@ official documentation.
 |---|---|
 | Source | A system I copy data from: Supabase, the bootcamp S3 bucket, Google Sheets |
 | Extract | Copying data out of a source |
-| Pipeline | The chain of steps that moves data from the sources to the report |
+| Pipeline | The chain of steps that moves data from the sources to the gold tables |
 | Batch | Processing a chunk of data at a set time (mine runs once a night), as opposed to row by row as it happens |
 | Incremental | Only processing what changed since the last run |
 | Cursor | The column that tells me what changed, like `updated_at`; the pipeline remembers its highest value |
@@ -57,7 +57,6 @@ official documentation.
 | Setup and teardown | Tasks that run first and last; teardown runs even after a failure |
 | XCom | The small result a task hands to later tasks |
 | [Cosmos](https://astronomer.github.io/astronomer-cosmos/) | A library that turns a dbt project into Airflow tasks, one per model and test |
-| [Power BI](https://learn.microsoft.com/en-us/power-bi/) | Microsoft's reporting tool; reads gold |
 
 ## Containers
 

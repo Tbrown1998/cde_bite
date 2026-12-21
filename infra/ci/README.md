@@ -61,7 +61,7 @@ New per-stack permissions go in a managed policy `cdebite-ci-stack-<name>`: inli
 |---|---|---|
 | Reads | [infra/bootstrap](../bootstrap/README.md) | State bucket and key, for the state permissions |
 | Read by | [infra/github](../github/README.md) | Role ARNs, written as Actions secrets |
-| Used by | [.github/workflows](../../.github/README.md) | Every AWS sign-in from CI |
+| Used by | [.github/workflows](../../.github/workflows/README.md) | Every AWS sign-in from CI |
 | Trusted by | [infra/snowflake](../snowflake/README.md) | The plan, apply and dbt roles sign in to Snowflake as `CI_TERRAFORM_PLAN`, `CI_TERRAFORM_APPLY` and `CI_DBT` |
 
 ## When it breaks

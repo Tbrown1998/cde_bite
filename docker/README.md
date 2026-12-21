@@ -107,7 +107,7 @@ The UI listens on `127.0.0.1:8080` only.
 | Direction | Folder or system | What passes |
 |---|---|---|
 | Packs | [pipeline/](../pipeline/extract/README.md), [dbt/](../dbt/README.md), [airflow/dags](../airflow/README.md), [config/](../pipeline/sources.md) | Code and lock files |
-| Built by | [.github/workflows/image.yml](../.github/README.md) | On pull requests (check only) and merges (publish) |
+| Built by | [.github/workflows/image.yml](../.github/workflows/README.md) | On pull requests (check only) and merges (publish) |
 | Pushed to | ECR `cdebite-airflow` ([infra/modules/storage](../infra/modules/storage/README.md)), Docker Hub `tbrown98/cde_bite` | Same digest |
 | Pulled by | [infra/modules/host](../infra/modules/host/README.md) | The release in `image_tag` |
 | Started by | `scripts/airflow-local.sh` | Laptop and server |

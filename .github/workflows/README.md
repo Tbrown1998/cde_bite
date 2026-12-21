@@ -1,17 +1,19 @@
 # .github
 
+This README lives in `workflows/` on purpose: GitHub shows a README in `.github/` on the repo's front page in place of the root one.
+
 **In one sentence:** My GitHub Actions workflows and pull request template: the automatic checks every change must pass, and the jobs that ship a merged change to AWS, Snowflake, ECR and Docker Hub.
 
-<p align="center"><img src="../docs/diagrams/gif/commit_to_production.gif" alt="How a change goes from a commit to production" width="100%"></p>
+<p align="center"><img src="../../docs/diagrams/gif/commit_to_production.gif" alt="How a change goes from a commit to production" width="100%"></p>
 
-<sub>Still picture: [PNG](../docs/diagrams/png/commit_to_production.png) · Source: [commit_to_production.mmd](../docs/diagrams/src/commit_to_production.mmd) · [How to read my diagrams](../docs/diagrams/README.md#how-to-read-my-diagrams)</sub>
+<sub>Still picture: [PNG](../../docs/diagrams/png/commit_to_production.png) · Source: [commit_to_production.mmd](../../docs/diagrams/src/commit_to_production.mmd) · [How to read my diagrams](../../docs/diagrams/README.md#how-to-read-my-diagrams)</sub>
 
 How to read it:
 
 - Left to right is the life of one change: my commit, the checks on my laptop, the pull request, the 5 required checks, the merge, then what runs after the merge.
 - Purple boxes are GitHub. Nothing reaches `main` without all 5 checks green, and nothing reaches AWS without my approval.
 
-The full story, with every rule and role, is in [docs/ci-cd.md](../docs/ci-cd.md).
+The full story, with every rule and role, is in [docs/ci-cd.md](../../docs/ci-cd.md).
 
 ## What's here
 
@@ -25,7 +27,7 @@ The full story, with every rule and role, is in [docs/ci-cd.md](../docs/ci-cd.md
 
 ## The 5 required checks
 
-The `protect-main` ruleset (in [infra/github](../infra/github/README.md)) won't let a pull request merge until these are green:
+The `protect-main` ruleset (in [infra/github](../../infra/github/README.md)) won't let a pull request merge until these are green:
 
 | Check | From | Fails when |
 |---|---|---|
@@ -46,18 +48,18 @@ No cloud keys are stored in GitHub. Each job asks GitHub for a short-lived OIDC 
 | `cdebite-github-image` | `version`, `build`, `publish` | Push to my ECR repository only |
 | `cdebite-github-dbt` | `dbt-pr-build`, `dbt-pr-cleanup` | Sign in to Snowflake as `CI_DBT`, which can write only in `CDEBITE_CI` |
 
-The role ARNs are Actions secrets written by `infra/github`; the roles themselves are in [infra/ci](../infra/ci/README.md). The only stored token is `DOCKERHUB_TOKEN`.
+The role ARNs are Actions secrets written by `infra/github`; the roles themselves are in [infra/ci](../../infra/ci/README.md). The only stored token is `DOCKERHUB_TOKEN`.
 
 ## Connects to
 
 | Direction | Folder or system | What passes |
 |---|---|---|
-| Runs | [.github/scripts](scripts) | Image check, Cosmos fit, plan fingerprint, plan comments |
-| Runs | `.pre-commit-config.yaml`, [tests/](../tests/README.md), [dbt/](../dbt/README.md) | The same checks I run locally |
-| Applies | [infra/](../infra/README.md) | The stacks in `APPLY_STACKS` |
+| Runs | [.github/scripts](../scripts) | Image check, Cosmos fit, plan fingerprint, plan comments |
+| Runs | `.pre-commit-config.yaml`, [tests/](../../tests/README.md), [dbt/](../../dbt/README.md) | The same checks I run locally |
+| Applies | [infra/](../../infra/README.md) | The stacks in `APPLY_STACKS` |
 | Publishes | ECR `cdebite-airflow`, Docker Hub | The release image |
-| Settings from | [infra/github](../infra/github/README.md) | Ruleset, required checks, `production` environment, secrets |
-| Roles from | [infra/ci](../infra/ci/README.md) | The four CI roles |
+| Settings from | [infra/github](../../infra/github/README.md) | Ruleset, required checks, `production` environment, secrets |
+| Roles from | [infra/ci](../../infra/ci/README.md) | The four CI roles |
 
 ## When it breaks
 

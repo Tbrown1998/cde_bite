@@ -174,7 +174,7 @@ Nothing reaches `main` except a squash-merged pull request whose five required c
 green, and nothing reaches AWS until I approve the Terraform apply. Merges that change the
 image publish it to ECR and Docker Hub.
 
-Next: [ci-cd.md](ci-cd.md), [.github/README.md](../.github/README.md).
+Next: [ci-cd.md](ci-cd.md), [.github/workflows/README.md](../.github/workflows/README.md).
 
 ## 12. Infrastructure as code
 

@@ -42,7 +42,7 @@ aws sns subscribe --region eu-central-1 --protocol email --notification-endpoint
 |---|---|---|
 | Watches | The whole AWS account | Spend, public access, external sharing |
 | Uses | The tags every stack sets through `default_tags` | Cost per project, environment and component |
-| Applied by | [.github/workflows/terraform.yml](../../../.github/README.md) | As part of `infra/aws` |
+| Applied by | [.github/workflows/terraform.yml](../../../.github/workflows/README.md) | As part of `infra/aws` |
 
 ## When it breaks
 

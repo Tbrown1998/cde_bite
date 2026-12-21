@@ -146,7 +146,7 @@ cost - approved refund (delivered orders), or minus the approved refund (cancell
 | Writes | `CDEBITE_PROD.SILVER`, `GOLD`, `TEST_FAILURES`, `ELEMENTARY` | Tables, failing rows, run results |
 | Started by | [airflow/](../airflow/README.md) through Cosmos | `dbt build` once, a task per model and test |
 | Built in | [docker/](../docker/README.md) | `/opt/dbt-venv`, packages and manifest baked in |
-| Checked by | [.github/workflows/dbt.yml](../.github/README.md) | `dbt-pr-build` on every pull request |
+| Checked by | [.github/workflows/dbt.yml](../.github/workflows/README.md) | `dbt-pr-build` on every pull request |
 | Read by | Analysts and reporting tools | Gold only, as the read-only `REPORTER` role |
 
 ## When it breaks

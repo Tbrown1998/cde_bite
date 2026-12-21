@@ -43,7 +43,7 @@ Not in here on purpose: the `DOCKERHUB_TOKEN` secret (its value would sit in sta
 | Direction | Folder or system | What passes |
 |---|---|---|
 | Reads | [infra/ci](../ci/README.md) | The CI role ARNs |
-| Configures | [.github/workflows](../../.github/README.md) | Required check names, `production` environment, role secrets |
+| Configures | [.github/workflows](../../.github/workflows/README.md) | Required check names, `production` environment, role secrets |
 | Writes to | GitHub | Repo settings, ruleset, environment, secrets |
 
 ## When it breaks

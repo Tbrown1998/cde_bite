@@ -100,7 +100,7 @@ aws sns list-subscriptions --region eu-central-1 --query 'Subscriptions[?ends_wi
 
 | Direction | Folder or system | What passes |
 |---|---|---|
-| Applied by | [.github/workflows/terraform.yml](../.github/README.md) | Plans on every PR; applies `APPLY_STACKS` after my approval |
+| Applied by | [.github/workflows/terraform.yml](../.github/workflows/README.md) | Plans on every PR; applies `APPLY_STACKS` after my approval |
 | Builds what runs | [docker/](../docker/README.md), [airflow/](../airflow/README.md) | The server runs the release image named in `aws/terraform.tfvars` |
 | Builds where data lives | [pipeline/extract/](../pipeline/extract/README.md), [pipeline/load/](../pipeline/load/README.md), [dbt/](../dbt/README.md) | Landing bucket, Snowflake databases, roles and users |
 

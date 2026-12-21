@@ -39,7 +39,7 @@ uv run pytest -k registry -q     # by name
 | Direction | Folder or system | What passes |
 |---|---|---|
 | Tests | [pipeline/extract/](../pipeline/extract/README.md), [pipeline/load/](../pipeline/load/README.md), [pipeline/orchestration/](../pipeline/orchestration/README.md), [sources.yml](../pipeline/sources.md) | Imports their code |
-| Run by | `quality-gates` in [.github/workflows/quality.yml](../.github/README.md) | Every pull request and every push to `main` |
+| Run by | `quality-gates` in [.github/workflows/quality.yml](../.github/workflows/README.md) | Every pull request and every push to `main` |
 
 ## When it breaks
 

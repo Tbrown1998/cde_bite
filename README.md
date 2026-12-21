@@ -527,7 +527,7 @@ applying exactly the plan I approved. Merges that change the image publish it. E
 job fails if anyone changed AWS by hand. The rules themselves live in
 [`infra/github`](infra/github/README.md), so even the repo's settings are code.
 
-**More:** [docs/ci-cd.md](docs/ci-cd.md), [.github/README.md](.github/README.md).
+**More:** [docs/ci-cd.md](docs/ci-cd.md), [.github/workflows/README.md](.github/workflows/README.md).
 
 ### Cost and guardrails
 
@@ -612,7 +612,7 @@ a "When it breaks" table.
 | [`infra/`](infra/README.md) | Terraform for AWS, Snowflake, GitHub and Google |
 | [`infra/modules/`](infra/README.md) | The five AWS modules: [account](infra/modules/account/README.md), [network](infra/modules/network/README.md), [storage](infra/modules/storage/README.md), [iam](infra/modules/iam/README.md), [host](infra/modules/host/README.md) |
 | [`infra/slack/`](infra/slack/README.md) | The Slack app, as a manifest |
-| [`.github/`](.github/README.md) | CI/CD workflows, their helper scripts and the pull request template |
+| [`.github/`](.github/workflows/README.md) | CI/CD workflows, their helper scripts and the pull request template |
 | [`scripts/`](scripts/README.md) | Helpers: Airflow on my laptop, reaching the production server, loading secrets |
 | [`tests/`](tests/README.md) | Python tests for extract, load and orchestration, on fakes (no cloud needed) |
 | [`docs/`](docs/README.md) | Architecture, networking, security, CI/CD, operations, troubleshooting, data model, decisions, glossary |

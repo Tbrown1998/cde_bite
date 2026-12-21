@@ -18,7 +18,7 @@ step below uses managed AWS services or what's already here.
 | Runtime | Switched off between demos | Fine for a capstone, not for daily business use |
 | Network | One NAT gateway in one zone | A zone outage cuts the way out |
 | Extraction | dlt, full copies of the sheets and couriers every run | Full copies grow linearly; Postgres polling by `updated_at` misses hard deletes |
-| Snowflake | One X-Small warehouse for everything | Loads, dbt and Power BI queue behind each other |
+| Snowflake | One X-Small warehouse for everything | Loads, dbt and analysts' queries queue behind each other |
 | Alerts | Slack and email to me | No on-call rota, no escalation |
 
 ## What I'd change, in order

@@ -1,256 +1,836 @@
 # cde_bite
 
 I built the data platform for **CDEBite**, a food delivery company, as my Core Data Engineers
-capstone (Cohort 3). Every night it copies CDEBite's data out of three places, checks it,
-cleans it, and turns it into tables that a Power BI report reads. It runs on its own, tells me
-in Slack when anything goes wrong, and costs about 6 USD a month while it's switched off.
+capstone (Cohort 3).
 
-This page tells the whole story from the top. Each folder has its own README that goes one
-level deeper, and [docs/](docs/README.md) covers the parts that span several folders. Every
-technical word is explained in the [glossary](docs/glossary.md).
+Every night, with nobody touching it, it copies CDEBite's data out of the three places it
+lives, checks it, cleans it, and turns it into a set of tables that answer business questions:
+how many orders, how much money, how fast the deliveries were, which promotions worked. When
+anything goes wrong it tells me in Slack, and it costs about 6 USD a month while it's switched
+off.
 
-**Contents:** [What it does](#what-it-does-in-plain-words) ·
-[The big picture](#the-big-picture) · [A day in the life](#a-day-in-the-life-of-the-data) ·
-[Where it runs](#where-it-runs) · [The layers](#the-layers-one-by-one) ·
-[Map of the repo](#map-of-the-repo) · [When something breaks](#when-something-breaks) ·
-[Run it](#run-it-yourself) · [Quality gates](#quality-gates) · [Checks](#checks) ·
-[Cost](#cost) · [Reporting](#reporting) · [Further reading](#further-reading)
+This page is the whole project in one place. It is written so that someone who has never
+written code can follow every part, and so that I can come back in two years, see which part
+is broken, and know what to do. Each section has a picture, says what the part does in plain
+words, how I built it, how it connects to the others, and which folder to open for more.
 
-## What it does, in plain words
+## Contents
 
-CDEBite's data lives in three places I don't own:
+1. [The problem, in plain words](#the-problem-in-plain-words)
+2. [Words I use on this page](#words-i-use-on-this-page)
+3. [The whole platform in one picture](#the-whole-platform-in-one-picture)
+4. [One night in the life of the data](#one-night-in-the-life-of-the-data)
+5. The building blocks, in the order data flows through them
+   - [Source registry: one list of every table](#source-registry-one-list-of-every-table)
+   - [Extraction: copying from the sources](#extraction-copying-from-the-sources)
+   - [Landing: the untouched copy](#landing-the-untouched-copy)
+   - [Bronze: the first copy in Snowflake](#bronze-the-first-copy-in-snowflake)
+   - [Silver and gold: cleaning and shaping with dbt](#silver-and-gold-cleaning-and-shaping-with-dbt)
+   - [Data quality: where bad data is stopped](#data-quality-where-bad-data-is-stopped)
+   - [Orchestration: Airflow runs it all](#orchestration-airflow-runs-it-all)
+   - [Alerts and the run record](#alerts-and-the-run-record)
+   - [The Docker image: one box that holds everything](#the-docker-image-one-box-that-holds-everything)
+   - [The production server](#the-production-server)
+   - [The network: nothing gets in](#the-network-nothing-gets-in)
+   - [Security: who can sign in to what](#security-who-can-sign-in-to-what)
+   - [Storage and encryption](#storage-and-encryption)
+   - [Snowflake: databases, roles and users](#snowflake-databases-roles-and-users)
+   - [Infrastructure as code: Terraform](#infrastructure-as-code-terraform)
+   - [CI/CD: how a change reaches production](#cicd-how-a-change-reaches-production)
+   - [Cost and guardrails](#cost-and-guardrails)
+6. [How I proved it works: failure tests](#how-i-proved-it-works-failure-tests)
+7. [How I built it, in order](#how-i-built-it-in-order)
+8. [Map of the repo](#map-of-the-repo)
+9. [Run it and test it (for graders)](#run-it-and-test-it-for-graders)
+10. [When something breaks](#when-something-breaks)
+11. [Decisions, scaling and further reading](#decisions-scaling-and-further-reading)
 
-| Source | What it holds | How much |
-|---|---|---|
-| Supabase (a Postgres database) | The app's tables: users, restaurants, orders, order items, payments, couriers | About 74,000 rows |
-| An S3 bucket the bootcamp owns | App events (what people tap in the app) and courier GPS pings, as Parquet files | About 157,000 rows in 62 files |
-| Four Google Sheets | Marketing promos, restaurant commission contracts, courier shifts, refunds and disputes | About 4,400 rows |
+---
 
-Every night at 02:00 Lisbon time my platform:
+## The problem, in plain words
 
-1. **Copies** anything new from all three into my own storage, untouched (the *landing* bucket).
-2. **Loads** those files into Snowflake, exactly as they arrived (*bronze*).
-3. **Cleans** them: fixes formats, removes repeats, joins the sources together (*silver*).
-4. **Shapes** them into tables built for reporting: one table per business event, like orders
-   or deliveries, surrounded by tables that describe them, like restaurants or dates (*gold*).
-5. **Tests** the data at every step, and stops before bad data reaches gold.
-6. **Reports** the result to Slack, green or red, and keeps a record of every run.
+CDEBite's data lives in three places that I don't own and can only read:
 
-Power BI reads gold. Nobody runs anything by hand.
+| Source | What it is | What it holds | How much |
+|---|---|---|---|
+| **Supabase** | The company's app database (Postgres) | Users, restaurants, orders, order items, payments, couriers | About 74,000 rows in 6 tables |
+| **An S3 bucket the bootcamp owns** | Files in Amazon's cloud storage, in Parquet format | App events (what people tap in the app) and courier GPS pings | About 157,000 rows in 62 files |
+| **Four Google Sheets** | Spreadsheets the business keeps by hand | Marketing promos, restaurant commission contracts, courier shifts and incentives, refunds and disputes | About 4,400 rows |
 
-## The big picture
+Nobody can answer a simple question like "how much did CDEBite earn per delivered order last week?"
+without stitching all three together by hand. My platform does that stitching every night,
+checks it, and keeps the result in one place (Snowflake), shaped so that a question like that
+is one short query.
 
-<p align="center"><img src="docs/diagrams/gif/big_picture.gif" alt="The whole platform: sources on the left, my private AWS network in the middle, Snowflake and Power BI on the right" width="100%"></p>
+Before writing any pipeline code I profiled every source (row counts, keys, duplicates, how
+each table changes over time, what is missing). The findings drove every later choice and are
+written up in [docs/source-profile.md](docs/source-profile.md).
+
+## Words I use on this page
+
+Every other technical word is in the [glossary](docs/glossary.md).
+
+| Word | Meaning |
+|---|---|
+| **Pipeline** | The chain of steps that moves data from the sources to the finished tables |
+| **AWS** | Amazon Web Services, the cloud where my servers, storage and network live. Everything is in Frankfurt (`eu-central-1`) |
+| **S3** | Amazon's file storage. A "bucket" is one named storage area |
+| **Parquet** | A compact file format for tables of data |
+| **Snowflake** | A cloud database built for analysis. It's where the data is cleaned and kept |
+| **Bronze, silver, gold** | The three layers inside Snowflake: an exact copy, a cleaned version, and tables shaped for business questions |
+| **dlt** | A Python tool that copies data from a source into files |
+| **dbt** | A tool that turns SQL files into tables, in the right order, and tests them |
+| **Airflow** | A scheduler: it starts every step at the right time, in the right order, retries failures and records what happened |
+| **DAG** | Airflow's name for one workflow: a set of tasks and the order they run in |
+| **Docker image** | A sealed box that holds a program and everything it needs, so it runs the same on any machine |
+| **Terraform** | A tool where I describe cloud resources in text files, and it creates them to match. Also called "infrastructure as code" |
+| **CI/CD** | Automatic checks on every change (CI) and automatic delivery of approved changes (CD). Mine runs in GitHub Actions |
+| **VPC, subnet** | A private network in AWS, and a slice of it |
+| **NAT gateway** | The one door my private network uses to reach the internet, always from the same address |
+| **IAM role** | A set of permissions in AWS that a person or program can use for a short time, instead of a password |
+| **Spot instance** | A server rented from AWS's spare capacity at a big discount, which AWS can take back with two minutes' notice |
+
+## The whole platform in one picture
+
+<p align="center"><img src="docs/diagrams/gif/big_picture.gif" alt="The whole platform" width="100%"></p>
 
 <sub>Still picture: [PNG](docs/diagrams/png/big_picture.png) · Source: [big_picture.mmd](docs/diagrams/src/big_picture.mmd) · How to read every diagram: [legend](docs/diagrams/README.md#how-to-read-my-diagrams)</sub>
 
 How to read it (the numbers on the arrows follow the order of a run):
 
 - **Blue moving arrows carry data.** Grey arrows are commands and releases. Green is an alert.
-- **1, extract.** dlt, a Python tool running on my Airflow server, reads each source and only
-  takes what is new since the last run.
-- **2, write.** It writes what it read as Parquet files into my landing bucket in S3. Nothing in
-  landing is ever changed or deleted, so I can always go back to exactly what a source sent.
+- **1, extract.** dlt, running on my Airflow server, reads each source and takes only what is
+  new since the last run.
+- **2, write.** It writes what it read as Parquet files into my landing bucket in S3. Nothing
+  in landing is ever changed or deleted, so I can always go back to exactly what a source sent.
 - **3, load.** Snowflake copies each new file into a bronze table. Each file loads once, ever.
 - **4, transform.** dbt builds silver and gold inside Snowflake, testing as it goes.
-- **5, report.** Power BI reads gold.
+- **5, read.** Analysts read gold through a read-only role. They can't see raw or personal data.
 - **6, alert.** Every failure, and the summary of every run, goes to Slack.
-- **The orange box is my AWS account in Frankfurt.** The dashed box inside it is my private
-  network: nothing on the internet can open a connection into it. Everything going out leaves
-  through the NAT gateway from one fixed public IP address, which is the only address Snowflake
-  accepts for my pipeline's login.
-- **Parameter Store** holds the passwords for the sources, encrypted. The server reads them
-  at run time and never writes them to disk.
+- **The orange box is my AWS account.** The dashed box inside it is my private network: nothing
+  on the internet can open a connection into it. Everything going out leaves through the NAT
+  gateway from one fixed public address, and that address is the only one Snowflake accepts
+  for my pipeline's login.
+- **Parameter Store** holds the passwords for the sources, encrypted. The server reads them at
+  run time and never writes them to disk.
 - **GitHub** holds the code. Every change is checked there, and GitHub builds the Docker image
   the server runs.
 
-Everything lives in Frankfurt (AWS `eu-central-1`), next to the source bucket, and everything
-outside the code (network, storage, permissions, Snowflake, the server) is written as Terraform.
+Every part outside the code (network, storage, permissions, Snowflake, the server, even the
+GitHub settings) is written as Terraform, so the whole platform can be rebuilt from this repo.
+[docs/architecture.md](docs/architecture.md) walks through the same layers with every picture
+inline.
 
-## A day in the life of the data
+## One night in the life of the data
 
 <p align="center"><img src="docs/diagrams/gif/daily_run.gif" alt="One daily run: start, extract and load per table, freshness check, dbt, finish and Slack" width="100%"></p>
 
 <sub>Still picture: [PNG](docs/diagrams/png/daily_run.png) · Source: [daily_run.mmd](docs/diagrams/src/daily_run.mmd)</sub>
 
-1. **02:00 Lisbon.** Airflow, the scheduler, starts the `cdebite_daily` run.
-2. **`start_run`** writes a row in `CDEBITE_RAW.AUDIT.PIPELINE_RUNS` saying the run started.
-3. **For each of the 12 source tables:** `extract` copies new rows into landing; `new_rows` looks
-   at what landed; if there is something (or the table is a full copy every day) `load` copies
-   it into bronze, otherwise `nothing_new` records that there was nothing to do. The three
-   sources run side by side; the tables of one source run one after another.
+1. **02:00 Lisbon time.** Airflow starts the run called `cdebite_daily`.
+2. **`start_run`** writes a row in `CDEBITE_RAW.AUDIT.PIPELINE_RUNS` saying a run started.
+3. **For each of the 12 source tables:** `extract` copies new rows into landing; `new_rows`
+   looks at what landed; if there is something (or the table is copied whole every day), `load`
+   copies it into bronze, otherwise `nothing_new` records that there was nothing to do. The
+   three sources run side by side; the tables of one source run one after another.
 4. **`check_freshness`** makes sure the daily sources really are from today. If one is stale,
    the run stops here, so gold is never rebuilt on old data.
-5. **dbt** builds silver, then gold, as one task per model and per test, so a failure points at
-   exactly one table.
+5. **dbt** builds silver, then gold, as one task per model and one per test, so a failure points
+   at exactly one table.
 6. **`finish_run`** writes the result to the audit row (status, rows, files, failed tasks) and
    posts the summary to Slack. It runs even when something earlier failed.
 
-A full run on the production server takes about 3 minutes. A second run on the same day
+A full run on the production server takes about 3 minutes. Running it twice on the same day
 changes nothing in gold: every step is safe to repeat.
 
-## Where it runs
+---
 
-<p align="center"><img src="docs/diagrams/png/where_it_runs.png" alt="The same image runs on my laptop, on the production host, and on a grader's machine" width="85%"></p>
+## The building blocks
 
-<sub>Source: [where_it_runs.mmd](docs/diagrams/src/where_it_runs.mmd)</sub>
+Each block below follows the same pattern: a picture, what it does, how I built it, what it
+connects to, and the folder that goes deeper. Every folder README also has a **When it breaks**
+table (symptom, likely cause, how to confirm, fix).
 
-The whole pipeline is one Docker image. The same image runs in three places; only where the
-AWS credentials come from changes.
+### Source registry: one list of every table
 
-| Where | How it starts | What it builds | AWS credentials |
-|---|---|---|---|
-| My laptop | `bash scripts/airflow-local.sh up` | My own dev schemas in Snowflake | My SSO session |
-| Production: one private EC2 server in Frankfurt | Automatically when it boots | `prod`, daily at 02:00 Lisbon | The server's instance role |
-| Anyone's machine | `docker pull tbrown98/cde_bite` | Airflow and the DAG start; runs need my AWS account | None (nothing secret is in the image) |
+<p align="center"><img src="docs/diagrams/gif/source_registry.gif" alt="sources.yml and the parts of the repo that read it" width="100%"></p>
 
-The production server only exists while I switch the runtime on (`infra/runtime.json`), so it
-costs nothing between demos. Its Airflow history lives on its own disk that outlives it.
+**What it does.** [`pipeline/sources.yml`](pipeline/sources.yml) lists every source table
+once: its name, the column that makes a row unique (its key), and how it loads. There are three
+ways to load:
 
-## The layers, one by one
+| Load type | Plain words | Used for |
+|---|---|---|
+| `incremental` | Bring only rows whose "last changed" column moved past the highest value I saw last time | Users, restaurants, orders, order items, payments |
+| `full_refresh_append` | Copy the whole table every run, and keep each copy next to the earlier ones | Couriers and the four sheets (small, with no reliable "last changed" column) |
+| `new_files` | Bring only files newer than the newest one I saw last time | App events, GPS pings |
 
-Each layer has a picture and a page. Start with the one that matches the problem.
+**How I built it.** One YAML file, plus a set of rules in Python (`pipeline/extract/registry.py`)
+that check it. Pre-commit and CI run the rules on every change, so a typo fails the pull request
+instead of the 02:00 run.
 
-| Layer | What it does | Picture | Read more |
-|---|---|---|---|
-| Source registry | One list of every source table that every other part reads | [source_registry](docs/diagrams/gif/source_registry.gif) | [pipeline/sources.yml](pipeline/sources.md) |
-| Extraction | dlt copies new rows from each source into landing | [extraction](docs/diagrams/gif/extraction.gif), [landing layout](docs/diagrams/png/landing_layout.png) | [pipeline/extract/](pipeline/extract/README.md) |
-| Bronze load | Snowflake copies each landing file into bronze, once | [bronze_load](docs/diagrams/gif/bronze_load.gif) | [pipeline/load/](pipeline/load/README.md) |
-| Silver and gold | dbt cleans, joins, and builds the star schema, testing every step | [dbt_layers](docs/diagrams/gif/dbt_layers.gif), [star schema](docs/diagrams/png/gold_star_schema.png), [data quality](docs/diagrams/gif/data_quality.gif) | [dbt/](dbt/README.md), [data model](docs/data-model.md) |
-| Orchestration | Airflow runs every step in order, with retries and alerts | [daily_dag](docs/diagrams/gif/daily_dag.gif), [retries and alerts](docs/diagrams/gif/retries_and_alerts.gif), [task runner](docs/diagrams/gif/task_runner.gif) | [airflow/](airflow/README.md), [pipeline/orchestration/](pipeline/orchestration/README.md) |
-| The image | One Docker image holds Airflow, my pipeline and dbt | [image_layout](docs/diagrams/png/image_layout.png) | [docker/](docker/README.md) |
-| Network | Private network, one fixed IP out, nothing in | [private_network](docs/diagrams/gif/private_network.gif), [allowlists](docs/diagrams/gif/allowlists.gif) | [networking](docs/networking.md), [infra/modules/network](infra/modules/network/README.md) |
-| Security | Who can sign in to what, with no stored keys | [sign_in_map](docs/diagrams/gif/sign_in_map.gif), [aws_roles](docs/diagrams/png/aws_roles.png) | [security](docs/security.md), [infra/modules/iam](infra/modules/iam/README.md) |
-| Storage | Buckets, the encryption key, the image registry, the server's disk | [storage_and_keys](docs/diagrams/png/storage_and_keys.png) | [infra/modules/storage](infra/modules/storage/README.md) |
-| Snowflake | Databases, roles, users and the warehouse | [snowflake_layout](docs/diagrams/png/snowflake_layout.png) | [infra/snowflake](infra/snowflake/README.md) |
-| Production server | One private Spot server that replaces itself and keeps its data | [host_lifecycle](docs/diagrams/gif/host_lifecycle.gif), [reaching the host](docs/diagrams/gif/reaching_the_host.gif) | [infra/modules/host](infra/modules/host/README.md) |
-| Delivery | Every change is checked, reviewed and approved before it reaches AWS | [commit_to_production](docs/diagrams/gif/commit_to_production.gif), [image_release](docs/diagrams/gif/image_release.gif) | [ci-cd](docs/ci-cd.md), [.github/](.github/README.md) |
-| Infrastructure as code | Every cloud resource is Terraform, in stacks applied in order | [terraform_stacks](docs/diagrams/png/terraform_stacks.png) | [infra/](infra/README.md) |
-| Cost | What costs money and what stops it running away | [cost_guardrails](docs/diagrams/png/cost_guardrails.png) | [infra/modules/account](infra/modules/account/README.md) |
+**Connects to.** The extract pipelines, the bronze loader, the Airflow DAG and dbt's source list
+all read it. Adding a table here adds its extract, load and Airflow tasks with no other change.
 
-[docs/architecture.md](docs/architecture.md) walks through all of them in order, with every
-picture inline.
+**More:** [pipeline/sources.md](pipeline/sources.md).
+
+### Extraction: copying from the sources
+
+<p align="center"><img src="docs/diagrams/gif/extraction.gif" alt="How dlt reads each source and writes Parquet to landing" width="100%"></p>
+
+**What it does.** Three [dlt](https://dlthub.com/docs/intro) pipelines, one per source, read
+what is new and write it as Parquet files to my landing bucket.
+
+| Source | How it reads | What counts as new |
+|---|---|---|
+| Supabase Postgres (6 tables) | A database connection on port 5432, through the NAT gateway | Rows whose `updated_at` (or `created_at`) moved past last run's highest value; couriers copied whole |
+| Bootcamp S3 bucket (2 tables) | The bootcamp's access key, through my free S3 endpoint | Files modified after last run's newest file |
+| Google Sheets (4 sheets) | My read-only Google service account, through the NAT gateway | Everything, every run |
+
+**How I built it.** Python with dlt, in [`pipeline/extract/`](pipeline/extract/README.md).
+dlt keeps its bookmarks ("state", the highest value it has seen) in the landing bucket next to
+the data, so a brand-new server carries on exactly where the last one stopped. Passwords come
+from AWS Parameter Store at run time and stay in memory. Every row gets two extra columns that
+say which load it came from (`_dlt_load_id`, `_dlt_id`).
+
+**Connects to.** Reads the registry; reads secrets from Parameter Store; writes to landing;
+Airflow starts one extract task per table.
+
+**More:** [pipeline/extract/README.md](pipeline/extract/README.md).
+
+### Landing: the untouched copy
+
+<p align="center"><img src="docs/diagrams/png/landing_layout.png" alt="Inside the landing bucket" width="100%"></p>
+
+**What it does.** Landing is an S3 bucket that keeps exactly what each source sent, forever.
+Files sit in folders by source, table and the date they arrived (UTC):
+`<source>/<table>/YYYY/MM/DD/<load id>.<file id>.parquet`.
+
+**How I built it.** Terraform in [`infra/modules/storage`](infra/modules/storage/README.md).
+The pipeline may add files but has no permission to delete or change one, and the bucket itself
+refuses deletes from anyone but my admin role. Versioning keeps any overwritten file for 90 days.
+Everything is encrypted with my own key.
+
+**Connects to.** Written by extraction; read by Snowflake for bronze. If anything downstream
+goes wrong, I can rebuild everything from landing.
+
+**More:** [infra/modules/storage/README.md](infra/modules/storage/README.md).
+
+### Bronze: the first copy in Snowflake
+
+<p align="center"><img src="docs/diagrams/gif/bronze_load.gif" alt="From a landing file to a bronze row" width="100%"></p>
+
+**What it does.** For each table, my loader asks Snowflake to run
+[`COPY INTO`](https://docs.snowflake.com/en/sql-reference/sql/copy-into-table). Snowflake reads
+the new files from landing itself and appends their rows to
+`CDEBITE_RAW.BRONZE.<SOURCE>__<TABLE>`, adding the file name, the row number in the file and the
+load time to every row.
+
+**How I built it.** Python in [`pipeline/load/`](pipeline/load/README.md). Snowflake reaches
+the bucket through an AWS role that it may use only with my secret external ID, and only to
+read landing. Snowflake remembers every file it has loaded, so a retry never duplicates rows. A
+file it can't read is skipped, recorded as `LOAD_FAILED` in `CDEBITE_RAW.AUDIT.FILE_LOADS`, and
+tried again on the next run. A new column in a source appears in bronze with no code change.
+
+**Connects to.** Reads landing; writes bronze and the file audit; Airflow starts one load task
+per table.
+
+**More:** [pipeline/load/README.md](pipeline/load/README.md).
+
+### Silver and gold: cleaning and shaping with dbt
+
+<p align="center"><img src="docs/diagrams/gif/dbt_layers.gif" alt="Bronze to silver to gold" width="100%"></p>
+
+**What it does.** [dbt](https://docs.getdbt.com/docs/introduction) turns SQL files into tables
+inside Snowflake, in dependency order, and tests them.
+
+- **Silver** (`CDEBITE_PROD.SILVER`, always tables). 12 staging models clean each bronze table:
+  names, types, trimmed text, fixed codes, every version kept. 14 intermediate models pick the
+  current version of each row, remove repeats, keep history where it matters (restaurants and
+  their commission contracts) and work out each courier's cost per order.
+- **Gold** (`CDEBITE_PROD.GOLD`). A star schema: 7 fact tables, one per business event (order,
+  order item, payment, app event, delivery, courier shift, refund), around 7 shared dimensions
+  that describe them (date, city, user, restaurant, contract, courier, promotion). Facts only
+  process what changed since the last run. No names, emails or phone numbers reach gold.
+
+<p align="center"><img src="docs/diagrams/png/gold_star_schema.png" alt="The gold star schema" width="100%"></p>
+
+**How I built it.** I designed the model first (a bus matrix of business events against the
+dimensions they share, then this diagram) and only then wrote SQL. The dbt project is in
+[`dbt/`](dbt/README.md), with its own Python environment. Every gold model has an enforced
+contract: its column names and types are written down, and a change that breaks them stops the
+build instead of surprising whoever reads the table.
+
+**Connects to.** Reads bronze; Airflow runs one task per model and per test; every pull request
+builds the changed models on real data in a throwaway schema.
+
+**More:** [dbt/README.md](dbt/README.md), [docs/data-model.md](docs/data-model.md) (every rule,
+every table, every column).
+
+### Data quality: where bad data is stopped
+
+<p align="center"><img src="docs/diagrams/gif/data_quality.gif" alt="Where bad data is caught and what happens to it" width="100%"></p>
+
+| What can go wrong | What catches it | What happens |
+|---|---|---|
+| A landing file can't be read | `COPY INTO` with "skip file" | The file is skipped and recorded as `LOAD_FAILED`, then retried next run |
+| A source stopped updating | `check_freshness` (dbt source freshness) | The run stops before gold, so gold keeps yesterday's good version |
+| Bad values (missing keys, duplicates, wrong codes, money that doesn't add up) | dbt tests on silver and gold, plus 7 custom checks and unit tests | The failing rows are saved in `CDEBITE_PROD.TEST_FAILURES`; only the models that depend on the failed one wait |
+| A gold column changes type or goes missing | dbt contracts | That model isn't built |
+
+Every one of these ends in a Slack alert. [Elementary](https://docs.elementary-data.com/), a dbt
+package, also records every run and test result, and makes an HTML report from them.
+
+**More:** [dbt/README.md](dbt/README.md#contracts-tests-and-elementary).
+
+### Orchestration: Airflow runs it all
+
+<p align="center"><img src="docs/diagrams/gif/daily_dag.gif" alt="The daily DAG" width="100%"></p>
+
+**What it does.** [Airflow](https://airflow.apache.org/docs/apache-airflow/stable/index.html)
+3.4 runs the DAG `cdebite_daily` at 02:00 Lisbon: 163 tasks, an extract, a branch and a load per
+table, a freshness check, then a task per dbt model and test (drawn by
+[Cosmos](https://astronomer.github.io/astronomer-cosmos/)). Each source has a "pool" of one
+slot, so its tables run one at a time and never fight over dlt's bookmarks. Only one run at a
+time is allowed.
+
+**How I built it.** One Python file, [`airflow/dags/cdebite_daily.py`](airflow/dags/cdebite_daily.py).
+Airflow only orchestrates: it never does the data work itself. Every task starts a separate
+program in its own Python environment and reads back one line of JSON:
+
+<p align="center"><img src="docs/diagrams/gif/task_runner.gif" alt="How one Airflow task runs a piece of the pipeline" width="100%"></p>
+
+That keeps Airflow's libraries and the pipeline's libraries from fighting, and lets me run any
+step by hand with the same command Airflow uses.
+
+**Connects to.** Reads the registry to draw its tasks; starts extract, load, dbt and the
+audit; runs inside the Docker image on the production server or my laptop.
+
+**More:** [airflow/README.md](airflow/README.md),
+[pipeline/orchestration/README.md](pipeline/orchestration/README.md).
+
+### Alerts and the run record
+
+<p align="center"><img src="docs/diagrams/gif/retries_and_alerts.gif" alt="What happens when a task fails" width="100%"></p>
+
+**What it does.** A failed task retries (extract and load twice, 2 then 4 minutes apart). Only
+when its retries run out does Slack get a red message with the task, the attempt, the error and
+a link to the log. The run summary (green or red, rows, files, failed tasks) always goes out.
+
+| Signal | Where I see it |
+|---|---|
+| A task failed after its retries | Slack: task, run, error, log link |
+| A run finished | Slack: green or red summary |
+| Every run, kept | `CDEBITE_RAW.AUDIT.PIPELINE_RUNS` (one row per run), `AUDIT.FILE_LOADS` (one row per file) |
+| A data test found bad rows | `CDEBITE_PROD.TEST_FAILURES.<test>` |
+| The server started, is stopping, failed to boot, or got a Spot notice | Slack: "Airflow host i-...: ..." |
+| Spend heading past 15 USD a month | Email from AWS Budgets |
+
+**How I built it.** [`pipeline/orchestration/`](pipeline/orchestration/README.md) holds the
+audit and the Slack messages. The Slack webhook is a secret in Parameter Store; the Slack app
+itself is a manifest in [`infra/slack/`](infra/slack/README.md). Posting to Slack can never
+break the pipeline: a Slack problem is logged and ignored.
+
+**More:** [docs/operations.md](docs/operations.md).
+
+### The Docker image: one box that holds everything
+
+<p align="center"><img src="docs/diagrams/png/image_layout.png" alt="Inside the image" width="70%"></p>
+
+**What it does.** One Docker image carries Airflow, my pipeline and dbt, each in its own Python
+environment so their libraries never clash. [Docker Compose](https://docs.docker.com/compose/)
+starts five containers from it: Postgres (Airflow's own database) and four Airflow services.
+No secret is ever inside the image.
+
+<p align="center"><img src="docs/diagrams/gif/image_release.gif" alt="How an image is built and released" width="100%"></p>
+
+**How I built it.** [`docker/Dockerfile`](docker/README.md) on the official Airflow 3.4.1
+image. GitHub Actions builds it on every merge, for both Intel/AMD (`amd64`) and ARM (`arm64`)
+machines, checks it, and publishes the same image to Amazon ECR (private, for my server) and
+Docker Hub (public, for anyone) as
+[`tbrown98/cde_bite`](https://hub.docker.com/r/tbrown98/cde_bite). Its tag is the commit it was
+built from, and every run records that tag, so each run traces back to the exact code it ran.
+
+<p align="center"><img src="docs/diagrams/png/where_it_runs.png" alt="The same image runs on my laptop, on the production server and on any machine" width="70%"></p>
+
+**Connects to.** Built from `docker/`, `airflow/`, `pipeline/` and `dbt/`; run by the
+production server, by my laptop (`scripts/airflow-local.sh`) and by anyone with Docker.
+
+**More:** [docker/README.md](docker/README.md),
+[docs/run-the-published-image.md](docs/run-the-published-image.md).
+
+### The production server
+
+<p align="center"><img src="docs/diagrams/gif/host_lifecycle.gif" alt="The server's life: boot, run, stop, replace" width="100%"></p>
+
+**What it does.** Production is one EC2 server (2 vCPUs, 8 GiB, ARM) in an Auto Scaling group of
+one, on Spot. If AWS takes the server back, the group starts a new one, which re-attaches the
+same data disk, so Airflow's whole history survives. On every stop, and every day at 05:00 UTC,
+it backs Airflow's database up to S3.
+
+**How I built it.** Terraform in [`infra/modules/host`](infra/modules/host/README.md). At boot,
+a script installs Docker, attaches and mounts the data disk (formatting it only if it's blank),
+signs in to ECR, pulls the release image, unpacks its Compose files and starts Airflow. The
+release is one line in [`infra/aws/terraform.tfvars`](infra/aws/terraform.tfvars)
+(`image_tag`). The server exists only while the runtime switch
+[`infra/runtime.json`](infra/runtime.json) is on, so it costs nothing between runs.
+
+<p align="center"><img src="docs/diagrams/gif/reaching_the_host.gif" alt="How I reach the server with no open port" width="100%"></p>
+
+I reach it with `bash scripts/airflow-host.sh` (status, Airflow UI through a tunnel, logs,
+backup, replace) over AWS Systems Manager: no SSH key, no open port, no public address.
+
+**More:** [infra/modules/host/README.md](infra/modules/host/README.md),
+[scripts/README.md](scripts/README.md).
+
+### The network: nothing gets in
+
+<p align="center"><img src="docs/diagrams/gif/private_network.gif" alt="The private network" width="100%"></p>
+
+**What it does.** The server lives in a private network (VPC `10.20.0.0/16`, Frankfurt). It has
+no public address, and no rule lets anything on the internet open a connection to it. It reaches
+out only through the NAT gateway, from one fixed address (an Elastic IP), on ports 443 and 5432
+only. Traffic to S3 uses a free gateway endpoint and never leaves AWS. Two flow logs record every
+connection.
+
+<p align="center"><img src="docs/diagrams/gif/allowlists.gif" alt="Who trusts my fixed IP" width="100%"></p>
+
+That fixed address is what makes allowlisting possible: Snowflake accepts the pipeline's login
+only from it.
+
+**How I built it.** Terraform in [`infra/modules/network`](infra/modules/network/README.md).
+There are no public subnets at all. The NAT gateway (the only part that costs money by the hour)
+is created and destroyed by the runtime switch; the address is kept, so the allowlist never
+changes.
+
+**More:** [docs/networking.md](docs/networking.md),
+[infra/modules/network/README.md](infra/modules/network/README.md).
+
+### Security: who can sign in to what
+
+<p align="center"><img src="docs/diagrams/gif/sign_in_map.gif" alt="Every sign-in in the project" width="100%"></p>
+
+**What it does.** No password or key for my own systems exists anywhere: not in the repo, not in
+GitHub, not on the server.
+
+- I sign in to AWS through AWS Identity Center, with MFA, for 4 hours at a time.
+- GitHub Actions gets a token from GitHub for each job and trades it for a one-hour AWS role,
+  which trusts only this exact repository.
+- The server uses its own AWS role, handed to it by AWS.
+- Snowflake trusts all three through workload identity: it checks an AWS-signed request
+  instead of a password.
+- Only the outside services' secrets (Supabase, the bootcamp key, Google, Slack) exist, and they
+  sit in Parameter Store, encrypted with my own key.
+
+<p align="center"><img src="docs/diagrams/png/aws_roles.png" alt="Every AWS role and the boundary that caps it" width="70%"></p>
+
+**How I built it.** Every role can do its one job and nothing else, and a permission boundary
+caps what any role could ever be given, even by mistake. CI's roles are in
+[`infra/ci`](infra/ci/README.md); the server's and Snowflake's roles are in
+[`infra/modules/iam`](infra/modules/iam/README.md). Account-wide guardrails (no public buckets,
+every disk encrypted, a scanner for anything shared outside the account) are in
+[`infra/modules/account`](infra/modules/account/README.md).
+
+**More:** [docs/security.md](docs/security.md).
+
+### Storage and encryption
+
+<p align="center"><img src="docs/diagrams/png/storage_and_keys.png" alt="Buckets, disk, registry, secrets and the one key" width="55%"></p>
+
+| What | Holds | Kept |
+|---|---|---|
+| Landing bucket | Every source file exactly as it arrived | Forever; overwritten versions 90 days |
+| Ops bucket | Backups of Airflow's database | 30 days |
+| Flow logs bucket | Every network connection | 30 days |
+| ECR repository | Release images | The 20 newest |
+| Data disk (10 GiB) | Airflow's database while the server runs | Survives the server |
+| Parameter Store | The outside services' secrets | Until I change them |
+
+All of it is encrypted with one key of my own (`alias/cdebite-data`), which rotates every year
+and which only my admin role can disable or delete. Switching the runtime off leaves all of it
+in place.
+
+**More:** [infra/modules/storage/README.md](infra/modules/storage/README.md).
+
+### Snowflake: databases, roles and users
+
+<p align="center"><img src="docs/diagrams/png/snowflake_layout.png" alt="Databases, roles and users in Snowflake" width="100%"></p>
+
+| Database | Schemas | What it's for |
+|---|---|---|
+| `CDEBITE_RAW` | `LANDING`, `BRONZE`, `AUDIT` | The link to the landing bucket, the bronze copies, the run and file records |
+| `CDEBITE_PROD` | `SILVER`, `GOLD` | What the nightly run builds |
+| `CDEBITE_DEV` | `DBT_<name>_*` | My own builds while I develop (throwaway) |
+| `CDEBITE_CI` | `PR_<number>_*` | Builds for each pull request, dropped when it closes |
+| `CDEBITE_ADMIN` | `NETWORK` | The rule that holds my fixed IP |
+
+| Role | Who uses it | Can |
+|---|---|---|
+| `LOADER` | The pipeline's load tasks | Read landing, write bronze and audit |
+| `TRANSFORMER` | dbt in production, me while developing | Read bronze, build silver and gold |
+| `CI_TRANSFORMER` | dbt in pull requests | Read everything, write only in `CDEBITE_CI` |
+| `REPORTER` | Analysts | Read gold and audit only |
+
+One X-Small warehouse does all the work. It sleeps after 60 idle seconds, and a monthly cap of
+30 credits stops it from running away.
+
+**How I built it.** Terraform in [`infra/snowflake`](infra/snowflake/README.md). The few things
+only Snowflake's top admin may do (the role Terraform runs as and the users that run Terraform)
+are one SQL file, [`infra/snowflake/bootstrap/bootstrap.sql`](infra/snowflake/bootstrap/bootstrap.sql),
+run once by hand.
+
+**More:** [infra/snowflake/README.md](infra/snowflake/README.md).
+
+### Infrastructure as code: Terraform
+
+<p align="center"><img src="docs/diagrams/png/terraform_stacks.png" alt="Every Terraform root and what it reads" width="100%"></p>
+
+**What it does.** Every cloud resource in the project is written as Terraform, in six roots.
+Each root keeps its record of what it built (its "state") in one encrypted, versioned S3 bucket.
+
+| Root | Builds | Who applies it |
+|---|---|---|
+| [`infra/bootstrap`](infra/bootstrap/README.md) | The state bucket and its key | Me, once |
+| [`infra/ci`](infra/ci/README.md) | GitHub's sign-in to AWS, the CI roles and their boundaries | Me, from my laptop only |
+| [`infra/github`](infra/github/README.md) | The repo's settings, its protection rules and secrets | Me, from my laptop only |
+| [`infra/google`](infra/google/README.md) | The Google Cloud project and the Sheets reader account | Me, from my laptop only |
+| [`infra/aws`](infra/aws/terraform.tf) | Everything I run in AWS, from five modules: account guardrails, network, storage, roles, the server | GitHub Actions, after my approval |
+| [`infra/snowflake`](infra/snowflake/README.md) | Snowflake's warehouse, databases, roles, users, network policy and the link to landing | GitHub Actions, after my approval |
+
+The four laptop-only roots hold the state store, CI's own permissions, or credentials CI must
+never have.
+
+**More:** [infra/README.md](infra/README.md).
+
+### CI/CD: how a change reaches production
+
+<p align="center"><img src="docs/diagrams/gif/commit_to_production.gif" alt="From a commit to production" width="100%"></p>
+
+**What it does.** Nothing reaches the `main` branch except a pull request, squash-merged, whose
+five required checks are green. Nothing reaches AWS or Snowflake until I approve the plan.
+
+| Check | Fails when |
+|---|---|
+| `quality-gates` | Any of the code checks fails (below), a Python test fails, or the dbt project doesn't parse |
+| `secret-scan` | Anything that looks like a password or key is anywhere in the repo's history |
+| `terraform-plan` | Any Terraform root fails to plan. Each plan is posted on the pull request for me to read |
+| `image-build` | The Docker image doesn't build or fails its checks |
+| `dbt-pr-build` | A changed dbt model, or anything after it, fails to build or fails a test on real data |
+
+The code checks run on my laptop before every commit too ([pre-commit](https://pre-commit.com/)):
+file hygiene, gitleaks (secrets), ruff (Python), the registry rules, sqlfluff (SQL), shellcheck,
+terraform fmt and validate, tflint, actionlint (workflows), Checkov (security), hadolint
+(Dockerfile), and a check that every diagram matches its source.
+
+After a merge, Terraform plans again and waits for my approval, then applies, and proves it is
+applying exactly the plan I approved. Merges that change the image publish it. Every Monday a
+job fails if anyone changed AWS by hand. The rules themselves live in
+[`infra/github`](infra/github/README.md), so even the repo's settings are code.
+
+**More:** [docs/ci-cd.md](docs/ci-cd.md), [.github/README.md](.github/README.md).
+
+### Cost and guardrails
+
+<p align="center"><img src="docs/diagrams/png/cost_guardrails.png" alt="What costs money and what stops it running away" width="70%"></p>
+
+| What | Cost |
+|---|---|
+| Always on: fixed IP, encryption key, the server's data disk, S3 and ECR storage | About 5.75 USD a month |
+| Only while the runtime is on: NAT gateway, the Spot server and its root disk | About 0.10 USD an hour |
+| Snowflake | Per second while the warehouse runs; capped at 30 credits a month |
+
+The runtime switch is one line in [`infra/runtime.json`](infra/runtime.json), changed through a
+pull request like any other change. A 15 USD monthly budget emails me at 50 % and 80 % spent,
+and as soon as the month's forecast goes over. Every resource is tagged by part (`Component`),
+so the bill splits by network, storage, server and so on.
+
+**More:** [infra/modules/account/README.md](infra/modules/account/README.md).
+
+---
+
+## How I proved it works: failure tests
+
+Before I called production done, I broke it on purpose, one thing at a time, on the real
+production server, and checked the reaction. All six passed.
+
+| Test | What I broke | What had to happen (and did) |
+|---|---|---|
+| Stale data | Every load skipped, and the freshness limits cut to 1 minute | `check_freshness` failed, gold was never rebuilt on stale inputs, Slack got the alert |
+| Bad credential | One extract signed in with a broken key | S3 refused it 3 times, then an alert; every other table still extracted and loaded |
+| Failing dbt test | A test on silver returned rows | Only the two facts that depend on it kept yesterday's version; the rest of gold built; the failing rows were saved |
+| Backfill | Nothing: I rebuilt a day the server never ran | Every gold table was identical, row for row (count and hash) |
+| Server terminated | I killed the server, as a Spot interruption would | It backed up as it stopped, a new server attached the same disk, every past run was still there, Slack heard both |
+| Backup restore | Nothing: I restored the newest backup | It restored into a throwaway database and matched the live one |
+
+The details, and the recovery runbook for each kind of failure, are in
+[docs/operations.md](docs/operations.md). One switch stays in the DAG for demos:
+`fail_extract_of` fails one chosen extract at once, to show the alert end to end.
+
+## How I built it, in order
+
+I built it from the bottom up, so each layer stood on something already tested.
+
+1. **Tools and accounts.** WSL2 on Windows, Docker, Terraform, uv, the AWS, GitHub and Google
+   command lines. An AWS account with Identity Center sign-in and MFA, a Snowflake account in
+   Frankfurt, a Google Cloud project, a Slack workspace, Docker Hub.
+2. **Repo and quality gates.** The folder layout, pre-commit with every check, branch rules.
+3. **State and GitHub as code.** The Terraform state bucket, then the repo's own settings.
+4. **CI sign-in.** GitHub's short-lived sign-in to AWS, the CI roles and their boundaries, the
+   approval gate.
+5. **Private network.** VPC, private subnets, the NAT gateway with its fixed IP, flow logs.
+6. **Storage, keys and roles.** My encryption key, landing and ops buckets, ECR, the data disk,
+   the server's and Snowflake's roles.
+7. **Snowflake.** Warehouse, databases, roles, users, network policy, the link to landing.
+8. **Profiling the sources.** Notebooks against every source to choose load types, keys and
+   history from real numbers ([docs/source-profile.md](docs/source-profile.md)).
+9. **Extraction.** The registry and the three dlt pipelines into landing.
+10. **Bronze.** The `COPY INTO` loader and the file audit.
+11. **Silver and gold.** The data model first, then the dbt project.
+12. **Data quality.** Contracts, tests, Elementary, the courier cost logic.
+13. **Airflow.** The image, Docker Compose, the DAG, alerts and the run audit.
+14. **Releases.** Publishing the image to ECR and Docker Hub, dbt builds on every pull request.
+15. **Production.** The private Spot server, its boot script, backups, the runtime switch.
+16. **Failure tests.** The six tests above, Spot notices, the budget.
+17. **Docs and diagrams.** This page, every folder README, and 28 diagrams drawn from code.
+18. **Slimming down.** Folding the build-time scripts away, one `pipeline/` folder, one
+    Terraform root for AWS built from modules, then a fresh release run to prove nothing broke.
 
 ## Map of the repo
 
+Every folder has its own README with a picture, what's inside, how it connects to the rest and
+a "When it breaks" table.
+
 | Folder | What lives there |
 |---|---|
-| [`pipeline/sources.yml`](pipeline/sources.md) | `sources.yml`, the single list of every source table |
+| [`pipeline/sources.yml`](pipeline/sources.md) | The single list of every source table |
 | [`pipeline/extract/`](pipeline/extract/README.md) | dlt pipelines: Supabase, the bootcamp S3 bucket and Google Sheets into landing |
-| [`pipeline/load/`](pipeline/load/README.md) | The bronze loader: COPY INTO from landing, with a record of every file |
-| [`dbt/`](dbt/README.md) | The dbt project: silver cleaning and the gold star schema, with its tests |
-| [`airflow/`](airflow/README.md) | The daily DAG |
+| [`pipeline/load/`](pipeline/load/README.md) | The bronze loader: `COPY INTO` from landing, with a record of every file |
 | [`pipeline/orchestration/`](pipeline/orchestration/README.md) | How Airflow starts each step, the run audit and Slack alerts |
-| [`docker/`](docker/README.md) | The pipeline image and Docker Compose |
-| [`infra/`](infra/README.md) | Terraform for AWS, Snowflake, GitHub and Google: one root per state, plus the modules `infra/aws` uses |
-| [`.github/`](.github/README.md) | CI/CD workflows and the pull request template |
-| [`scripts/`](scripts/README.md) | Helpers to run Airflow on my laptop, reach the production server and load secrets |
-| [`tests/`](tests/README.md) | Unit tests for extract, load and orchestration, on fakes |
-| [`docs/`](docs/README.md) | Architecture, networking, security, CI/CD, operations, troubleshooting, data model, decisions, glossary, diagrams |
+| [`dbt/`](dbt/README.md) | The dbt project: silver cleaning, the gold star schema, tests and contracts |
+| [`airflow/`](airflow/README.md) | The daily DAG |
+| [`docker/`](docker/README.md) | The image and Docker Compose |
+| [`infra/`](infra/README.md) | Terraform for AWS, Snowflake, GitHub and Google |
+| [`infra/modules/`](infra/README.md) | The five AWS modules: [account](infra/modules/account/README.md), [network](infra/modules/network/README.md), [storage](infra/modules/storage/README.md), [iam](infra/modules/iam/README.md), [host](infra/modules/host/README.md) |
+| [`infra/slack/`](infra/slack/README.md) | The Slack app, as a manifest |
+| [`.github/`](.github/README.md) | CI/CD workflows, their helper scripts and the pull request template |
+| [`scripts/`](scripts/README.md) | Helpers: Airflow on my laptop, reaching the production server, loading secrets |
+| [`tests/`](tests/README.md) | Python tests for extract, load and orchestration, on fakes (no cloud needed) |
+| [`docs/`](docs/README.md) | Architecture, networking, security, CI/CD, operations, troubleshooting, data model, decisions, glossary |
+| [`docs/diagrams/`](docs/diagrams/README.md) | Every diagram's source, the rendered PNG, SVG and GIF, and the renderer |
+
+---
+
+## Run it and test it (for graders)
+
+There are three ways in, from five minutes with nothing but Docker to a full rebuild in a
+new set of cloud accounts. Each one says what it needs, the exact commands, and what to look for.
+
+| Way | Needs | Time | Proves |
+|---|---|---|---|
+| [A. Start the published image](#a-start-the-published-image) | Docker | About 10 minutes | The image runs anywhere; Airflow and the whole DAG load |
+| [B. Run the tests and checks](#b-run-the-tests-and-checks) | Python tools (uv) | About 10 minutes | The code passes the same checks CI runs, with no cloud accounts |
+| [C. Run the whole pipeline in new accounts](#c-run-the-whole-pipeline-in-new-accounts) | AWS, Snowflake, Google, Slack, access to the sources | About 2 hours | Everything, end to end, on a separate copy of the platform |
+
+All commands are for Linux, macOS, or WSL2 on Windows, in a Bash terminal.
+
+### A. Start the published image
+
+Needs Docker (with Compose v2), Git, Bash and Python 3. About 3 GB to download the first time.
+
+```bash
+git clone https://github.com/Tbrown1998/cde_bite.git
+cd cde_bite
+cp .env.example .env
+echo 'CDEBITE_IMAGE=tbrown98/cde_bite:latest' >> .env    # pull the published image, don't build
+echo 'CDEBITE_AWS_FROM_ENV=none' >> .env                  # no cloud credentials on this machine
+bash scripts/airflow-local.sh up                          # starts Postgres and Airflow, waits until healthy
+bash scripts/airflow-local.sh password                    # prints the admin password
+```
+
+What to look for:
+
+1. Open http://localhost:8080 and sign in as `admin` with the password above.
+2. Open the DAG `cdebite_daily`, then the **Graph** view. Every task is there: a group per
+   source, an `extract`, `new_rows` and `load` per table, `check_freshness`, a task per dbt model
+   and test, `start_run` and `finish_run`.
+3. `bash scripts/airflow-local.sh airflow dags list` shows the DAG with no import errors.
+4. `bash scripts/airflow-local.sh down` stops it (`reset` also deletes its history).
+
+A triggered run stops at its first task here, on purpose: the image holds no secrets, and every
+task signs in to AWS and Snowflake with roles only my account trusts. To run it for real, use C.
+
+### B. Run the tests and checks
+
+Needs [uv](https://docs.astral.sh/uv/getting-started/installation/) (it installs the right
+Python itself). These are the same checks the `quality-gates` job runs on every pull request.
+
+```bash
+git clone https://github.com/Tbrown1998/cde_bite.git
+cd cde_bite
+uv sync                                  # installs the pinned Python packages into .venv
+uv run pytest -q                         # extract, load and orchestration tests on fakes
+```
+
+The tests use a temporary folder in place of the landing bucket, SQLite in place of Postgres,
+local Parquet files in place of the bootcamp bucket, fake rows in place of the sheets and a fake
+Snowflake for the loader. They prove that a second run brings only new rows, that nothing in
+landing is ever deleted, and that the loader sends the right SQL.
+
+```bash
+cd dbt
+uv sync
+SNOWFLAKE_ACCOUNT=parse-only SNOWFLAKE_USER=parse-only uv run dbt deps
+SNOWFLAKE_ACCOUNT=parse-only SNOWFLAKE_USER=parse-only uv run dbt parse --no-partial-parse
+cd ..
+```
+
+`dbt parse` reads the whole dbt project (every model, test, contract and macro) without
+signing in, and fails on any broken reference.
+
+```bash
+uv run pre-commit run --all-files        # every code check from the CI/CD section
+```
+
+The Terraform hooks need Terraform 1.11+ and tflint, and the Dockerfile hook needs hadolint;
+skip them if those aren't installed: `SKIP=terraform_fmt,terraform_validate,terraform_tflint,hadolint uv run pre-commit run --all-files`.
+
+The CI runs of every check on every pull request are public on the repo's
+[Actions tab](https://github.com/Tbrown1998/cde_bite/actions).
+
+### C. Run the whole pipeline in new accounts
+
+This rebuilds the platform from this repo in a new AWS account and a new Snowflake account,
+and runs the pipeline from a local machine with Docker. It doesn't need the production server or CI, which come
+after it (see the end of this section).
+
+**Needs**
+
+- An AWS account with IAM Identity Center and an `AdministratorAccess` sign-in, the AWS CLI v2,
+  Terraform 1.11+ and `jq`.
+- A Snowflake account on AWS `eu-central-1`, and a user with `ACCOUNTADMIN`.
+- A GitHub fork of this repo (`infra/ci` builds a sign-in for it) and the GitHub CLI.
+- A Google Cloud account and the `gcloud` CLI, plus copies of the four source sheets.
+- A Slack workspace (or set `CDEBITE_SLACK_ALERTS=off` in `.env` to only log alerts).
+- Access to the bootcamp sources: the Supabase login and the bootcamp bucket's access key.
+
+**Values to change.** These are my account's names and IDs; each one changes to the new account's.
+
+| File | Value | Becomes |
+|---|---|---|
+| `infra/backend.hcl`, and the `state_bucket` default in `infra/ci/variables.tf`, `infra/github/variables.tf`, `infra/snowflake/variables.tf` | `cdebite-tfstate-3ff860b3` | The new state bucket (printed by `infra/bootstrap`) |
+| `infra/ci/variables.tf`, `infra/github/variables.tf` | `Tbrown1998`, `cde_bite`, `tbrown98` | The fork's GitHub user and repo name, and a Docker Hub user |
+| `infra/ci/terraform.tfvars` | `github_owner_id`, `repository_id` | `gh api users/<user> --jq .id`, `gh api repos/<user>/cde_bite --jq .id` |
+| `infra/snowflake/terraform.tfvars`, `infra/modules/host/variables.tf`, `.github/workflows/dbt.yml`, `.env` | `ZKFALNQ` / `WD90724` / `ZKFALNQ-WD90724` | The new Snowflake organization and account name |
+| `infra/aws/terraform.tfvars` | `image_tag`, `snowflake_iam_user_arn` | `""` for now (filled in below) |
+| `.env` | `LANDING_BUCKET_URL`, `DBT_DEV_NAME`, `GOOGLE_SHEET_IDS` | The new landing bucket, a name for the dev schemas, the four sheet IDs |
+
+**Build it, in this order.** Every Terraform root starts the same way:
+`terraform init -backend-config=../backend.hcl`, then `terraform apply`.
+
+1. **Sign in.** `aws sso login` (with that profile set as `AWS_PROFILE` in `.env`).
+2. **State bucket.** In `infra/bootstrap/terraform.tf`, comment out the `backend "s3"` block,
+   then `cd infra/bootstrap && terraform init && terraform apply`. Put the bucket name it prints
+   into `infra/backend.hcl` (and the defaults listed above), un-comment the block, and run
+   `terraform init -backend-config=../backend.hcl -migrate-state` so the bucket holds its own state.
+3. **CI roles and boundaries.** `infra/ci`: apply. The workload boundary it creates is needed by
+   the roles in the next part.
+4. **Google.** `infra/google`: `gcloud auth application-default login`, apply, then share each
+   of the four sheets with the `service_account_email` it prints, as Viewer. In the Google
+   console, make a JSON key for that account.
+5. **AWS.** `infra/aws`: apply (with `image_tag = ""` and `infra/runtime.json` off, no server or
+   NAT gateway is built yet). This makes the network, the key, the buckets, ECR, the disk and the
+   roles. `terraform output` shows the landing bucket.
+6. **Snowflake, once by hand.** `bash infra/snowflake/bootstrap/render-bootstrap.sh` prints the
+   setup SQL with the new role ARNs filled in. Paste it into a Snowsight worksheet as
+   `ACCOUNTADMIN` and run all.
+7. **Snowflake.** `export SNOWFLAKE_USER=LAPTOP_ADMIN`, then `infra/snowflake`: apply.
+   Then `terraform output -raw storage_aws_iam_user_arn`, put it into
+   `snowflake_iam_user_arn` in `infra/aws/terraform.tfvars`, and apply `infra/aws` again, so
+   Snowflake's AWS user may read landing.
+8. **Secrets.** Save each one in Parameter Store as a `SecureString` with
+   `--key-id alias/cdebite-data` (the full command is in [infra/slack](infra/slack/README.md)):
+
+   | Name | Value |
+   |---|---|
+   | `/cdebite/shared/supabase/credentials` | JSON with `host`, `database_name`, `username`, `password` |
+   | `/cdebite/shared/bootcamp/aws_access_key_id` | The bootcamp access key ID |
+   | `/cdebite/shared/bootcamp/aws_secret_access_key` | The bootcamp secret key |
+   | `/cdebite/shared/google/sheets_sa_key` | The Google JSON key from part 4 |
+   | `/cdebite/shared/slack/alerts_webhook_url` | A Slack incoming webhook (app manifest in [infra/slack](infra/slack/README.md)) |
+
+   Then `uv run python scripts/store-sheet-ids.py` saves the sheet IDs from `.env`.
+9. **Run it.** Remove the two lines added in A from `.env` (so `up` builds the image from the
+   repo and uses the AWS session), then:
+
+   ```bash
+   bash scripts/airflow-local.sh up
+   bash scripts/airflow-local.sh airflow dags unpause cdebite_daily
+   bash scripts/airflow-local.sh airflow dags trigger cdebite_daily
+   ```
+
+   It builds into the dev schemas (`CDEBITE_DEV.DBT_<name>_*`). Watch it in the Airflow UI.
+
+**How to tell it worked**
+
+1. In Airflow, every task of the run is green (or pink for `nothing_new`, which is a skip).
+2. Slack shows a green run summary.
+3. In Snowsight:
+
+   ```sql
+   select run_id, status, failed_tasks, started_at, finished_at
+   from CDEBITE_RAW.AUDIT.PIPELINE_RUNS order by started_at desc limit 5;   -- status SUCCESS
+
+   select file_name, status, rows_loaded
+   from CDEBITE_RAW.AUDIT.FILE_LOADS order by recorded_at desc limit 20;    -- every file LOADED
+   ```
+
+4. Trigger it again: the second run brings almost nothing new, and gold doesn't change.
+5. Trigger it with `{"fail_extract_of": "sheets.marketing_campaigns_promos"}` as the run's
+   config: that one extract fails at once, Slack gets a red alert, and the run is `FAILED` in
+   `PIPELINE_RUNS`.
+6. Run dbt from the same machine against the same data:
+
+   ```bash
+   cd dbt && eval "$(aws configure export-credentials --format env)"
+   SNOWFLAKE_ACCOUNT=<org>-<account> SNOWFLAKE_USER=LAPTOP_ADMIN uv run dbt build
+   ```
+
+**Then production and CI.** To run it on the private server every night, as I do: fork the repo,
+apply `infra/github` (it sets the repo rules and the CI secrets), add a `DOCKERHUB_TOKEN` Actions
+secret, and merge a pull request. CI publishes the image; put its tag in `image_tag`, set
+`runtime_enabled` to `true` in `infra/runtime.json`, and approve the apply. The server boots, and
+`bash scripts/airflow-host.sh status` shows it. The full flow is in
+[docs/ci-cd.md](docs/ci-cd.md) and [infra/modules/host](infra/modules/host/README.md).
+
+---
 
 ## When something breaks
 
 <p align="center"><img src="docs/diagrams/png/troubleshooting_map.png" alt="Troubleshooting map: from what I see to the layer to check" width="85%"></p>
 
-<sub>Source: [troubleshooting_map.mmd](docs/diagrams/src/troubleshooting_map.mmd)</sub>
+Start from what I can see (a Slack message, a missing message, odd numbers), follow the arrow to
+the layer, then open that layer's README at **When it breaks**. The three first questions:
 
-Start from what I can see (a Slack message, a missing message, odd numbers), follow the arrow
-to the layer, then open that layer's README at **When it breaks**. The full map, with the
-command that confirms each cause and the fix, is
+1. **Did the run start?** Airflow UI (`bash scripts/airflow-host.sh tunnel`), or the latest row
+   in `PIPELINE_RUNS`.
+2. **Which task failed first?** The Slack alert names it; everything after it waited.
+3. **Is it the data or the platform?** A failed test or freshness check is the data; a failed
+   sign-in, a missing server or a timeout is the platform.
+
+The full map, with the command that confirms each cause and the fix, is
 [docs/troubleshooting.md](docs/troubleshooting.md). The recovery runbook (lost server, lost
-disk, expired secret) is [docs/operations.md](docs/operations.md).
+disk, expired secret, bad release) is [docs/operations.md](docs/operations.md#recovery-runbook).
 
-## Run it yourself
+## Decisions, scaling and further reading
 
-The published image runs on any machine with Docker, nothing built:
-[docs/run-the-published-image.md](docs/run-the-published-image.md).
-
-```bash
-git clone https://github.com/Tbrown1998/cde_bite.git && cd cde_bite
-cp .env.example .env
-echo 'CDEBITE_IMAGE=tbrown98/cde_bite:latest' >> .env
-echo 'CDEBITE_AWS_FROM_ENV=none' >> .env
-bash scripts/airflow-local.sh up          # Airflow on http://localhost:8080
-bash scripts/airflow-local.sh password    # the admin password
-```
-
-### Developer setup
-
-Needs WSL2 Ubuntu (or Linux), [uv](https://docs.astral.sh/uv/), Terraform 1.11+, tflint,
-hadolint, jq, Docker, the AWS CLI and the GitHub CLI.
-
-```bash
-uv sync                        # creates .venv with the pinned Python packages
-uv sync --project dbt          # creates dbt/.venv (dbt can't share Airflow's Python)
-uv run pre-commit install      # runs the quality gates on every commit
-uv run pre-commit run --all-files
-```
-
-How I run the Terraform folders is in [infra/README.md](infra/README.md).
-
-### Running the pipeline on my laptop
-
-```bash
-aws sso login
-bash scripts/airflow-local.sh up          # builds my image and starts Airflow in Docker Compose
-```
-
-The DAG and its choices are in [airflow/README.md](airflow/README.md), the image in
-[docker/README.md](docker/README.md).
-
-### Production
-
-```bash
-bash scripts/airflow-host.sh status       # the production host and its services
-bash scripts/airflow-host.sh tunnel       # its Airflow UI on http://localhost:8080
-```
-
-How it alerts me, the failure tests I ran against it and what I do when something breaks:
-[docs/operations.md](docs/operations.md).
-
-## Quality gates
-
-Every commit runs file hygiene checks, gitleaks (secrets), ruff (Python), the source registry
-rules, sqlfluff (SQL), shellcheck, terraform fmt/validate, tflint, actionlint (workflows),
-Checkov, hadolint and a check that every diagram matches its source. Direct commits and pushes
-to `main` are blocked; every change goes through a squash-merged pull request.
-
-Five checks must pass before a pull request can merge: `quality-gates`, `secret-scan`,
-`terraform-plan`, `image-build` and `dbt-pr-build`. After a merge, Terraform changes wait for
-my approval before they are applied, and image changes are built for amd64 and arm64 and
-published to ECR and Docker Hub with the same digest. CI signs in to AWS with short-lived OIDC
-tokens, so no AWS keys are stored in GitHub. The whole path is in [docs/ci-cd.md](docs/ci-cd.md).
-
-## Checks
-
-CI is the proof: unit tests, the image check, dbt builds on Snowflake for every pull request,
-and Terraform plans for every root on every pull request and every Monday. In production, every
-daily run writes an audit row and posts its summary to Slack.
-
-## Cost
-
-| What | Cost |
-|---|---|
-| Always on: Elastic IP, KMS key, the server's data disk, S3 and ECR storage | about 5.75 USD a month |
-| Only while the runtime is on: NAT gateway, the Spot server and its root disk | about 0.10 USD an hour |
-| Snowflake | per second while the warehouse runs; a resource monitor stops it at 30 credits a month |
-
-A 15 USD monthly budget emails me at 50 % and 80 % spent, and as soon as the month's forecast goes
-over. Details: [infra/modules/account](infra/modules/account/README.md).
-
-## Reporting
-
-<!-- reporting:start -->
-The Power BI report reads gold through its own read-only Snowflake user. This section gets
-its diagram and page list once the report lands in `reporting/`.
-<!-- reporting:end -->
-
-## Further reading
-
+- [Decisions and trade-offs](docs/decisions.md): every choice I made, what I compared it with,
+  and why, for example Snowflake over Postgres, dlt over Airbyte, one Spot server over
+  Kubernetes or Fargate.
+- [Scaling to production](docs/scaling-to-production.md): where today's design stops, and what I
+  would change, in order, to run it for a whole company.
 - [Architecture, layer by layer](docs/architecture.md)
 - [Data model: bus matrix, star schema, every rule](docs/data-model.md)
 - [Source profile: what the data looked like before I wrote any code](docs/source-profile.md)
-- [Operations: alerts, failure tests, recovery](docs/operations.md)
-- [Decisions and trade-offs](docs/decisions.md)
-- [Scaling to production](docs/scaling-to-production.md)
-- [Glossary](docs/glossary.md)
+- [Networking](docs/networking.md) · [Security](docs/security.md) · [CI/CD](docs/ci-cd.md) ·
+  [Operations](docs/operations.md) · [Glossary](docs/glossary.md)
+- [How to read and change my diagrams](docs/diagrams/README.md)

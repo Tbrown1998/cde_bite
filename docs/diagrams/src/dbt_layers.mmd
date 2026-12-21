@@ -16,7 +16,7 @@ flowchart LR
     FCT["7 facts fct_*<br/>orders, items, payments,<br/>events, deliveries, shifts, refunds<br/>(incremental merge)"]
   end
   TESTS["Tests at every hop<br/>243 tests + contracts<br/>failing rows saved to<br/>TEST_FAILURES"]
-  BI["Power BI<br/>reads gold only"]
+  BI["Analysts<br/>read gold only (REPORTER)"]
 
   B1 e1@--> STG
   STG e2@--> INT

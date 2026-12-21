@@ -1,7 +1,5 @@
 #!/usr/bin/env bash
-# Reaches my production Airflow host from my laptop. The host has no public IP, no inbound
-# rule and no SSH key: every command here goes through AWS Systems Manager, which the SSM
-# agent on the host dials out to.
+# Reaches the private Airflow host through SSM (no public IP, no SSH).
 #
 #   bash scripts/airflow-host.sh status          the group, the instance, the release, the services
 #   bash scripts/airflow-host.sh tunnel [port]   Airflow UI on http://localhost:<port> (default 8080)
@@ -10,16 +8,12 @@
 #   bash scripts/airflow-host.sh logs [service]  the last 100 lines of the Compose logs
 #   bash scripts/airflow-host.sh boot-log        the boot service's journal (attach, pull, start)
 #   bash scripts/airflow-host.sh backup          a pg_dump of Airflow's database to S3, now
-#   bash scripts/airflow-host.sh restore-test [key]
-#                                                restore the newest backup (or that S3 key) into a
-#                                                throwaway Postgres on the host and compare it
-#   bash scripts/airflow-host.sh roll            replace the instance with one on the current
-#                                                launch template (a new release, a new AMI)
+#   bash scripts/airflow-host.sh restore-test [key]   test-restore a backup on the host
+#   bash scripts/airflow-host.sh roll            replace the instance (new release or AMI)
 #   bash scripts/airflow-host.sh shell           an interactive shell on the host
 #   bash scripts/airflow-host.sh run '<cmd>'     any shell command on the host, as root
 #
-# Needs: aws sso login as my admin role. tunnel and shell also need the Session Manager
-# plugin for the AWS CLI (session-manager-plugin).
+# Needs aws sso login. tunnel and shell also need session-manager-plugin.
 set -euo pipefail
 
 REGION=${AWS_REGION:-eu-central-1}
@@ -40,8 +34,7 @@ instance_id() {
   echo "$id"
 }
 
-# Runs a shell command on the host as root through SSM Run Command and prints its output.
-# Returns the command's own exit code.
+# Runs a command on the host as root via SSM Run Command; returns its exit code.
 on_host() {
   local id cmd_id status params i
   id=$(instance_id)
@@ -114,8 +107,7 @@ case "${1:-help}" in
     aws ssm start-session --target "$(instance_id)"
     ;;
   roll)
-    # The old instance stops first (backup, Compose down, volume detaches), then the new one
-    # boots and attaches the same volume: two can't run at once, only one can hold it.
+    # The old instance must release the volume before the new one can attach it.
     instance_id >/dev/null
     rid=$(aws autoscaling start-instance-refresh --auto-scaling-group-name "$GROUP" --strategy Rolling \
       --preferences '{"MinHealthyPercentage": 0, "MaxHealthyPercentage": 100, "SkipMatching": true, "InstanceWarmup": 300}' \
@@ -132,5 +124,5 @@ case "${1:-help}" in
     echo "New instance $(instance_id) is in service. Airflow takes a few more minutes: bash scripts/airflow-host.sh status"
     ;;
   run) shift; on_host "$*" ;;
-  *) sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//' ;;
+  *) sed -n '4,16p' "$0" | sed 's/^# \{0,1\}//' ;;
 esac

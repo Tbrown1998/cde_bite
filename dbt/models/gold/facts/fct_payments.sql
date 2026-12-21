@@ -5,7 +5,7 @@
     on_schema_change='append_new_columns'
 ) }}
 
--- One row per payment attempt. A failed first attempt followed by a retry shows as two rows.
+-- One row per payment attempt.
 with payments as (
     select * from {{ ref('int_payments__current') }}
     where _changed_at > {{ last_changed_at() }}

@@ -1,6 +1,4 @@
--- One row per contract per sheet copy. The sheet (and its bronze table) spell it
--- "restuarant"; from here on it's "restaurant". commission_pct is a percent number
--- (20 means 20 %), so I divide by 100 into a rate.
+-- Fixes the sheet's "restuarant" spelling. commission_pct 20 -> rate 0.20.
 with source as (
     select * from {{ source('sheets', 'restuarant_commission_contracts') }}
 )

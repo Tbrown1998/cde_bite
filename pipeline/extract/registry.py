@@ -1,8 +1,4 @@
-"""The source registry (config/sources.yml): its rules, and loading it.
-
-Run `python -m pipeline.extract.registry` to check the file. Pre-commit and CI do that on
-every change, so a broken registry never reaches a scheduled run.
-"""
+"""Loads and validates pipeline/sources.yml. `python -m pipeline.extract.registry` checks it."""
 
 from __future__ import annotations
 
@@ -19,13 +15,11 @@ Name = Field(pattern=r"^[a-z][a-z0-9_]*$", max_length=63)
 LoadType = Literal["incremental", "full_refresh_append", "new_files"]
 SourceKind = Literal["postgres", "s3_parquet", "google_sheets"]
 
-# The secrets each kind of source needs, by role.
 REQUIRED_SECRETS: dict[str, set[str]] = {
     "postgres": {"credentials"},
     "s3_parquet": {"access_key_id", "secret_access_key"},
     "google_sheets": {"service_account_key", "sheet_ids"},
 }
-# The load types each kind of source supports.
 ALLOWED_LOADS: dict[str, set[str]] = {
     "postgres": {"incremental", "full_refresh_append"},
     "s3_parquet": {"new_files"},
@@ -63,7 +57,7 @@ class Source(Strict):
     description: str = Field(min_length=10)
     secrets: dict[str, str]
     tables: list[Table] = Field(min_length=1)
-    # "schema" is a pydantic method name, so the field takes an alias
+    # "schema" clashes with a pydantic method name
     db_schema: str | None = Field(default=None, alias="schema")
     bucket: str | None = None
 

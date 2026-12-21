@@ -1,9 +1,5 @@
-# How Snowflake reads the Parquet files my dlt pipelines land. The bronze loader
-# (load/ in this repo) uses it for INFER_SCHEMA when it creates a bronze table and for
-# every COPY INTO after that.
-#
-# use_logical_type maps Parquet logical types (timestamps, dates, decimals) to the
-# matching Snowflake types instead of raw integers.
+# Parquet format for INFER_SCHEMA and COPY INTO. use_logical_type keeps timestamps,
+# dates and decimals typed instead of raw integers.
 
 resource "snowflake_file_format_parquet" "landing" {
   database         = snowflake_database.this["RAW"].name
@@ -14,7 +10,6 @@ resource "snowflake_file_format_parquet" "landing" {
   comment          = "Parquet as dlt writes it, for INFER_SCHEMA and COPY INTO bronze. ${local.managed}"
 }
 
-# Only LOADER reads landing, so only LOADER needs the file format.
 resource "snowflake_grant_privileges_to_account_role" "loader_file_format" {
   account_role_name = snowflake_account_role.this["LOADER"].name
   privileges        = ["USAGE"]

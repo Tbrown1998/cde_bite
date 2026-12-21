@@ -1,11 +1,5 @@
-# VPC Flow Logs: one record per connection attempt in my VPC, accepted or rejected.
-# They are my evidence that nothing reaches in and that traffic leaves only through
-# the NAT gateway (or the S3 endpoint). Delivered to S3 as Parquet, partitioned by
-# hour, so Athena can query them later. Cost: about 0.30 USD per GB delivered, and
-# with one small host that is cents a month.
-
-# The name gets a random suffix from AWS (bucket_prefix), which keeps the account
-# ID out of the name and out of the public repo.
+# VPC flow logs to S3 as hourly Parquet. Evidence that nothing reaches in and traffic only
+# leaves through NAT or the S3 endpoint. bucket_prefix keeps the account ID out of the name.
 resource "aws_s3_bucket" "flow_logs" {
   # checkov:skip=CKV_AWS_18:This bucket is itself a log destination; logging it would log the logs
   # checkov:skip=CKV_AWS_144:Flow logs are diagnostic data, a copy in a second region isn't worth the cost
@@ -13,7 +7,6 @@ resource "aws_s3_bucket" "flow_logs" {
   # checkov:skip=CKV2_AWS_62:Nothing needs to react to new log files
   bucket_prefix = "cdebite-flow-logs-"
 
-  # Log files are disposable, so a destroy (only ever from my laptop) may empty it.
   force_destroy = true
 }
 
@@ -29,7 +22,7 @@ resource "aws_s3_bucket_ownership_controls" "flow_logs" {
   bucket = aws_s3_bucket.flow_logs.id
 
   rule {
-    object_ownership = "BucketOwnerEnforced" # ACLs off; I own every log file
+    object_ownership = "BucketOwnerEnforced"
   }
 }
 
@@ -43,7 +36,6 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "flow_logs" {
   }
 }
 
-# Versioning keeps an overwritten or deleted log file recoverable for a week.
 resource "aws_s3_bucket_versioning" "flow_logs" {
   bucket = aws_s3_bucket.flow_logs.id
 
@@ -82,7 +74,6 @@ locals {
   log_source_arns = ["arn:aws:logs:${var.region}:${local.account_id}:*"]
 }
 
-# Only the log delivery service, acting for my own account, may write here. TLS only.
 data "aws_iam_policy_document" "flow_logs" {
   statement {
     sid     = "AWSLogDeliveryWrite"
@@ -165,11 +156,8 @@ resource "aws_s3_bucket_policy" "flow_logs" {
   depends_on = [aws_s3_bucket_public_access_block.flow_logs]
 }
 
-# Every network interface in the VPC, all traffic, aggregated every minute so new
-# records show up quickly in a demo. Fields added to the default format: subnet and
-# AZ, the instance, TCP flags, the original addresses behind NAT, the AWS service on
-# the other end, the direction, and the path the traffic took
-# (7 = through a gateway endpoint such as S3, 8 = through the internet gateway).
+# 1-minute aggregation so records show up fast. Extra fields include pkt addresses behind
+# NAT and traffic_path (7 = gateway endpoint, 8 = internet gateway).
 resource "aws_flow_log" "vpc" {
   vpc_id                   = aws_vpc.main.id
   traffic_type             = "ALL"

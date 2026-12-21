@@ -1,4 +1,3 @@
--- One row per user per extract. Every version is kept; int_users__current picks the latest.
 with source as (
     select * from {{ source('supabase', 'users') }}
 )

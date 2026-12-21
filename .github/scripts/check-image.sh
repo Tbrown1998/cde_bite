@@ -1,18 +1,8 @@
 #!/usr/bin/env bash
-# Checks one built image of my pipeline, without starting Compose or signing in anywhere:
-#   - Airflow 3.4.1, running as a non-root user
-#   - Airflow's Python has Airflow and Cosmos only: dbt, dlt and the Snowflake connector
-#     stay in their own environments (/opt/dbt-venv, /opt/pipeline-venv)
-#   - my extract, load and orchestration commands import in the pipeline environment
-#   - dbt's packages and manifest are baked in, so a running container never needs dbt Hub
-#   - the DAG parses with no import errors and has a task per table and per dbt node
-#   - the image says which version it is (CDEBITE_IMAGE_VERSION)
-#   - it carries the Compose files and helper script my EC2 host unpacks at boot
+# Smoke-checks a built image without Compose or credentials: Airflow version, non-root,
+# separate venvs, baked dbt packages and manifest, DAG parses, version label, host files.
 #
-#   bash .github/scripts/check-image.sh <image>          e.g. cdebite-airflow:local
-#
-# CI runs it on every pull request that touches the image, and on each platform's build
-# before CD tags it.
+#   bash .github/scripts/check-image.sh <image>
 set -uo pipefail
 
 IMAGE=${1:?usage: bash .github/scripts/check-image.sh <image>}
@@ -58,15 +48,14 @@ in_image 'test -s $DBT_PROJECT_DIR/target/manifest.json' && ok "dbt manifest bak
 in_image 'cd $CDEBITE_HOME && test -s docker/compose.yaml && test -s docker/compose.host.yaml && test -s scripts/airflow-local.sh' \
   && ok "Compose files and helper baked in (the EC2 host unpacks them)" || fail "Compose files and helper baked in (the EC2 host unpacks them)"
 
-# Parses the DAG folder the way the DAG processor does. Needs no database or credentials.
-# The result is one marked JSON line, so log lines from Airflow or Cosmos can't get in its way.
+# One marked JSON line, so Airflow/Cosmos log noise can't break the parse.
 raw=$(docker run --rm --entrypoint bash "$IMAGE" -c 'python - <<"EOF"
 import json, logging, os
 logging.disable(logging.CRITICAL)
 from airflow.dag_processing.dagbag import DagBag
 from pipeline.orchestration.runner import registry_tables
-bag = DagBag(os.environ["AIRFLOW__CORE__DAGS_FOLDER"])  # examples are off: AIRFLOW__CORE__LOAD_EXAMPLES=false
-dag = bag.dags.get("cdebite_daily")  # get_dag() would look in the database; this container has none
+bag = DagBag(os.environ["AIRFLOW__CORE__DAGS_FOLDER"])
+dag = bag.dags.get("cdebite_daily")  # get_dag() would need the database
 ids = [t.task_id for t in dag.tasks] if dag else []
 print("CDEBITE_DAGBAG=" + json.dumps({
     "errors": len(bag.import_errors),
@@ -83,7 +72,6 @@ e=$(jq -r '.errors // "?"' <<<"$p" 2>/dev/null)
 [[ "$e" == "0" ]] && ok "DAG folder parses with no import errors" "$(jq -r '.dags | join(" ")' <<<"$p")" \
   || fail "DAG folder parses with no import errors" "${e:-no output}"
 if [[ "$e" != "0" ]]; then
-  # Show why: the import errors if the parse ran, else the end of what Python printed.
   if [[ "$p" != "{}" ]]; then
     jq -r '.messages[]' <<<"$p" | sed 's/^/      /'
   else

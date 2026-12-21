@@ -1,5 +1,4 @@
--- One row per promo code per sheet copy. Codes come in mixed case; target_city 'ALL'
--- means every city, which I store as NULL.
+-- target_city 'ALL' becomes NULL.
 with source as (
     select * from {{ source('sheets', 'marketing_campaigns_promos') }}
 )

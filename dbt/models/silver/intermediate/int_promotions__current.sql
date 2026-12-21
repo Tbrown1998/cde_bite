@@ -1,4 +1,3 @@
--- Promo codes from the newest copy of the campaigns sheet.
 {{ current_version(
     ref('stg_sheets__marketing_campaigns_promos'),
     'campaign_promo_id',

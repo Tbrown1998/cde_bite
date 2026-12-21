@@ -5,13 +5,8 @@
     on_schema_change='append_new_columns'
 ) }}
 
--- One row per order (accumulating snapshot): the row fills in as the order moves from
--- placed to delivered or cancelled, and carries the order's money end to end.
---
--- Incremental: an order's row depends on the order and on its payments, items, refund,
--- GPS pings, courier shift and restaurant contract. Each run rebuilds only the orders
--- where any of those changed since the newest _changed_at already in this table, then
--- merges them in on order_id. A rerun with nothing new changes nothing.
+-- Accumulating snapshot, one row per order. Rebuilds orders where the order or any of its
+-- payments, items, refund, pings, shift or contract changed since the last _changed_at.
 
 with orders as (
     select * from {{ ref('int_orders__current') }}
@@ -133,7 +128,6 @@ joined as (
 
 final as (
     select
-        -- keys
         order_id,
         {{ date_key('placed_at') }} as date_key,
         {{ dim_key('restaurant_city') }} as city_key,
@@ -143,7 +137,6 @@ final as (
         {{ dim_key('courier_id') }} as courier_key,
         {{ dim_key('promo_code') }} as promo_key,
 
-        -- status and lifecycle (UTC)
         order_status,
         order_status in ('delivered', 'cancelled') as is_final,
         placed_at,
@@ -154,7 +147,7 @@ final as (
         {{ business_hour('placed_at') }} as placed_hour_lisbon,
         {{ is_peak('placed_at') }} as is_peak_order,
 
-        -- where the time went (minutes)
+        -- minutes
         round(datediff('second', placed_at, preparing_at) / 60, 2) as minutes_to_accept,
         round(datediff('second', preparing_at, picked_up_at) / 60, 2) as minutes_to_prepare,
         round(datediff('second', picked_up_at, delivered_at) / 60, 2) as minutes_in_transit,
@@ -164,7 +157,6 @@ final as (
         delivery_latitude,
         delivery_longitude,
 
-        -- items and payments
         item_lines,
         item_quantity,
         payment_attempts,
@@ -172,7 +164,6 @@ final as (
         is_paid,
         paid_amount,
 
-        -- money (EUR)
         subtotal_amount,
         delivery_fee,
         discount_amount,
@@ -185,7 +176,7 @@ final as (
         courier_rate_source,
         approved_refund_amount,
         has_pending_refund,
-        -- CDEBite's take minus what the order cost CDEBite. Open orders have no margin yet.
+        -- open orders have no margin yet
         case
             when order_status = 'delivered'
                 then commission_amount + delivery_fee - discount_amount - courier_cost - approved_refund_amount

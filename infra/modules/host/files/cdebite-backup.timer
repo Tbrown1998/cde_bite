@@ -1,5 +1,4 @@
-# Daily pg_dump of Airflow's database to the ops bucket, after the 02:00 Lisbon run.
-# The volume itself survives the instance; this is the copy for when the volume doesn't.
+# Daily Airflow DB backup to S3, after the 02:00 Lisbon run.
 [Unit]
 Description=CDEBite: daily backup of Airflow's database
 

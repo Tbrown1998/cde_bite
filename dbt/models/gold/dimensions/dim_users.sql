@@ -1,5 +1,4 @@
--- Customers, current state (SCD1). Names, emails and phone numbers stay in silver:
--- the read-only REPORTER role reads gold only, so personal data never reaches a report.
+-- SCD1. PII stays in silver; REPORTER only reads gold.
 with final as (
     select
         {{ dbt_utils.generate_surrogate_key(['user_id']) }} as user_key,

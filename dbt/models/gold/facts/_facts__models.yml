@@ -1,20 +1,8 @@
 version: 2
 
-# Facts. Each is incremental (merge on its key) and carries _changed_at, the watermark
-# the next run starts from. Every key points at a dimension row; '-1' means unknown.
-#
-# Contracts: every column has a fixed name and data type (dbt_project.yml enforces it).
-# Keys and _changed_at have a not_null constraint, which Snowflake checks while it
-# writes, so a fact with a NULL key can't be built at all.
-#
-# Test severity: error for rules the business can't live without (money adds up, keys
-# join, rates are rates), warn for plausibility ranges I picked myself (how long a
-# delivery can take, how fast a scooter goes).
-#
-# Every failing row is stored in the TEST_FAILURES schema, one table per test. I use
-# dbt_utils.accepted_range and expression_is_true for row rules because they store the
-# whole failing row (which order, which shift); the dbt_expectations versions store only
-# a true/false column. dbt_expectations covers the table-level checks.
+# Incremental, merged on the key, watermark _changed_at. Severity error for business rules,
+# warn for plausibility ranges I picked. Row rules use dbt_utils so the whole failing row
+# is stored in TEST_FAILURES (dbt_expectations stores only a flag).
 
 models:
   - name: fct_orders

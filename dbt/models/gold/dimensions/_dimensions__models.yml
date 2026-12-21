@@ -1,12 +1,7 @@
 version: 2
 
-# Conformed dimensions. Every one has an "unknown" row with key '-1', so a fact with a
-# missing link (an order with no courier yet, no promo code) still joins.
-#
-# Every gold model has an enforced contract (dbt_project.yml): each column below is
-# built with exactly this name and data type, and a not_null constraint is checked by
-# Snowflake while the table is written. primary_key is recorded on the table for BI
-# tools and catalogs, but Snowflake doesn't enforce it, so the unique test stays.
+# Every dimension has an unknown row with key '-1'. Snowflake doesn't enforce
+# primary_key, so the unique tests stay.
 
 models:
   - name: dim_date

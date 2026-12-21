@@ -1,9 +1,4 @@
-"""Tables from a Postgres database (Supabase) with dlt's sql_database source.
-
-The pyarrow backend reads each table in Arrow batches and keeps the Postgres types
-(uuid, numeric precision, timestamptz). Incremental tables add a WHERE on the cursor,
-so a run only reads rows that changed since the highest value dlt saw last time.
-"""
+"""Supabase tables via dlt's sql_database source (pyarrow backend keeps Postgres types)."""
 
 from __future__ import annotations
 
@@ -19,7 +14,6 @@ from pipeline.extract.secrets import secret_json
 
 
 def supabase_engine(source: Source) -> sa.Engine:
-    """An engine for the Supabase session pooler, with credentials from SSM."""
     creds = secret_json(source.secrets["credentials"])
     url = sa.URL.create(
         "postgresql+psycopg2",
@@ -34,7 +28,7 @@ def supabase_engine(source: Source) -> sa.Engine:
 
 
 def source_table_names(engine: sa.Engine, schema: str | None) -> dict[str, str]:
-    """Lower-case name to the table's real name, since the source may capitalise them."""
+    """Lower-case name to the table's real name (the source may capitalise them)."""
     return {name.lower(): name for name in sa.inspect(engine).get_table_names(schema=schema)}
 
 

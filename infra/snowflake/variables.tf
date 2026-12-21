@@ -10,8 +10,7 @@ variable "state_bucket" {
   default     = "cdebite-tfstate-3ff860b3"
 }
 
-# The account identifier is <organization>-<account>. Neither part is a secret: it's
-# in every Snowflake URL, and logins still need a mapped AWS role (or my MFA).
+# Not secret: it's in every Snowflake URL.
 variable "snowflake_organization_name" {
   description = "First half of my Snowflake account identifier."
   type        = string

@@ -4,13 +4,10 @@ version = "0.1.0"
 description = "CDEBite data platform: dlt, S3, Snowflake, dbt and Airflow on AWS"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
-# dbt is its own uv project in dbt/ (its own .venv): dbt-core 1.12 and Airflow 3.4 need
-# different versions of pathspec, so they can't share an environment.
+# dbt has its own uv project in dbt/ (pathspec clash with Airflow 3.4).
 dependencies = []
 
 [dependency-groups]
-# My dlt pipelines. In the image they live in their own environment (/opt/pipeline-venv)
-# with the load group, apart from Airflow, which only starts them as commands.
 extract = [
     "dlt[s3,parquet,sql_database]>=1.33,<1.34",
     "boto3>=1.43",
@@ -19,8 +16,6 @@ extract = [
     "pydantic>=2.11",
     "pyyaml>=6.0",
 ]
-# My bronze loader (pipeline/load), plus the run audit in pipeline/orchestration. Same
-# environment as the extract group in the image.
 load = [
     "snowflake-connector-python>=4.8,<4.9",
 ]
@@ -32,9 +27,7 @@ dev = [
 ]
 
 [tool.uv]
-# This repo is an application, not a library I publish, so uv shouldn't try to build it.
 package = false
-# `uv sync` and `uv run` install my tools, the extract pipelines and the bronze loader by default.
 default-groups = ["dev", "extract", "load"]
 
 [tool.ruff]
@@ -42,25 +35,19 @@ target-version = "py312"
 line-length = 100
 
 [tool.ruff.lint]
-# E/W pycodestyle, F pyflakes, I import order, B bugbear, UP pyupgrade, S bandit (security), SIM simplify
 select = ["E", "W", "F", "I", "B", "UP", "S", "SIM"]
 
 [tool.ruff.lint.per-file-ignores]
-# assert is fine in tests
 "tests/**" = ["S101"]
-# The bronze loader builds COPY and DDL from registry names, each checked against a strict
-# identifier pattern first (pipeline/load/bronze.py _ident and _path). Values always go in
-# as binds.
+# Identifiers are checked against a strict pattern; values are binds.
 "pipeline/load/bronze.py" = ["S608"]
-# The run audit's SQL names one fixed table (PIPELINE_RUNS); every value goes in as a bind.
 "pipeline/orchestration/run_audit.py" = ["S608"]
-# Lint-time stand-ins for dbt_utils macros: they build SQL text from my own model literals.
 "dbt/sqlfluff_libs/**" = ["S608"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
 filterwarnings = [
-    # SQLite stands in for Postgres in my tests; its datetime adapter warning is noise
+    # SQLite stands in for Postgres in tests.
     "ignore:The default datetime adapter is deprecated:DeprecationWarning",
 ]

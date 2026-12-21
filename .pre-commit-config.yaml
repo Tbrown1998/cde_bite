@@ -1,6 +1,4 @@
-# Quality gates. Runs on every `git commit` (after `uv run pre-commit install`),
-# and the quality-gates job in .github/workflows/quality.yml runs the same file on every pull request.
-# Update versions with: uv run pre-commit autoupdate
+# Same hooks run in the quality workflow.
 minimum_pre_commit_version: "4.0.0"
 default_language_version:
   python: python3.12
@@ -10,8 +8,8 @@ repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
     hooks:
-      - id: no-commit-to-branch          # blocks commits on main: every change goes through a feature branch
-      - id: check-added-large-files      # stops data files sneaking into Git
+      - id: no-commit-to-branch
+      - id: check-added-large-files
         args: [--maxkb=1024]
       - id: check-merge-conflict
       - id: check-case-conflict
@@ -24,7 +22,7 @@ repos:
       - id: mixed-line-ending
         args: [--fix=lf]
       - id: end-of-file-fixer
-        exclude: ^docs/diagrams/(svg|png|gif)/   # rendered pictures, rewritten by docs/diagrams/render/render-diagrams.sh
+        exclude: ^docs/diagrams/(svg|png|gif)/
       - id: trailing-whitespace
         exclude: ^docs/diagrams/(svg|png|gif)/
 
@@ -32,14 +30,14 @@ repos:
   - repo: https://github.com/gitleaks/gitleaks
     rev: v8.30.1
     hooks:
-      - id: gitleaks                     # scans staged changes for keys, tokens, passwords
+      - id: gitleaks
 
   # ---- Python ----
   - repo: https://github.com/astral-sh/uv-pre-commit
     rev: 0.13.13
     hooks:
-      - id: uv-lock                      # keeps uv.lock in step with pyproject.toml
-      - id: uv-lock                      # the same for dbt's own project
+      - id: uv-lock
+      - id: uv-lock
         name: uv-lock (dbt)
         args: [--project, dbt]
         files: ^dbt/(pyproject\.toml|uv\.lock)$
@@ -77,14 +75,14 @@ repos:
     hooks:
       - id: sqlfluff-lint
         files: ^dbt/
-        exclude: ^dbt/(macros|dbt_packages|target)/   # macros hold Jinja, not runnable SQL
+        exclude: ^dbt/(macros|dbt_packages|target)/
 
   # ---- Shell scripts ----
   - repo: https://github.com/shellcheck-py/shellcheck-py
     rev: v0.11.0.1
     hooks:
       - id: shellcheck
-        args: [--severity=warning]       # report warnings and errors, not style notes
+        args: [--severity=warning]
 
   # ---- Terraform ----
   - repo: https://github.com/antonbabenko/pre-commit-terraform
@@ -92,9 +90,7 @@ repos:
     hooks:
       - id: terraform_fmt
       - id: terraform_validate
-        # One folder at a time. The hook runs its own inits in parallel, and parallel
-        # terraform init into the shared plugin cache (TF_PLUGIN_CACHE_DIR in CI) races and
-        # fails at random with "text file busy". require_serial alone doesn't stop that.
+        # Parallel inits into the shared plugin cache fail with "text file busy".
         require_serial: true
         args:
           - --hook-config=--parallelism-limit=1
@@ -106,15 +102,14 @@ repos:
   - repo: https://github.com/Mateusz-Grzelinski/actionlint-py
     rev: v1.7.12.25
     hooks:
-      - id: actionlint                   # syntax, expressions and job wiring in .github/workflows
+      - id: actionlint
 
   # ---- Infrastructure security (Terraform, Dockerfile, GitHub Actions) ----
-  # Installed from PyPI instead of cloning Checkov's very large Git repo.
+      # From PyPI instead of cloning Checkov's huge repo.
   - repo: local
     hooks:
       - id: checkov
         name: Checkov
-        # gitleaks handles secrets, so Checkov only looks at infrastructure settings
         entry: >-
           checkov -d . --compact --quiet
           --framework terraform dockerfile github_actions
@@ -130,5 +125,5 @@ repos:
   - repo: https://github.com/hadolint/hadolint
     rev: v2.16.1
     hooks:
-      - id: hadolint                     # uses the system hadolint binary
+      - id: hadolint
         args: [--failure-threshold, warning]

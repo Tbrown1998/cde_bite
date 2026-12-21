@@ -1,6 +1,4 @@
-# My Airflow stack on this host: attach the data volume, pull the release image, start Compose.
-# Stopping it (shutdown, Spot interruption, instance refresh) backs up Airflow's database
-# to S3 and stops Compose before the volume detaches.
+# Stopping backs up the Airflow DB and stops Compose before the volume detaches.
 [Unit]
 Description=CDEBite Airflow stack
 Wants=network-online.target docker.service
@@ -11,11 +9,9 @@ StartLimitBurst=5
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-# Installs Docker and Compose on first boot; a quick no-op afterwards.
 ExecStartPre=/usr/local/sbin/cdebite-host install
 ExecStart=/usr/local/sbin/cdebite-host start
 ExecStop=/usr/local/sbin/cdebite-host stop
-# A failed start (a slow volume detach, a registry hiccup) tries again after a pause.
 Restart=on-failure
 RestartSec=30s
 TimeoutStartSec=30min

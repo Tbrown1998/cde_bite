@@ -1,18 +1,11 @@
-# One customer managed key for my data: landing files, backups, the Airflow host's
-# EBS volume and the SSM secrets. With my own key, the key policy and IAM decide who
-# can decrypt. The AWS managed keys (aws/s3, aws/ssm, aws/ebs) let any principal in
-# the account decrypt through the service, so the only limit there is the service's
-# own permissions.
-#
-# Each role gets kms:Decrypt only through one service and, where AWS supports it,
-# only for one bucket or one set of parameters (encryption context conditions in infra/modules/iam).
+# My own key, not the AWS managed ones: those let any principal in the account decrypt
+# through the service. Roles get kms:Decrypt per service and encryption context.
 
 data "aws_iam_policy_document" "data_key" {
   # checkov:skip=CKV_AWS_109:Key policy, not an IAM policy: "*" means only this key, and the account root is the owner
   # checkov:skip=CKV_AWS_111:Same: the standard AWS key policy, access is then limited by IAM policies
   # checkov:skip=CKV_AWS_356:Same: a key policy's resource is always "*" (this key)
 
-  # Standard key policy: the account owns the key, and IAM policies decide who can use it.
   statement {
     sid       = "EnableIAMPolicies"
     actions   = ["kms:*"]
@@ -24,8 +17,7 @@ data "aws_iam_policy_document" "data_key" {
     }
   }
 
-  # Disabling or deleting this key makes every landing file, backup, volume and
-  # secret unreadable. Only my admin role (or root) may do that, whatever any IAM policy says.
+  # Only my admin role (or root) may disable or delete the key.
   statement {
     sid       = "OnlyAdminCanDisableOrDelete"
     effect    = "Deny"

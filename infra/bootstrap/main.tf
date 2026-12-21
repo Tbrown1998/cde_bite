@@ -1,26 +1,21 @@
-# Bootstrap: the one bucket and KMS key that hold Terraform state for every other folder.
-# Run once by hand from the laptop. Everything else uses this bucket as its backend (see ../backend.hcl).
+# Terraform state bucket and key for every other root. Applied by hand from my laptop.
 
 data "aws_caller_identity" "current" {}
 
-# Bucket names are global, so a random suffix keeps ours unique without
-# putting the AWS account ID into a public repo.
 resource "random_id" "suffix" {
   byte_length = 4
 }
 
-# ---- KMS key: state files can hold secrets, so they're encrypted with my own key ----
+# ---- KMS key ----
 
 data "aws_iam_policy_document" "state_key" {
   # checkov:skip=CKV_AWS_109:Key policy, not an IAM policy: "*" means only this key, and the account root is the owner
   # checkov:skip=CKV_AWS_111:Same: the standard AWS key policy, access is then limited by IAM policies
   # checkov:skip=CKV_AWS_356:Same: a key policy's resource is always "*" (this key)
-  # Standard key policy: the account owns the key, and IAM policies decide who can use it.
-  # The GitHub Actions roles get kms:Decrypt/GenerateDataKey on this key through IAM.
   statement {
     sid       = "EnableIAMPolicies"
     actions   = ["kms:*"]
-    resources = ["*"] # in a key policy, "*" means "this key"
+    resources = ["*"] # "*" means this key
 
     principals {
       type        = "AWS"
@@ -50,7 +45,7 @@ resource "aws_s3_bucket" "state" {
   bucket = "cdebite-tfstate-${random_id.suffix.hex}"
 
   lifecycle {
-    prevent_destroy = true # losing state means Terraform forgets everything it built
+    prevent_destroy = true
   }
 }
 
@@ -58,7 +53,7 @@ resource "aws_s3_bucket_ownership_controls" "state" {
   bucket = aws_s3_bucket.state.id
 
   rule {
-    object_ownership = "BucketOwnerEnforced" # ACLs off; only policies decide access
+    object_ownership = "BucketOwnerEnforced"
   }
 }
 
@@ -75,7 +70,7 @@ resource "aws_s3_bucket_versioning" "state" {
   bucket = aws_s3_bucket.state.id
 
   versioning_configuration {
-    status = "Enabled" # every apply keeps the previous state as an older version I can restore
+    status = "Enabled"
   }
 }
 
@@ -87,7 +82,7 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "state" {
       sse_algorithm     = "aws:kms"
       kms_master_key_id = aws_kms_key.state.arn
     }
-    bucket_key_enabled = true # one data key per bucket instead of per object: far fewer KMS calls
+    bucket_key_enabled = true
   }
 }
 
@@ -102,11 +97,11 @@ resource "aws_s3_bucket_lifecycle_configuration" "state" {
 
     noncurrent_version_expiration {
       noncurrent_days           = var.noncurrent_version_days
-      newer_noncurrent_versions = 10 # always keep the 10 most recent old versions
+      newer_noncurrent_versions = 10
     }
 
     expiration {
-      expired_object_delete_marker = true # tidies the delete markers left by .tflock files
+      expired_object_delete_marker = true # .tflock leftovers
     }
 
     abort_incomplete_multipart_upload {
@@ -136,8 +131,8 @@ data "aws_iam_policy_document" "state_bucket" {
     }
   }
 
-  # Uploads that ask for no encryption get the bucket default (my key): that is how the
-  # S3 backend writes. These two refuse uploads that explicitly ask for anything else.
+  # The S3 backend sends no encryption header, so it gets the bucket default (my key).
+  # These refuse uploads that ask for anything else.
   statement {
     sid       = "DenyNonKmsEncryptionHeader"
     effect    = "Deny"
@@ -152,13 +147,13 @@ data "aws_iam_policy_document" "state_bucket" {
     condition {
       test     = "Null"
       variable = "s3:x-amz-server-side-encryption"
-      values   = ["false"] # the header is present...
+      values   = ["false"]
     }
 
     condition {
       test     = "StringNotEquals"
       variable = "s3:x-amz-server-side-encryption"
-      values   = ["aws:kms"] # ...and asks for something other than KMS
+      values   = ["aws:kms"]
     }
   }
 

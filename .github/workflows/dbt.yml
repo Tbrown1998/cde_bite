@@ -1,14 +1,5 @@
-# dbt on pull requests, against real Snowflake data.
-#   Opened or updated: build only the models the pull request changes, plus everything
-#     downstream of them, with their tests, into CDEBITE_CI.PR_<number>_* schemas. Models
-#     it didn't change are read from production instead of rebuilt (dbt "slim CI": state
-#     comparison with main's manifest, and --defer). If no model, test, seed or macro a
-#     model uses changed, nothing signs in and the check passes in about a minute.
-#   Closed (merged or not): drop every PR_<number>* schema it built.
-# Sign-in: a short-lived OIDC session on cdebite-github-dbt (pull requests from my own repo
-# only, no AWS permissions), which Snowflake maps to the CI_DBT user (workload identity).
-# CI_DBT's role reads bronze, audit and production, and can only build in CDEBITE_CI, so
-# unreviewed code never writes anywhere else. No Snowflake password or key exists.
+# Slim CI: build changed models and their children into CDEBITE_CI.PR_<n>_*, deferring
+# to prod for the rest. Closing the PR drops those schemas. Signs in as CI_DBT via OIDC.
 name: dbt
 
 on:
@@ -18,7 +9,6 @@ on:
 permissions:
   contents: read
 
-# A new push cancels the PR's running build; closing it cancels the build, then cleans up.
 concurrency:
   group: dbt-${{ github.event.pull_request.number }}
   cancel-in-progress: true
@@ -26,7 +16,6 @@ concurrency:
 env:
   UV_VERSION: "0.13.13"
   AWS_REGION: eu-central-1
-  # Not secrets: my account identifier and the user CI signs in as.
   SNOWFLAKE_ACCOUNT: ZKFALNQ-WD90724
   SNOWFLAKE_USER: CI_DBT
   SNOWFLAKE_WAREHOUSE: CDEBITE_WH
@@ -42,7 +31,7 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
-      id-token: write # lets the job request an OIDC token for AWS
+      id-token: write
     defaults:
       run:
         working-directory: dbt
@@ -50,7 +39,7 @@ jobs:
       - name: Check out the code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 2 # the PR's merge commit and main
+          fetch-depth: 2
           persist-credentials: false
 
       - name: Install uv
@@ -60,9 +49,7 @@ jobs:
           enable-cache: true
           cache-dependency-glob: dbt/uv.lock
 
-      # What production runs: main as it is now, parsed for the prod target. Parsing needs
-      # no Snowflake sign-in. Its manifest tells dbt what changed and where production
-      # keeps the models this PR leaves alone.
+      # Main's prod manifest drives state:modified and --defer.
       - name: Production manifest from main
         run: |
           git worktree add --quiet "$RUNNER_TEMP/main" HEAD^1
@@ -96,8 +83,7 @@ jobs:
           role-to-assume: ${{ secrets.AWS_DBT_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
 
-      # Elementary's on-run-end hooks record every result in PR_<number>_ELEMENTARY, so its
-      # own tables come first, the same as in production.
+      # Elementary's tables must exist before its on-run-end hooks write to them.
       - name: Build Elementary's tables
         if: steps.select.outputs.count != '0'
         run: uv run --no-sync dbt run --select package:elementary
@@ -121,8 +107,7 @@ jobs:
               | group_by(.) | .[] | "| \(.[0]) | \(length) |"' target/run_results.json
             echo
             failed=$(jq -r '.results[] | select(.status == "error" or .status == "fail") | "- `\(.unique_id)`: \(.message // "" | gsub("\n"; " ") | .[0:200])"' target/run_results.json)
-            # An if, not `[[ ... ]] && ...`: on a clean build that line returns 1, and as the
-            # last command it would fail this step.
+            # An if, not &&: a false test as the last command would fail the step.
             if [[ -n "$failed" ]]; then
               echo "Failures:"
               echo "$failed"
@@ -152,8 +137,7 @@ jobs:
       run:
         working-directory: dbt
     steps:
-      # main, not the PR: a merged PR's merge ref may already be gone, and main's macro
-      # is the reviewed one.
+      # main, not the PR: a merged PR's ref may be gone.
       - name: Check out main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

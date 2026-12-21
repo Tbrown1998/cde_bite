@@ -1,6 +1,4 @@
-# dbt lives in its own uv project and virtual environment (dbt/.venv).
-# dbt-core 1.12 pins pathspec below 1.1, and Airflow 3.4's constraints pin 1.1.1,
-# so dbt can't share a Python environment with Airflow, dlt and the loader.
+# Own venv: dbt-core 1.12 pins pathspec < 1.1, Airflow 3.4 pins 1.1.1.
 [project]
 name = "cde-bite-dbt"
 version = "0.1.0"
@@ -11,9 +9,7 @@ dependencies = [
     "dbt-snowflake>=1.12.6,<1.13",
 ]
 
-# Elementary's CLI (edr) turns the test history dbt writes to the ELEMENTARY schema into
-# an HTML report, and can post failures to Slack. It's only needed where reports are
-# made, so it's a separate group:  uv sync --project dbt --group report
+# edr report only: uv sync --project dbt --group report
 [dependency-groups]
 report = [
     "elementary-data[dbt1-snowflake]>=0.26.2,<0.27",

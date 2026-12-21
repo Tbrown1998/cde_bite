@@ -1,11 +1,7 @@
-# Permissions boundary for every CI role: the most a CI role can ever do, whatever
-# its own policies say. The roles' own policies grant the actual permissions; this
-# boundary only takes things away, so a too-broad policy added later still can't
-# reach past these lines.
+# Permissions boundary for every CI role. It only takes away; the roles' own policies grant.
 
 data "aws_iam_policy_document" "ci_boundary" {
-  # A boundary needs one broad Allow as its ceiling; the Deny statements below are the
-  # real limits, and the roles' own policies decide what is actually granted.
+  # One broad Allow as the ceiling; the Denys below are the real limits.
   # checkov:skip=CKV_AWS_1:Boundary ceiling, not a grant
   # checkov:skip=CKV_AWS_49:Boundary ceiling, not a grant
   # checkov:skip=CKV_AWS_107:Boundary ceiling, not a grant
@@ -19,7 +15,7 @@ data "aws_iam_policy_document" "ci_boundary" {
     resources = ["*"]
   }
 
-  # Frankfurt only. Global services (IAM, STS, billing) have no region of their own.
+  # Frankfurt only. Global services (IAM, STS, billing) are exempt.
   statement {
     sid    = "DenyOutsideFrankfurt"
     effect = "Deny"
@@ -44,7 +40,7 @@ data "aws_iam_policy_document" "ci_boundary" {
     }
   }
 
-  # ReadOnlyAccess also reads data. CI only needs configuration, so these are removed.
+  # Strip the data reads out of ReadOnlyAccess.
   statement {
     sid    = "DenyDataReadsOutsideState"
     effect = "Deny"
@@ -64,7 +60,6 @@ data "aws_iam_policy_document" "ci_boundary" {
       "ssm:GetParametersByPath",
       "ssm:GetParameterHistory",
     ]
-    # AWS's public parameters (for example the latest Amazon Linux AMI ID) stay readable.
     not_resources = ["arn:aws:ssm:*::parameter/aws/service/*"]
   }
 
@@ -87,7 +82,7 @@ data "aws_iam_policy_document" "ci_boundary" {
     resources = ["*"]
   }
 
-  # CI can't change its own roles, this boundary or the OIDC provider. Only my laptop can.
+  # CI can't change its own roles, this boundary or the OIDC provider.
   statement {
     sid         = "ProtectCiIdentity"
     effect      = "Deny"
@@ -103,7 +98,6 @@ data "aws_iam_policy_document" "ci_boundary" {
     )
   }
 
-  # Every role CI creates carries the workload boundary, and CI can't take it off.
   statement {
     sid       = "OnlyBoundedRoles"
     effect    = "Deny"
@@ -124,8 +118,7 @@ data "aws_iam_policy_document" "ci_boundary" {
     resources = ["*"]
   }
 
-  # CI builds the workload roles but never becomes one: a workload role can read
-  # secrets and data, which this boundary keeps away from CI.
+  # CI builds workload roles but can never assume them.
   statement {
     sid       = "NeverAssumeWorkloadRoles"
     effect    = "Deny"
@@ -133,7 +126,6 @@ data "aws_iam_policy_document" "ci_boundary" {
     resources = ["arn:aws:iam::${local.account_id}:role${var.workload_role_path}*"]
   }
 
-  # No long-lived credentials, and no new OIDC trust, from CI.
   statement {
     sid    = "DenyLongLivedCredentials"
     effect = "Deny"
@@ -151,8 +143,7 @@ data "aws_iam_policy_document" "ci_boundary" {
     resources = ["*"]
   }
 
-  # The state store must survive any CI mistake: no deleting the bucket, its history,
-  # its policy or its encryption, and no disabling or deleting its key.
+  # The state bucket and its key must survive any CI mistake.
   statement {
     sid    = "ProtectStateBucket"
     effect = "Deny"
@@ -183,7 +174,6 @@ data "aws_iam_policy_document" "ci_boundary" {
     resources = [local.state_key_arn]
   }
 
-  # Account settings (contacts, enabled regions, closing the account) are mine alone.
   statement {
     sid       = "DenyAccountSettings"
     effect    = "Deny"
@@ -198,10 +188,7 @@ resource "aws_iam_policy" "ci_boundary" {
   policy      = data.aws_iam_policy_document.ci_boundary.json
 }
 
-# ---- Workload boundary: the most any role CI creates can ever do ----
-# The Airflow host role and Snowflake's landing role get their real
-# permissions from infra/modules/iam. This ceiling makes sure that, whatever CI writes into
-# those roles, they can never manage IAM, reach outside Frankfurt or delete history.
+# ---- Workload boundary: ceiling for every role CI creates ----
 
 data "aws_iam_policy_document" "workload_boundary" {
   # checkov:skip=CKV_AWS_107:Boundary ceiling, not a grant
@@ -212,7 +199,6 @@ data "aws_iam_policy_document" "workload_boundary" {
   statement {
     sid = "Ceiling"
     actions = [
-      # S3: read, list and add files. No deletes, no bucket settings.
       "s3:GetObject",
       "s3:GetObjectVersion",
       "s3:GetBucketLocation",
@@ -221,7 +207,6 @@ data "aws_iam_policy_document" "workload_boundary" {
       "s3:ListMultipartUploadParts",
       "s3:PutObject",
       "s3:AbortMultipartUpload",
-      # KMS: use keys through services, never manage them.
       "kms:Decrypt",
       "kms:DescribeKey",
       "kms:GenerateDataKey",
@@ -229,7 +214,6 @@ data "aws_iam_policy_document" "workload_boundary" {
       "kms:ReEncryptFrom",
       "kms:ReEncryptTo",
       "kms:CreateGrant",
-      # SSM: read parameters and run the agent (Session Manager). No writes to parameters.
       "ssm:GetParameter",
       "ssm:GetParameters",
       "ssm:DescribeAssociation",
@@ -247,22 +231,19 @@ data "aws_iam_policy_document" "workload_boundary" {
       "ssm:UpdateInstanceInformation",
       "ssmmessages:*",
       "ec2messages:*",
-      # EC2: find and attach a data volume.
       "ec2:DescribeVolumes",
       "ec2:DescribeInstances",
       "ec2:AttachVolume",
-      # ECR: pull images.
       "ecr:GetAuthorizationToken",
       "ecr:BatchCheckLayerAvailability",
       "ecr:BatchGetImage",
       "ecr:GetDownloadUrlForLayer",
-      # Logs and metrics.
       "logs:CreateLogGroup",
       "logs:CreateLogStream",
       "logs:DescribeLogStreams",
       "logs:PutLogEvents",
       "cloudwatch:PutMetricData",
-      # Identity check (Snowflake workload identity signs this call).
+      # Snowflake workload identity signs this call.
       "sts:GetCallerIdentity",
     ]
     resources = ["*"]

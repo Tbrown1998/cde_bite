@@ -5,7 +5,7 @@
     on_schema_change='append_new_columns'
 ) }}
 
--- One row per order with GPS pings: the courier's trip. Raw pings stay in silver.
+-- One row per order with GPS pings.
 with deliveries as (
     select * from {{ ref('int_deliveries__from_pings') }}
     where _changed_at > {{ last_changed_at() }}

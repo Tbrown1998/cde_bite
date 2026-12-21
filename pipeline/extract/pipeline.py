@@ -1,13 +1,7 @@
-"""Run one registry source into landing with dlt.
+"""Run one registry source into landing as Parquet under <source>/<table>/YYYY/MM/DD/.
 
-Every source lands as Parquet in the landing bucket under <source>/<table>/YYYY/MM/DD/,
-and every row carries _dlt_load_id (the run) and _dlt_id (the row). dlt keeps its
-state (cursors, file times) in landing too, under <source>/_dlt_pipeline_state/, so a
-brand new host picks up exactly where the last one stopped.
-
-Landing is append-only: the host role has no s3:DeleteObject. So every table loads
-with write_disposition=append, and dlt's clean-up of old state files is switched off
-(max_state_files=0). Nothing this module does ever deletes or overwrites a file.
+dlt state lives in landing too, so a new host carries on where the last one stopped.
+Landing refuses deletes, so everything appends and old state files are never cleaned.
 """
 
 from __future__ import annotations
@@ -28,15 +22,10 @@ PIPELINE_PREFIX = "cdebite_"
 
 
 def configure_dlt() -> None:
-    """Settings dlt reads from the environment, set once per process.
-
-    Arrow-based sources skip _dlt_id and _dlt_load_id unless asked, and I want both on
-    every row so bronze can trace each row to its run.
-    """
+    """Arrow sources skip _dlt_id and _dlt_load_id unless asked; bronze needs both."""
     for key in ("ADD_DLT_ID", "ADD_DLT_LOAD_ID"):
         os.environ.setdefault(f"NORMALIZE__PARQUET_NORMALIZER__{key}", "true")
     os.environ.setdefault("RUNTIME__LOG_LEVEL", "WARNING")
-    # No anonymous usage pings to dlt's servers: the host only talks to my sources.
     os.environ.setdefault("RUNTIME__DLTHUB_TELEMETRY", "false")
 
 
@@ -47,7 +36,7 @@ def landing_destination(registry: Registry, bucket_url: str | None = None) -> An
     return dlt.destinations.filesystem(
         bucket_url=url,
         layout=registry.landing.layout,
-        max_state_files=0,  # never delete old state files: landing refuses deletes
+        max_state_files=0,  # landing refuses deletes
     )
 
 

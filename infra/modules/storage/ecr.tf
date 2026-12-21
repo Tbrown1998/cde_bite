@@ -1,13 +1,10 @@
-# Private registry for my Airflow image. CD pushes each build here (and to Docker
-# Hub, same digest); the Airflow host pulls from here through the NAT gateway.
-
 resource "aws_ecr_repository" "airflow" {
   # checkov:skip=CKV_AWS_136:The same image is public on Docker Hub, so a KMS key adds cost without protecting anything secret
   name                 = var.ecr_repository_name
-  image_tag_mutability = "IMMUTABLE" # a tag (the Git SHA) always means the same image
+  image_tag_mutability = "IMMUTABLE"
 
   image_scanning_configuration {
-    scan_on_push = true # basic scanning, free
+    scan_on_push = true
   }
 
   encryption_configuration {

@@ -1,4 +1,3 @@
--- One row per payment attempt per extract. A retry is a new payment_id with attempt_number 2.
 with source as (
     select * from {{ source('supabase', 'payments') }}
 )

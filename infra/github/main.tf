@@ -1,34 +1,30 @@
-# The cde_bite repo's settings as code. I first set them in the GitHub UI, then imported
-# them here, so any change made outside Terraform shows up as drift and the repo can be rebuilt.
-# Only the DOCKERHUB_TOKEN secret stays outside Terraform (its value would land in state).
-# The CI environment and AWS role secrets are in ci.tf.
+# Repo settings as code, imported from what I set in the UI. DOCKERHUB_TOKEN stays out
+# (its value would land in state).
 
 resource "github_repository" "this" {
   # checkov:skip=CKV_GIT_1:Public on purpose: reviewers read it, and rulesets are free only on public repos
   name        = var.repository_name
   description = "CDEBite food delivery data platform (CDE capstone)"
-  visibility  = "public" # rulesets and environment approvals are free only on public repos
+  visibility  = "public"
 
   has_issues      = true
   has_projects    = true
   has_wiki        = true
   has_discussions = false
 
-  # Squash only: one PR = one commit on main, titled with the PR title.
   allow_squash_merge          = true
   allow_merge_commit          = false
   allow_rebase_merge          = false
   squash_merge_commit_title   = "PR_TITLE"
   squash_merge_commit_message = "BLANK"
   allow_auto_merge            = false
-  # Merge commits are off, but GitHub still stores these two; pinned to what GitHub has so plan stays clean.
+  # Merge commits are off, but GitHub still stores these; pinned so plan stays clean.
   merge_commit_title          = "PR_TITLE"
   merge_commit_message        = "PR_BODY"
-  delete_branch_on_merge      = true # merged branches disappear from GitHub
-  allow_update_branch         = true # "Always suggest updating pull request branches"
+  delete_branch_on_merge      = true
+  allow_update_branch         = true
   web_commit_signoff_required = false
 
-  # Free on public repos and already on by default: now written down, so turning them off shows as drift.
   security_and_analysis {
     secret_scanning {
       status = "enabled"
@@ -39,7 +35,7 @@ resource "github_repository" "this" {
   }
 
   lifecycle {
-    prevent_destroy = true # `terraform destroy` here must never delete the repo
+    prevent_destroy = true
   }
 }
 
@@ -48,13 +44,12 @@ resource "github_branch_default" "main" {
   branch     = "main"
 }
 
-# Ruleset protect-main: nothing reaches main except a squash-merged PR. Applies to me too.
+# Only squash-merged PRs reach main. No bypass actors, not even me.
 resource "github_repository_ruleset" "protect_main" {
   name        = "protect-main"
   repository  = github_repository.this.name
   target      = "branch"
   enforcement = "active"
-  # No bypass_actors block: the bypass list is empty, so not even the repo owner can skip it.
 
   conditions {
     ref_name {
@@ -64,8 +59,8 @@ resource "github_repository_ruleset" "protect_main" {
   }
 
   rules {
-    deletion                = true # "Restrict deletions"
-    non_fast_forward        = true # "Block force pushes"
+    deletion                = true
+    non_fast_forward        = true
     required_linear_history = true
 
     pull_request {
@@ -77,10 +72,8 @@ resource "github_repository_ruleset" "protect_main" {
       allowed_merge_methods             = ["squash"]
     }
 
-    # The CI jobs that must pass before a PR can merge. integration_id 15368 is
-    # the GitHub Actions app, so only Actions can report these checks, not another app
-    # posting a status with the same name. Strict: the PR branch must be up to date
-    # with main, so the Terraform plan I review is the one that gets applied.
+    # 15368 is the GitHub Actions app, so no other app can fake these checks.
+    # Strict, so the plan I review is the one that gets applied.
     required_status_checks {
       strict_required_status_checks_policy = true
 
@@ -108,7 +101,6 @@ resource "github_repository_ruleset" "protect_main" {
   }
 }
 
-# Dependabot alerts: GitHub tells me when a pinned dependency has a known vulnerability.
 resource "github_repository_vulnerability_alerts" "this" {
   repository = github_repository.this.name
   enabled    = true

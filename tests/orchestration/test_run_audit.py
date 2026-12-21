@@ -96,7 +96,6 @@ def test_start_and_finish_merge_on_run_id() -> None:
     assert sqls[0].startswith("CREATE TABLE IF NOT EXISTS CDEBITE_RAW.AUDIT.PIPELINE_RUNS")
     assert sqls[1].startswith("MERGE INTO CDEBITE_RAW.AUDIT.PIPELINE_RUNS")
     assert sqls[3].startswith("MERGE INTO CDEBITE_RAW.AUDIT.PIPELINE_RUNS")
-    # one bind per %s, values never formatted into the SQL
     for sql, params in cur.calls[1::2]:
         assert sql.count("%s") == len(params)
     assert cur.calls[3][1][2] == "SUCCESS"

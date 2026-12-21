@@ -1,12 +1,4 @@
-# The roles my workloads run as. Each one can do its own job and nothing else:
-#
-#   cdebite-airflow-host       Airflow EC2 host: pull its image, attach its Postgres
-#                              volume, add dlt files to landing (never delete), write
-#                              backups and logs, read its own secrets.
-#   cdebite-snowflake-landing  Snowflake's storage integration: read landing, nothing else.
-#
-# Every role lives under the /cdebite/ path and carries the workload boundary from
-# infra/ci, so CI can build these roles but can't grant them more than the boundary.
+# Workload roles. All live under /cdebite/ and carry the workload boundary from infra/ci.
 
 data "aws_caller_identity" "current" {}
 
@@ -20,9 +12,6 @@ locals {
   secret_arns = [for p in var.airflow_secrets : "${local.ssm_arn}${var.ssm_prefix}/${p}"]
 }
 
-# ---- Trust and Session Manager for the host ----
-
-# Only EC2 in my account can hand this role to an instance.
 data "aws_iam_policy_document" "ec2_trust" {
   statement {
     sid     = "Ec2Instances"
@@ -41,10 +30,7 @@ data "aws_iam_policy_document" "ec2_trust" {
   }
 }
 
-# Session Manager: the SSM agent registers the host and opens the tunnel I use for
-# the Airflow UI. This is AWS's AmazonSSMManagedInstanceCore without
-# ssm:GetParameter(s) on "*": that managed policy would let the host read every
-# parameter in the account. The host's own policy names the parameters it may read.
+# AmazonSSMManagedInstanceCore minus ssm:GetParameter(s) on "*".
 data "aws_iam_policy_document" "session_manager" {
   # checkov:skip=CKV_AWS_108:No data read here; these SSM agent actions don't support resource-level permissions
   # checkov:skip=CKV_AWS_111:Agent status and inventory writes, which only accept "*"

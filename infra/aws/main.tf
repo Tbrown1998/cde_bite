@@ -1,13 +1,4 @@
-# Everything I run in AWS, applied by CI after my approval. Each module is one part:
-#
-#   account   account-wide guardrails, Access Analyzer, cost tags, the monthly budget
-#   network   private VPC, regional NAT gateway with a fixed Elastic IP, S3 endpoint, flow logs
-#   storage   data key, landing and ops buckets, ECR repository, the Airflow data volume
-#   iam       roles my workloads run as (Airflow host, Snowflake's landing role)
-#   host      the Airflow host: a Spot Auto Scaling group of one running the release image
-#
-# infra/runtime.json is the runtime switch: off removes the NAT gateway and the host and
-# keeps everything that holds data.
+# Everything I run in AWS, applied by CI after my approval.
 
 locals {
   runtime_enabled = jsondecode(file("${path.module}/../runtime.json")).runtime_enabled

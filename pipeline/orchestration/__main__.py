@@ -1,15 +1,6 @@
-"""Command line for the run audit and Slack alerts. Airflow calls it; it reads JSON on stdin.
+"""Run audit and Slack alerts CLI. Airflow calls it with JSON on stdin; it prints one JSON line.
 
-    python -m pipeline.orchestration audit-start    reads {"run_id", "dag_id", "run_type",
-        "logical_date", "started_at", "dbt_target", "image_version"}
-    python -m pipeline.orchestration audit-finish   reads {"run_id", "dag_id", "started_at",
-        "finished_at", "task_states", "extracts", "loads", "freshness", "dbt_target",
-        "image_version", "skip_tasks"}
-    python -m pipeline.orchestration alert-task     reads {"dag_id", "task_id", "run_id",
-        "try_number", "error", "log_url", "map_label"}
-
-Each prints one JSON line. audit-finish also posts the run summary to Slack. The audit
-signs in to Snowflake as LOADER (workload identity), like the bronze loader.
+python -m pipeline.orchestration audit-start | audit-finish | alert-task
 """
 
 from __future__ import annotations
@@ -90,7 +81,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("command", choices=sorted(COMMANDS))
     args = parser.parse_args(argv)
-    # Logs go to stderr, which Airflow copies into the task log; stdout is the JSON result.
+    # stdout is the JSON result, so logs go to stderr.
     logging.basicConfig(level=logging.INFO, stream=sys.stderr, format="%(levelname)s %(message)s")
     result = COMMANDS[args.command](json.load(sys.stdin))
     print(json.dumps(result, default=str))

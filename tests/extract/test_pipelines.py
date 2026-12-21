@@ -1,11 +1,5 @@
-"""End to end runs into a local landing folder.
-
-Each test proves the same four promises for one kind of source:
-  - every landed row has _dlt_load_id and _dlt_id, under <source>/<table>/YYYY/MM/DD/
-  - a second run brings only what is new (or a full copy, for full refresh tables)
-  - nothing in landing is ever deleted or rewritten
-  - a brand new host with an empty dlt folder carries on from the last run
-"""
+"""End to end runs into a local landing folder: lineage columns, incremental reruns,
+nothing deleted, and a fresh host carrying on from landing state."""
 
 from __future__ import annotations
 
@@ -34,7 +28,6 @@ DATED = re.compile(r"^\d{4}/\d{2}/\d{2}/\d+(\.\d+)?\.\w+\.parquet$")
 
 
 def snapshot(landing: Path) -> dict[str, str]:
-    """Every landed file and a hash of its bytes."""
     return {
         str(p.relative_to(landing)): hashlib.sha256(p.read_bytes()).hexdigest()
         for p in landing.rglob("*")
@@ -147,8 +140,7 @@ def test_s3_new_files_only(
 ) -> None:
     source = registry.source("bootcamp_s3")
     bucket = tmp_path / "bootcamp"
-    # Both files share one modification time, like the 62 bootcamp files that all
-    # landed on 25 Nov. The file URL is the key, so neither is skipped.
+    # Same modification time for both (like the bootcamp files); the URL is the key.
     same_time = datetime(2026, 11, 25, 9, 0, tzinfo=UTC).timestamp()
     for day, n in ((1, 5), (2, 4)):
         os.utime(write_events(bucket, day, n), (same_time, same_time))
@@ -168,7 +160,6 @@ def test_s3_new_files_only(
 
     assert run(first_host).rows.get("app_events", 0) == 0, "old files were read again"
 
-    # A late file for an old day still loads, because I go by modification time.
     write_events(bucket, 3, 2)
     assert run(first_host).rows == {"app_events": 2}
     mid = snapshot(landing)

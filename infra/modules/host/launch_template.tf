@@ -1,12 +1,7 @@
-# What each instance boots with: Amazon Linux 2023 on Graviton (arm64; my image is built for
-# both platforms), the host role, the host security group, IMDSv2 only, and a cloud-init
-# script that installs the boot service. The boot service (files/) does the real work on
-# every boot: attach the data volume, pull the release image, start Compose. A second
-# service watches for Spot interruption notices.
+# AL2023 on Graviton, IMDSv2 only. cloud-init installs the boot service in files/.
 
 locals {
-  # Non-secret settings for files/cdebite-host.sh. The host reads its secrets from SSM at
-  # run time with its own role; nothing secret ever goes into user data.
+  # Non-secret only. Secrets come from SSM at run time.
   host_env = <<-EOT
     AWS_REGION=${var.region}
     VOLUME_NAME=${local.storage.volume_names["airflow"]}
@@ -56,7 +51,6 @@ locals {
         content = file("${path.module}/files/cdebite-spot-watch.service")
       },
     ]
-    # --no-block: cloud-init finishes, and the boot service carries on (and retries) under systemd.
     runcmd = [
       ["systemctl", "daemon-reload"],
       ["systemctl", "enable", "cdebite.service", "cdebite-backup.timer", "cdebite-spot-watch.service"],
@@ -72,8 +66,7 @@ resource "aws_launch_template" "airflow" {
   name        = var.name
   description = "Airflow host: AL2023 arm64, private, IMDSv2, release ${var.image_tag == "" ? "(none yet)" : var.image_tag}"
 
-  # The newest Amazon Linux 2023 AMI, looked up by EC2 at every launch, so each new instance
-  # starts fully patched and the template never drifts.
+  # Latest AL2023 AMI resolved at every launch.
   image_id               = "resolve:ssm:${var.ami_parameter}"
   update_default_version = true
   user_data              = base64encode(local.user_data)
@@ -92,15 +85,13 @@ resource "aws_launch_template" "airflow" {
 
   metadata_options {
     http_endpoint               = "enabled"
-    http_tokens                 = "required" # IMDSv2 only
-    http_put_response_hop_limit = 2          # one extra hop for Docker's bridge network
+    http_tokens                 = "required"
+    http_put_response_hop_limit = 2 # one extra hop for Docker's bridge network
     http_protocol_ipv6          = "disabled"
     instance_metadata_tags      = "disabled"
   }
 
-  # The instance's own disk: OS, Docker images, dlt's scratch folder. Nothing on it needs
-  # to survive, so it goes with the instance. Encrypted by the account default (aws/ebs):
-  # Auto Scaling can use that key without a key policy change.
+  # Disposable root disk. aws/ebs default key, which Auto Scaling can use as is.
   block_device_mappings {
     device_name = "/dev/xvda"
 
@@ -113,7 +104,7 @@ resource "aws_launch_template" "airflow" {
   }
 
   monitoring {
-    enabled = false # basic 5-minute metrics are free; detailed monitoring isn't
+    enabled = false
   }
 
   dynamic "tag_specifications" {

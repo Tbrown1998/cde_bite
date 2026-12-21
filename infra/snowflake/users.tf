@@ -1,13 +1,5 @@
-# The Airflow host's Snowflake user. It signs in with workload identity federation:
-# Snowflake checks that the request was signed by the cdebite-airflow-host IAM role,
-# so there's no password or key to store, rotate or leak.
-#
-# Its network policy allows only my NAT gateway's Elastic IP. Even with a valid
-# identity (or a token someone created for it), a login from anywhere else is refused.
-#
-# The policy is set on this user, not on the whole account: my own login (MFA) and the
-# CI users come from addresses that change, and the CI users can only be reached
-# through AWS roles that only GitHub Actions for my repo can assume.
+# Airflow host user: workload identity on the host's IAM role, and a network policy that
+# only allows my NAT Elastic IP.
 
 resource "snowflake_network_rule" "airflow_egress" {
   database   = snowflake_database.this["ADMIN"].name
@@ -30,13 +22,12 @@ resource "snowflake_service_user" "airflow_host" {
   comment                        = "Airflow on my EC2 host: dlt loads and dbt builds. Workload identity, no password. ${local.managed}"
   default_role                   = snowflake_account_role.this["TRANSFORMER"].name
   default_warehouse              = snowflake_warehouse.main.name
-  default_secondary_roles_option = "NONE" # each task runs as exactly one role
+  default_secondary_roles_option = "NONE"
   network_policy                 = snowflake_network_policy.airflow_host.name
 
   default_workload_identity {
     aws {
-      # Without the IAM path (/cdebite/): Snowflake reads the first segment after
-      # "role/" as the role name, so a path would register the wrong name.
+      # Snowflake reads the segment after "role/" as the name, so drop the IAM path.
       arn = replace(local.iam.airflow_host_role_arn, "/:role\\/.*\\//", ":role/")
     }
   }
@@ -49,10 +40,7 @@ resource "snowflake_grant_account_role" "airflow_host" {
   user_name = snowflake_service_user.airflow_host.name
 }
 
-# Pull request dbt builds. GitHub Actions gets a short-lived OIDC session on the
-# cdebite-github-dbt AWS role (pull requests from my own repo only, no AWS permissions),
-# and Snowflake maps that role to this user. No network policy: GitHub's runner addresses
-# change all the time, and the only way in is that role.
+# PR dbt builds. No network policy (runner IPs change); the only way in is the OIDC role.
 resource "snowflake_service_user" "ci_dbt" {
   name                           = "CI_DBT"
   comment                        = "Pull request dbt builds from GitHub Actions. Workload identity, no password. ${local.managed}"
@@ -62,7 +50,7 @@ resource "snowflake_service_user" "ci_dbt" {
 
   default_workload_identity {
     aws {
-      # The CI roles have no IAM path, so the account ID comes from any of my role ARNs.
+      # CI roles have no IAM path.
       arn = "arn:aws:iam::${split(":", local.iam.airflow_host_role_arn)[4]}:role/${var.ci_dbt_role_name}"
     }
   }

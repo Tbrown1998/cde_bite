@@ -5,7 +5,6 @@
     on_schema_change='append_new_columns'
 ) }}
 
--- One row per item line of an order. Keys come from the order it belongs to.
 with items as (
     select * from {{ ref('int_order_items__current') }}
     where _changed_at > {{ last_changed_at() }}

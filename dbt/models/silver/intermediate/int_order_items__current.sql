@@ -1,4 +1,3 @@
--- One row per order item (items never change, this only removes extract repeats).
 {{ current_version(
     ref('stg_supabase__order_items'),
     'order_item_id',

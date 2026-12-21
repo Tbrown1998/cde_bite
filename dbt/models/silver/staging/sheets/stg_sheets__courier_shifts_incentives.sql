@@ -1,5 +1,3 @@
--- One row per shift per sheet copy. Sheet cells are text: times are Lisbon local with
--- unpadded hours, rates are numbers as text.
 with source as (
     select * from {{ source('sheets', 'courier_shifts_incentives') }}
 ),

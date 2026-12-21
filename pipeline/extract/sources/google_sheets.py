@@ -1,9 +1,5 @@
-"""Google Sheets with gspread, as raw text.
-
-Every cell stays the exact string typed in the sheet. The sheets mix date formats and
-unpadded hours, so typing happens in dbt where I can test it, not here where a bad
-guess would be frozen into landing. Each run lands a full copy (full refresh append).
-"""
+"""Google Sheets as raw text. The sheets mix date formats, so typing happens in dbt
+where it's tested. Full refresh, appended."""
 
 from __future__ import annotations
 
@@ -23,7 +19,6 @@ class SheetReader(Protocol):
 
 
 def gspread_reader(source: Source) -> SheetReader:
-    """Reads the first worksheet of a sheet with my read-only service account."""
     key = secret_json(source.secrets["service_account_key"])
     client = gspread.service_account_from_dict(key, scopes=gspread.auth.READONLY_SCOPES)
 
@@ -34,7 +29,6 @@ def gspread_reader(source: Source) -> SheetReader:
 
 
 def sheet_rows(values: list[list[str]], table: str) -> list[dict[str, Any]]:
-    """Header row to column names, every other non-empty row to a record of strings."""
     if not values:
         raise ValueError(f"sheet for {table} is empty")
     header = [h.strip() for h in values[0]]
@@ -65,7 +59,7 @@ def google_sheets_resources(
             records = sheet_rows(reader(sid), name)
             if not records:
                 return
-            # Pin every column to text so dlt never guesses a timestamp from a string.
+            # Pin to text so dlt never guesses a timestamp.
             text = {col: {"data_type": "text", "nullable": True} for col in records[0]}
             yield dlt.mark.with_hints(records, dlt.mark.make_hints(columns=text))
 

@@ -1,4 +1,3 @@
--- An order's item lines must add up to its subtotal.
 select
     orders.order_id,
     orders.subtotal_amount,

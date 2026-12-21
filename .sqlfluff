@@ -1,12 +1,8 @@
-# SQL linting for the dbt models.
-# The jinja templater with dbt built-ins (ref, source, config) needs no Snowflake connection,
-# so the same lint runs on my laptop and in CI. My own macros load from dbt/macros, and
-# dbt/sqlfluff_libs stands in for the dbt_utils macros the models call.
+# Jinja templater, no Snowflake connection needed. sqlfluff_libs stubs the dbt_utils macros.
 [sqlfluff]
 dialect = snowflake
 templater = jinja
 max_line_length = 120
-# LT05 line length (long SQL reads fine), ST06 column order (I keep keys first)
 exclude_rules = LT05, ST06
 
 [sqlfluff:templater:jinja]

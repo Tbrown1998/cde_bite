@@ -1,22 +1,8 @@
-"""Load landing files into bronze with COPY INTO, one table per registry entry.
+"""COPY INTO from landing into CDEBITE_RAW.BRONZE, one table per registry entry.
 
-Every table in config/sources.yml lands under <source>/<table>/YYYY/MM/DD/*.parquet and
-loads into CDEBITE_RAW.BRONZE.<SOURCE>__<TABLE>. The first load creates the table from
-the files themselves (INFER_SCHEMA), with schema evolution on, so a new source column
-shows up in bronze without a code change.
-
-Bronze is append-only. COPY INTO remembers every file it loaded into a table for 64
-days and never loads it twice, so running a load again is always safe. A file that
-can't load is skipped whole (ON_ERROR = SKIP_FILE), and every file's result, loaded or
-skipped, is written to CDEBITE_RAW.AUDIT.FILE_LOADS with the run ID. That table is my
-quarantine list: nothing moves in S3, the bad file just stays out of bronze.
-
-Every bronze row also gets three load columns:
-  _LANDING_FILE       the file's path inside the landing bucket
-  _LANDING_FILE_ROW   the row's number inside that file
-  _LOADED_AT          when Snowflake started reading the file
-The run ID isn't on each row: COPY can't add a constant column while it matches columns
-by name. It lives per file in FILE_LOADS, which joins to bronze on _LANDING_FILE.
+Tables are created by INFER_SCHEMA with schema evolution on. COPY skips files it has
+already loaded, so reruns are safe. Bad files are skipped whole and every file's result
+goes to AUDIT.FILE_LOADS with the run ID (COPY can't add a constant column per row).
 """
 
 from __future__ import annotations
@@ -34,16 +20,14 @@ FILE_FORMAT = f"{DATABASE}.LANDING.PARQUET_FILES"
 BRONZE = f"{DATABASE}.BRONZE"
 FILE_LOADS = f"{DATABASE}.AUDIT.FILE_LOADS"
 
-# Load columns added to every bronze table. The names start with _LANDING_ because the
-# bootcamp files already carry their own _source_file column.
+# _LANDING_ prefix: the bootcamp files already have a _source_file column.
 LOAD_COLUMNS: dict[str, tuple[str, str]] = {
     "_LANDING_FILE": ("VARCHAR", "METADATA$FILENAME"),
     "_LANDING_FILE_ROW": ("NUMBER", "METADATA$FILE_ROW_NUMBER"),
     "_LOADED_AT": ("TIMESTAMP_LTZ", "METADATA$START_SCAN_TIME"),
 }
 
-# Schema evolution applies one change per COPY. If a batch of files needs more,
-# Snowflake says so and the next COPY applies the next change.
+# Schema evolution applies one change per COPY, so retry until it stops complaining.
 EVOLUTION_INCOMPLETE = "schema evolution is incomplete"
 MAX_ATTEMPTS = 5
 
@@ -125,9 +109,6 @@ def relative_path(file: str) -> str:
     return file
 
 
-# ---- SQL ------------------------------------------------------------------------
-
-
 def audit_table_sql() -> str:
     return f"""
 CREATE TABLE IF NOT EXISTS {FILE_LOADS} (
@@ -160,14 +141,8 @@ def list_files_sql(target: Target) -> str:
 
 
 def create_table_sql(target: Target) -> str:
-    """A table shaped like the files, built by INFER_SCHEMA over every file there is.
-
-    Schema evolution and the load columns come right after, in table_settings_sql.
-
-    IGNORE_CASE gives upper case column names, the same names schema evolution uses
-    later with CASE_INSENSITIVE, so nothing in bronze needs double quotes. Every column
-    is nullable: bronze takes rows as they come and silver decides what's required.
-    """
+    """INFER_SCHEMA over every file there is. IGNORE_CASE gives upper case names, matching
+    what schema evolution adds later. All columns nullable: silver decides what's required."""
     table = f"{BRONZE}.{_ident(target.bronze_table)}"
     return f"""
 CREATE TABLE IF NOT EXISTS {table}
@@ -219,16 +194,13 @@ INSERT INTO {FILE_LOADS} (
 """.strip()
 
 
-# ---- Running it -------------------------------------------------------------------
-
-
 def parse_copy_result(description: Sequence[Any] | None, rows: list[tuple]) -> list[FileResult]:
     """COPY returns one row per file, or a single status row when there was nothing new."""
     if not description:
         return []
     names = [d[0].lower() for d in description]
     if "file" not in names:
-        return []  # "Copy executed with 0 files processed."
+        return []
     out = []
     for row in rows:
         r = dict(zip(names, row, strict=False))
@@ -274,14 +246,14 @@ def copy_table(cur: Cursor, target: Target, run_id: str) -> TableResult:
     result = TableResult(target=target)
     created = ensure_table(cur, target)
     if created is None:
-        return result  # nothing landed for this table yet
+        return result
     result.created = created
 
     for attempt in range(1, MAX_ATTEMPTS + 1):
         result.attempts = attempt
         try:
             cur.execute(copy_sql(target))
-        except Exception as err:  # the connector raises ProgrammingError
+        except Exception as err:  # connector raises ProgrammingError
             if EVOLUTION_INCOMPLETE in str(err).lower() and attempt < MAX_ATTEMPTS:
                 continue
             raise

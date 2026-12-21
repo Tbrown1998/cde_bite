@@ -1,11 +1,9 @@
 """Command line for my extract pipelines.
 
-    uv run python -m pipeline.extract list
-    uv run python -m pipeline.extract run supabase
-    uv run python -m pipeline.extract run sheets --tables marketing_campaigns_promos
+uv run python -m pipeline.extract list
+uv run python -m pipeline.extract run supabase
+uv run python -m pipeline.extract run sheets --tables marketing_campaigns_promos
 
-Needs AWS credentials that can read the secrets in SSM and write to landing, and
-LANDING_BUCKET_URL (from .env on my laptop, from the environment on the host).
 """
 
 from __future__ import annotations
@@ -59,7 +57,7 @@ def cmd_run(
 ) -> int:
     source = registry.source(name)
     for t in tables or []:
-        source.table(t)  # fail fast on a table that isn't in the registry
+        source.table(t)  # fail fast on unknown tables
     result = run_source(
         registry,
         source,

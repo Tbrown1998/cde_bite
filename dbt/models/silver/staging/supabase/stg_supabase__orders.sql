@@ -1,4 +1,3 @@
--- One row per order per extract. An order lands again each time its status moves.
 with source as (
     select * from {{ source('supabase', 'orders') }}
 )
@@ -10,7 +9,7 @@ select
     {{ clean_id('courier_id') }} as courier_id,
     delivery_latitude::float as delivery_latitude,
     delivery_longitude::float as delivery_longitude,
-    -- 10 raw spellings of 5 codes: trim and lower case so they join to the promos sheet
+    -- 10 raw spellings of 5 codes
     lower({{ clean_text('promo_code') }}) as promo_code,
     lower({{ clean_text('order_status') }}) as order_status,
     subtotal_amount::number(12, 2) as subtotal_amount,

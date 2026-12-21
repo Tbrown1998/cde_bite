@@ -1,22 +1,10 @@
 #!/usr/bin/env bash
-# Re-encrypts my SSM secrets with my own data key (alias/cdebite-data) instead of
-# the AWS managed key aws/ssm.
+# Moves SSM SecureStrings under /cdebite/ from aws/ssm to my data key, so a role also needs
+# kms:Decrypt on my key. Deletes and recreates each one so old aws/ssm versions go too.
+# Values stay in /dev/shm and are never printed.
 #
-# Why: any principal in the account that can call ssm:GetParameter can decrypt an
-# aws/ssm secret. With my key, a role also needs kms:Decrypt on my key, for that
-# parameter's ARN, so each host can decrypt only the secrets named in infra/modules/iam.
-#
-# How: for each SecureString under /cdebite/ still on another key, the script
-# reads the value, deletes the parameter and creates it again on my key, with the
-# same description and tags. Deleting (instead of overwriting) also removes the old
-# versions, which were encrypted with aws/ssm and stay readable through the history.
-# The value only ever sits in memory (/dev/shm, readable by me only) and is
-# compared after the move; if anything fails, the script stops and says how to restore it.
-#
-# Run from anywhere inside the repo:
-#   bash scripts/encrypt-secrets-with-data-key.sh           # shows what would change
-#   bash scripts/encrypt-secrets-with-data-key.sh --apply   # moves them
-# Needs: aws sso login (my admin role), jq. Values are never printed.
+#   bash scripts/encrypt-secrets-with-data-key.sh           # dry run
+#   bash scripts/encrypt-secrets-with-data-key.sh --apply
 set -euo pipefail
 
 REGION="eu-central-1"
@@ -55,7 +43,6 @@ while read -r p; do
     continue
   fi
 
-  # Everything needed to recreate the parameter, held in memory only.
   aws ssm get-parameter --name "$name" --with-decryption --query Parameter.Value --output json > "$work/value.json"
   tags=$(aws ssm list-tags-for-resource --resource-type Parameter --resource-id "$name" --query TagList --output json)
   jq -n --arg name "$name" --arg key "$KEY_ALIAS" --slurpfile v "$work/value.json" --argjson p "$p" --argjson tags "$tags" '

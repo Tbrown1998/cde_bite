@@ -1,11 +1,5 @@
-# Two buckets, both from modules/private_bucket: my data key by default, versioned,
-# private, TLS only, host roles only through my VPC's S3 endpoint.
-#
-#   landing  Raw source files exactly as my dlt pipelines wrote them. Append-only:
-#            the Airflow host can add files but nobody except my admin role can
-#            delete them, and current files never expire, so bronze can always be reloaded.
-#   ops      Operational files: nightly Postgres dumps of the Airflow database and logs.
-#            Short-lived; lifecycle rules clear them out.
+# landing: append-only raw files, current versions never expire so bronze can be reloaded.
+# ops: Airflow DB dumps and logs, cleared by lifecycle rules.
 
 module "landing_bucket" {
   source = "../private_bucket"

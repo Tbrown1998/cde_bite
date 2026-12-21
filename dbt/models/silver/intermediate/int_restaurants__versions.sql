@@ -1,13 +1,5 @@
--- Restaurant history (SCD2), built from every version bronze has kept.
---
--- A new version starts only when a tracked column changes; an extract that repeats the
--- same values (or only bumps updated_at) is not a new version. Each version is valid
--- from valid_from (inclusive) to valid_to (exclusive).
---
--- The first version of each restaurant starts at 1900-01-01, not at the first extract:
--- my first extract ran in December but orders go back to October, and every order must
--- find the restaurant as it was. Before my first extract I only know one state, so that
--- state covers all earlier time.
+-- SCD2: a new version only when a tracked column changes. The first version starts at
+-- 1900-01-01 because orders predate my first extract and must still find the restaurant.
 with versions as (
     select
         *,

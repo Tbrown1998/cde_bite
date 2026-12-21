@@ -1,4 +1,3 @@
--- Couriers from the newest full copy.
 {{ current_version(
     ref('stg_supabase__couriers'),
     'courier_id',

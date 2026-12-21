@@ -1,15 +1,5 @@
-# My production EC2 host: docker/compose.yaml plus this file. scripts/airflow-local.sh adds it
-# when .env says CDEBITE_COMPOSE_OVERRIDE=docker/compose.host.yaml (the host's boot script
-# writes that .env).
-#
-# The instance is disposable (an Auto Scaling group of one on Spot), so everything that must
-# outlive it goes on the EBS data volume mounted at CDEBITE_DATA_DIR, which the next
-# instance attaches again:
-#   postgres-data  Airflow's metadata database: run history, task states, XComs
-#   airflow-auth   the admin password file
-#   airflow-logs   task logs, so a failed run can still be read after the instance is gone
-# dlt-state stays on the instance's own disk: dlt keeps its state in landing too and
-# restores it from S3 when the folder is empty.
+# EC2 host overlay: keeps Postgres, auth and logs on the EBS data volume so they outlive
+# the Spot instance. dlt state stays local (it's restored from landing).
 volumes:
   postgres-data:
     driver: local

@@ -1,9 +1,4 @@
-"""Stand-ins for the dbt_utils macros my models call, so sqlfluff can lint them.
-
-sqlfluff renders Jinja without dbt, so package macros don't exist there. These return
-SQL of the same shape (not the same text) as the real macros; dbt itself always uses
-the real package.
-"""
+"""dbt_utils stand-ins so sqlfluff can render the models without dbt."""
 
 
 def generate_surrogate_key(field_list):

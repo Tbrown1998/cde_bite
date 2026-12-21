@@ -1,4 +1,4 @@
-# ---- Secrets: never commit these ----
+# ---- Secrets ----
 .env
 .env.*
 !.env.example
@@ -15,9 +15,8 @@ __pycache__/
 .pytest_cache/
 
 # ---- Terraform ----
-# Commit .terraform.lock.hcl (pins provider versions). Never commit state or plans.
 .terraform/
-# Lock files belong to root folders only; terraform validate creates one in local modules too.
+# terraform validate also makes lock files in local modules.
 infra/**/modules/**/.terraform.lock.hcl
 *.tfstate
 *.tfstate.*
@@ -49,5 +48,4 @@ airflow/standalone_admin_password.txt
 .idea/
 .DS_Store
 Thumbs.db
-# Windows adds these when files are copied from Downloads into WSL
 *:Zone.Identifier

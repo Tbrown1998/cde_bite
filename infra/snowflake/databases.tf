@@ -1,20 +1,6 @@
-# Medallion layout:
-#
-#   CDEBITE_RAW    LANDING  external stage over the landing bucket (files stay in S3)
-#                  BRONZE   append-only tables, one COPY INTO per landing file
-#                  AUDIT    load results and pipeline run records
-#   CDEBITE_PROD   SILVER   dbt staging and intermediate models
-#                  GOLD     dbt star schema that reports read
-#   CDEBITE_DEV    dbt creates DBT_<name> schemas here while I develop
-#   CDEBITE_CI     dbt creates PR_<number> schemas here for each pull request
-#   CDEBITE_ADMIN  NETWORK  network rules behind the network policies
-#
-# DEV and CI are transient: no Fail-safe and no Time Travel, so throwaway builds cost
-# no extra storage. RAW and PROD keep 1 day of Time Travel plus Snowflake's 7-day Fail-safe.
-#
-# Every schema here is a managed access schema: only its owner (TERRAFORM) can grant
-# access to the tables inside, even tables that LOADER or dbt created. So all access
-# is decided in roles.tf, and the TERRAFORM role needs no MANAGE GRANTS privilege.
+# RAW (LANDING, BRONZE, AUDIT), PROD (SILVER, GOLD), DEV (DBT_<name>), CI (PR_<n>), ADMIN.
+# DEV and CI are transient (no Time Travel or Fail-safe). All schemas use managed access,
+# so only TERRAFORM grants on objects and every grant lives in roles.tf.
 
 locals {
   databases = {

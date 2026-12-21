@@ -1,26 +1,13 @@
-# My pipeline image (docker/Dockerfile), built and published by GitHub Actions.
-#   Pull request: build it for linux/amd64 and run .github/scripts/check-image.sh on it.
-#                 Nothing is pushed. Skipped in seconds when nothing the image is built
-#                 from has changed, so the check still reports on every PR.
-#   Push to main (or a manual run on main): build linux/amd64 and linux/arm64, each on its
-#                 own native runner, push both by digest only (no tag, so nobody pulls them
-#                 yet), check each one, then tag them as one multi-platform image:
-#                   ECR         <registry>/cdebite-airflow:<commit>   private; the Airflow host pulls it
-#                   Docker Hub  tbrown98/cde_bite:<commit> and :latest public; anyone can pull it
-#                 <commit> is the commit's first 12 characters, also baked into the image as
-#                 CDEBITE_IMAGE_VERSION and recorded with every pipeline run. Both registries
-#                 serve the same digest, and the last step proves it.
-# AWS: a short-lived OIDC session on cdebite-github-image, which can push to this one ECR
-# repository and is only trusted for runs on main. Docker Hub: an access token in the
-# DOCKERHUB_TOKEN secret (read and write, expires), because Docker Hub's OIDC login is only
-# for paid organisations.
+# Builds the pipeline image. PRs: build amd64 and check it, push nothing.
+# main: native amd64 + arm64 builds pushed by digest, checked, then tagged <sha12> in ECR
+# and <sha12> + latest on Docker Hub (same digest). Docker Hub uses a token secret because
+# its OIDC login is paid-only.
 name: Image
 
 on:
   pull_request:
   push:
     branches: [main]
-    # Only what the image is built from. A Terraform or docs change builds nothing.
     paths:
       - ".dockerignore"
       - ".github/workflows/image.yml"
@@ -37,8 +24,7 @@ on:
 permissions:
   contents: read
 
-# One build per PR at a time (a new push cancels the old one). On main, runs queue, so a
-# half-finished publish is never cut off.
+# On main runs queue, so a publish is never cut off.
 concurrency:
   group: image-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -47,13 +33,12 @@ env:
   AWS_REGION: eu-central-1
   ECR_REPOSITORY: cdebite-airflow
   DOCKERHUB_REPOSITORY: cde_bite
-  # The same list as on.push.paths, for the pull request check.
+  # Keep in sync with on.push.paths.
   IMAGE_PATHS: >-
     .dockerignore .github/workflows/image.yml airflow/dags dbt docker pipeline
     pyproject.toml scripts/airflow-local.sh .github/scripts/check-image.sh uv.lock
 
 jobs:
-  # ---- Pull requests: does the image still build and pass its checks? ----
   image-build:
     name: image-build
     if: github.event_name == 'pull_request'
@@ -63,7 +48,7 @@ jobs:
       - name: Check out the code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 2 # the PR's merge commit and main, to see what changed
+          fetch-depth: 2
           persist-credentials: false
 
       - name: See if anything the image is built from changed
@@ -82,8 +67,7 @@ jobs:
         if: steps.changes.outputs.build == 'true'
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
-      # Reads the layer cache main writes, but doesn't write its own: a 2.5 GB cache per
-      # PR would push main's out of the repo's 10 GB cache.
+      # Reads main's layer cache but doesn't write one: PR caches would evict main's.
       - name: Build the image (linux/amd64)
         if: steps.changes.outputs.build == 'true'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -103,7 +87,6 @@ jobs:
           VERSION: pr-${{ github.event.pull_request.number }}
         run: bash .github/scripts/check-image.sh cdebite-airflow:pr "$VERSION"
 
-  # ---- Main: which version, and is it already published? ----
   version:
     name: version
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
@@ -111,7 +94,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
-      id-token: write # lets the job request an OIDC token for AWS
+      id-token: write
     outputs:
       version: ${{ steps.version.outputs.version }}
       publish: ${{ steps.exists.outputs.publish }}
@@ -130,15 +113,14 @@ jobs:
         id: ecr
         uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47 # v2.2.1
 
-      # ECR tags are immutable, so a re-run of the same commit would fail at the push.
-      # If this commit is already published, everything after this is skipped instead.
+      # ECR tags are immutable, so skip the rest if this commit is already published.
       - name: See if this commit is already published
         id: exists
         env:
           REGISTRY: ${{ steps.ecr.outputs.registry }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          echo "::add-mask::${REGISTRY%%.*}" # the account ID stays out of the logs
+          echo "::add-mask::${REGISTRY%%.*}"
           if docker buildx imagetools inspect "$REGISTRY/$ECR_REPOSITORY:$VERSION" >/dev/null 2>&1; then
             echo "publish=false" >> "$GITHUB_OUTPUT"
             echo "$VERSION is already in ECR. Nothing to do."
@@ -146,10 +128,7 @@ jobs:
             echo "publish=true" >> "$GITHUB_OUTPUT"
           fi
 
-  # ---- Main: one native build per platform, pushed by digest, then checked ----
   build:
-    # No matrix value in the name: a skipped run would show the expression itself. GitHub
-    # adds the platform and runner to "build" on its own.
     needs: version
     if: needs.version.outputs.publish == 'true'
     runs-on: ${{ matrix.runner }}
@@ -161,8 +140,7 @@ jobs:
       fail-fast: true
       matrix:
         include:
-          # Native runners for both, so neither build runs under emulation. Graders on an
-          # Apple Silicon Mac get an arm64 image instead of a slow emulated amd64 one.
+          # Native runners, no emulation.
           - platform: linux/amd64
             runner: ubuntu-24.04
             arch: amd64
@@ -205,8 +183,6 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
-      # Pushed to both registries by digest only. The provenance attestation records how
-      # and from which commit it was built; the SBOM lists every package inside.
       - name: Build and push by digest (${{ matrix.platform }})
         id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -247,7 +223,6 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # ---- Main: both platforms passed, so tag them as one image in both registries ----
   publish:
     name: publish
     needs: [version, build]
@@ -285,8 +260,7 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
-      # One command writes all three tags, so they all point at the same multi-platform
-      # index: the same digest in ECR and on Docker Hub.
+      # One command, three tags, one digest.
       - name: Tag the multi-platform image
         working-directory: ${{ runner.temp }}/digests
         env:

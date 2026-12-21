@@ -1,13 +1,7 @@
-# Outbound internet for the private subnets: a regional NAT gateway in manual mode.
-#
-# Regional: it attaches to the VPC, not to a subnet, so I need no public subnet to
-#   host it. AWS gives it its own route table with the route to the internet gateway.
-# Manual mode: I choose the AZ and the Elastic IP. In automatic mode AWS would
-#   expand into every AZ with resources and add IPs on its own, which costs more and
-#   changes the address that Snowflake and other allowlists trust.
+# Regional NAT gateway in manual mode: no public subnet needed, and I pick the AZ and EIP
+# (automatic mode would add IPs and break the Snowflake allowlist).
 
-# The fixed egress address. It lives outside the runtime switch, so switching the
-# NAT gateway off and on never changes it. About 3.65 USD a month, idle or in use.
+# Fixed egress IP, outside the runtime switch so it never changes.
 resource "aws_eip" "nat" {
   domain = "vpc"
 
@@ -20,8 +14,7 @@ resource "aws_eip" "nat" {
   }
 }
 
-# About 0.052 USD per hour (plus 0.052 USD per GB processed) while it exists,
-# so it only exists while the runtime is on.
+# ~0.052 USD/hour, so it only exists while the runtime is on.
 resource "aws_nat_gateway" "regional" {
   count = local.runtime_enabled ? 1 : 0
 
@@ -48,8 +41,6 @@ resource "aws_route" "private_default" {
   nat_gateway_id         = aws_nat_gateway.regional[0].id
 }
 
-# Flow log on the NAT gateway itself: shows each connection leaving through my
-# Elastic IP. It comes and goes with the NAT gateway.
 resource "aws_flow_log" "nat" {
   count = local.runtime_enabled ? 1 : 0
 

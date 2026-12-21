@@ -1,13 +1,7 @@
-# My private network: one VPC, private subnets only, no public subnets at all.
-#
-# A subnet is "public" only when its route table sends 0.0.0.0/0 to an internet
-# gateway. None of mine do. The only route to the internet gateway sits in the
-# route table AWS creates for the regional NAT gateway (nat.tf), so hosts can open
-# connections out, and nothing on the internet can open a connection in.
+# Private subnets only. The only route to the IGW is in the NAT gateway's own route table.
 
 locals {
-  # The runtime switch (infra/runtime.json): it decides whether the NAT gateway and the
-  # host exist. Off, I pay only for what must persist: the Elastic IP, EBS volumes and storage.
+  # infra/runtime.json: off means no NAT gateway and no host.
   runtime_enabled = var.runtime_enabled
 
   host_subnet_az = var.nat_availability_zone
@@ -18,7 +12,7 @@ data "aws_caller_identity" "current" {}
 resource "aws_vpc" "main" {
   cidr_block           = var.vpc_cidr
   enable_dns_support   = true
-  enable_dns_hostnames = true # needed for private DNS on interface endpoints
+  enable_dns_hostnames = true
 
   tags = {
     Name = "cdebite-vpc"
@@ -35,7 +29,7 @@ resource "aws_subnet" "private" {
   vpc_id                  = aws_vpc.main.id
   availability_zone       = each.key
   cidr_block              = each.value
-  map_public_ip_on_launch = false # nothing launched here ever gets a public IP
+  map_public_ip_on_launch = false
 
   tags = {
     Name = "cdebite-private-${substr(each.key, -1, 1)}"
@@ -43,8 +37,6 @@ resource "aws_subnet" "private" {
   }
 }
 
-# The internet gateway is attached to the VPC, but no subnet route table points at it.
-# Only the regional NAT gateway's own route table (created by AWS) uses it.
 resource "aws_internet_gateway" "main" {
   vpc_id = aws_vpc.main.id
 
@@ -53,8 +45,6 @@ resource "aws_internet_gateway" "main" {
   }
 }
 
-# One route table for every private subnet: the local VPC route, S3 through the
-# gateway endpoint, and (only while the runtime is on) everything else through the NAT gateway.
 resource "aws_route_table" "private" {
   vpc_id = aws_vpc.main.id
 
@@ -70,9 +60,7 @@ resource "aws_route_table_association" "private" {
   route_table_id = aws_route_table.private.id
 }
 
-# S3 gateway endpoint: free, always on. S3 traffic stays on the AWS network and
-# never goes through (or pays for) the NAT gateway. Bucket policies can later
-# require this endpoint with aws:SourceVpce.
+# Free; keeps S3 traffic off the NAT gateway.
 resource "aws_vpc_endpoint" "s3" {
   vpc_id            = aws_vpc.main.id
   service_name      = "com.amazonaws.${var.region}.s3"

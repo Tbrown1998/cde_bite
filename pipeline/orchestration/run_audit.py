@@ -1,12 +1,5 @@
-"""One row per pipeline run in CDEBITE_RAW.AUDIT.PIPELINE_RUNS.
-
-The first task of every run writes the row as RUNNING, and the last one (an Airflow
-teardown task, so it runs even when something upstream failed) sets the final status,
-the failed tasks and what each source extracted and loaded. Both writes are a MERGE on
-RUN_ID, so a retried or cleared task updates the same row instead of adding a second one.
-
-FILE_LOADS has the per-file detail and joins on RUN_ID. dbt's results are in Elementary.
-"""
+"""One row per run in AUDIT.PIPELINE_RUNS, MERGEd on RUN_ID so retries update the same row.
+The first task writes RUNNING; a teardown task writes the final status."""
 
 from __future__ import annotations
 
@@ -18,8 +11,7 @@ from typing import Any
 
 PIPELINE_RUNS = "CDEBITE_RAW.AUDIT.PIPELINE_RUNS"
 
-# A task that failed, and the tasks that never ran because of it. Only the first kind is
-# listed in FAILED_TASKS; either kind makes the run FAILED.
+# Only "failed" tasks go in FAILED_TASKS, but upstream_failed also fails the run.
 FAILED = "failed"
 NOT_RUN = "upstream_failed"
 
@@ -117,12 +109,7 @@ class RunRecord:
 
     @property
     def sources(self) -> dict[str, dict[str, Any]]:
-        """Per source: dlt load IDs, rows extracted, files and rows loaded, skipped files.
-
-        extracts: {"source", "load_id", "rows": {table: rows}}, one per extract task
-        loads:    {"source", "tables": {bronze table: {"files_loaded", "rows_loaded",
-                  "files_skipped"}}}, one per load task (the load CLI's JSON)
-        """
+        """Per source: dlt load IDs, rows extracted, files and rows loaded, skipped files."""
         out: dict[str, dict[str, Any]] = {}
 
         def entry(source: str) -> dict[str, Any]:
@@ -155,7 +142,6 @@ class RunRecord:
         }
 
     def summary(self) -> dict[str, Any]:
-        """What the Slack run summary and the task log show."""
         warnings = []
         if self.freshness and self.freshness.get("warn"):
             warnings.append("stale sources (warn): " + ", ".join(self.freshness["warn"]))

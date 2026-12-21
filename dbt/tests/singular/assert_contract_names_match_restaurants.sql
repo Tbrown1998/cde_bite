@@ -1,8 +1,6 @@
 {{ config(severity='warn') }}
 
--- The contracts sheet repeats each restaurant's name next to its ID. The ID is what I
--- join on; this flags contracts whose name disagrees with Supabase, which would mean
--- someone typed the wrong ID into the sheet.
+-- A name mismatch means someone typed the wrong restaurant ID into the sheet.
 select
     contracts.contract_id,
     contracts.restaurant_id,

@@ -1,5 +1,5 @@
 variable "host_role_names" {
-  description = "IAM role of my EC2 host (created by infra/modules/iam). The buckets refuse it unless the request comes through my VPC's S3 endpoint."
+  description = "The host role. Buckets refuse it outside my VPC's S3 endpoint."
   type        = list(string)
   default     = ["cdebite-airflow-host"]
 }
@@ -11,7 +11,7 @@ variable "workload_role_path" {
 }
 
 variable "admin_role_pattern" {
-  description = "My IAM Identity Center admin role. Only this role (and the root user) may delete object versions, turn off versioning or disable the data key."
+  description = "My admin role: the only one (besides root) that may delete versions or disable the key."
   type        = string
   default     = "role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_AdministratorAccess_*"
 }
@@ -29,7 +29,7 @@ variable "ops_retention_days" {
 }
 
 variable "volumes" {
-  description = "Data volumes that outlive the host. The host re-attaches its volume at boot (found by its Name tag), so a rebuilt or replaced instance keeps its data."
+  description = "Data volumes that outlive the host, re-attached at boot by Name tag."
   type = map(object({
     name    = string
     size_gb = number

@@ -1,6 +1,5 @@
--- One row per ping_id. 832 pings arrive twice, identical except received_at (the app
--- retried the upload); I keep the first one received. Tracked columns leave out
--- received_at, so a retry is not a change.
+-- 832 pings arrive twice (upload retries), differing only in received_at. Keep the first;
+-- received_at isn't tracked so a retry isn't a change.
 {{ current_version(
     ref('stg_bootcamp_s3__driver_gps_pings'),
     'ping_id',

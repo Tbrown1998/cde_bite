@@ -1,35 +1,18 @@
 """
 ### CDEBite daily pipeline
 
-Every day at 02:00 Lisbon time. Airflow only orchestrates: every task starts a command in
-its own Python environment (`python -m pipeline.extract`, `python -m pipeline.load`,
-`dbt`) and keeps the command's JSON result. No data work runs inside Airflow.
+Daily at 02:00 Lisbon time. Airflow only orchestrates: each task runs a command and keeps
+its JSON result.
 
-1. **start_run** writes this run to `CDEBITE_RAW.AUDIT.PIPELINE_RUNS` as RUNNING.
-2. One group per source and one group per table in `config/sources.yml`, each with:
-   - **extract**: dlt brings that one table into the S3 landing bucket. The tables of a
-     source share one dlt state file, so a pool with one slot per source runs them one at
-     a time, while different sources run side by side.
-   - **new_rows** (branch): goes to **load** if the extract landed rows (or the table
-     lands a full copy every run), else to **nothing_new**.
-   - **load**: COPY INTO loads that table's new files into bronze.
-3. **check_freshness** runs `dbt source freshness`. A full-copy source older than 50 hours
-   fails the run before dbt builds gold on stale data.
-4. **dbt** (Cosmos): one `dbt build` of silver and gold, with an Airflow task per model and
-   per test so I can see and retry each one.
-5. **finish_run** (teardown, runs even after a failure) writes the final status, rows and
-   failed tasks to the audit row and posts the run summary to Slack.
+1. **start_run**: audit row as RUNNING.
+2. Per table in `pipeline/sources.yml`: **extract** (dlt to landing), **new_rows** branch,
+   **load** (COPY INTO bronze).
+3. **check_freshness**: `dbt source freshness`, fails before gold is built on stale data.
+4. **dbt** (Cosmos): one `dbt build`, a task per model and test.
+5. **finish_run** (teardown): final audit row and Slack summary.
 
-Every task retries twice (2, then 4 minutes). Any task that fails after its retries posts
-an alert to Slack with its error and log link. Every step can run again safely: dlt only
-brings what's new, COPY never loads a file twice, and the gold facts merge on
-`_changed_at`, so a second run on the same day leaves gold as it was.
-
-If a load fails and its next extract finds nothing new, the files from the failed run wait
-in S3: clearing that load task (or running `python -m pipeline.load run <source>`) picks them up.
-
-To see an alert end to end, trigger a run with
-`{"fail_extract_of": "sheets.marketing_campaigns_promos"}`: that extract fails at once.
+Every step is safe to rerun. Alert drill: trigger with
+`{"fail_extract_of": "sheets.marketing_campaigns_promos"}`.
 """
 
 from __future__ import annotations
@@ -51,16 +34,14 @@ from pipeline.orchestration import runner
 DAG_ID = "cdebite_daily"
 TIMEZONE = "Europe/Lisbon"
 DBT_DIR = runner.dbt_project_dir()
-# dev on my laptop (my own schemas), prod on the Airflow host.
 DBT_TARGET = os.environ.get("DBT_TARGET", "prod")
-# Read at parse time, so the graph shows every table. A new table shows up as soon as the
-# dag-processor reads the file again (every few minutes).
+# Read at parse time so the graph shows every table.
 SOURCES = runner.registry_tables()
 TABLES = [f"{s}.{t.name}" for s, tables in SOURCES.items() for t in tables]
 
 
 def pool_for(source: str) -> str:
-    """One slot per source (docker/pools.json): its tables share one dlt state file."""
+    """One slot per source: its tables share one dlt state file."""
     return f"dlt_{source}"
 
 
@@ -69,13 +50,13 @@ def pool_for(source: str) -> str:
     schedule=CronTriggerTimetable("0 2 * * *", timezone=TIMEZONE),
     start_date=pendulum.datetime(2026, 12, 1, tz=TIMEZONE),
     catchup=False,
-    max_active_runs=1,  # two runs at once would race on the same landing state and facts
+    max_active_runs=1,  # runs would race on landing state and facts
     dagrun_timeout=timedelta(hours=3),
     default_args={
         "owner": "cdebite",
         "retries": 2,
         "retry_delay": timedelta(minutes=2),
-        "retry_exponential_backoff": True,  # 2, then 4 minutes
+        "retry_exponential_backoff": True,
         "max_retry_delay": timedelta(minutes=15),
         "execution_timeout": timedelta(minutes=60),
         "on_failure_callback": runner.on_task_failure,
@@ -117,7 +98,6 @@ def cdebite_daily() -> None:
     def extract(source: str, table: str) -> dict[str, Any]:
         context = get_current_context()
         if context["params"].get("fail_extract_of") == f"{source}.{table}":
-            # Fails at once, no retries: this is about the alert, not the wait.
             raise AirflowFailException(f"forced failure drill on the {source}.{table} extract")
         return runner.extract_table(source, table)
 
@@ -166,7 +146,7 @@ def cdebite_daily() -> None:
         project_config=ProjectConfig(
             dbt_project_path=DBT_DIR,
             manifest_path=DBT_DIR / "target" / "manifest.json",
-            install_dbt_deps=False,  # packages are baked into the image at build time
+            install_dbt_deps=False,  # baked into the image
         ),
         profile_config=ProfileConfig(
             profile_name="cde_bite",
@@ -174,14 +154,11 @@ def cdebite_daily() -> None:
             profiles_yml_filepath=DBT_DIR / "profiles.yml",
         ),
         execution_config=ExecutionConfig(
-            # One `dbt build` for the whole project (the producer task). Each model and test
-            # task watches that build's results instead of starting dbt again, so dbt and
-            # Elementary's on-run-end hooks run once per run, not once per model.
+            # One dbt build; model/test tasks watch its results, so Elementary's hooks run once.
             execution_mode=ExecutionMode.WATCHER,
             invocation_mode=InvocationMode.SUBPROCESS,
             dbt_executable_path=runner.dbt_executable(),
-            # A retry of the producer would be skipped by Cosmos anyway: failed models retry
-            # one by one in their own task instead.
+            # Cosmos skips producer retries; failed models retry in their own task.
             setup_operator_args={"retries": 0, "execution_timeout": timedelta(minutes=90)},
         ),
         render_config=RenderConfig(
@@ -221,7 +198,6 @@ def cdebite_daily() -> None:
 
 
 def _pulled(ti: Any, task_ids: list[str]) -> list[dict[str, Any]]:
-    """The results of these tasks; a task that failed or was skipped simply has none."""
     pulled = ti.xcom_pull(task_ids=task_ids, default=None)
     if pulled is None:
         return []

@@ -1,5 +1,4 @@
--- One row per courier per extract. Couriers have no change column, so every extract
--- lands a full copy; int_couriers__current keeps only the newest copy.
+-- No change column, so every extract lands a full copy.
 with source as (
     select * from {{ source('supabase', 'couriers') }}
 )

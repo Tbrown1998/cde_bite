@@ -1,5 +1,3 @@
-# The host module reads these, and infra/snowflake reads them from the aws state.
-
 output "airflow_host_role_arn" {
   description = "Also the identity Snowflake trusts for workload identity federation (ALTER USER ... WORKLOAD_IDENTITY)."
   value       = aws_iam_role.airflow_host.arn

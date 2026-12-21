@@ -1,6 +1,4 @@
--- Gold must carry every euro silver has: the order, payment, item and refund totals in
--- the facts add up to the same totals in the current silver rows. A row lost or doubled
--- by a join or a merge shows up here even when the row counts happen to match.
+-- Money totals in gold facts must equal current silver. Catches rows lost or doubled by joins.
 with gold as (
     select
         'orders total_amount' as measure,

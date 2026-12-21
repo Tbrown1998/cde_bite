@@ -1,16 +1,8 @@
-# How dbt signs in to Snowflake. No password or key anywhere: the connector signs a
-# request with my current AWS credentials and Snowflake maps the AWS role to a user
-# (workload identity federation).
-#   laptop        SNOWFLAKE_USER=LAPTOP_ADMIN   (after: eval "$(aws configure export-credentials --format env)")
-#   Airflow host  SNOWFLAKE_USER=AIRFLOW_HOST
-#   pull requests SNOWFLAKE_USER=CI_DBT         (GitHub Actions, OIDC session on cdebite-github-dbt)
-# dev and prod run as TRANSFORMER, the only role allowed to build silver and gold. ci runs
-# as CI_TRANSFORMER: it reads bronze and production and can only build in CDEBITE_CI,
-# because pull request code isn't reviewed yet.
+# Workload identity sign-in: SNOWFLAKE_USER is LAPTOP_ADMIN, AIRFLOW_HOST or CI_DBT.
+# ci runs as CI_TRANSFORMER, which can only build in CDEBITE_CI.
 cde_bite:
   target: "{{ env_var('DBT_TARGET', 'dev') }}"
   outputs:
-    # My development builds: CDEBITE_DEV.DBT_<name>_SILVER and _GOLD (transient database).
     dev:
       type: snowflake
       account: "{{ env_var('SNOWFLAKE_ACCOUNT') }}"
@@ -25,7 +17,6 @@ cde_bite:
       query_tag: '{"app": "cdebite-dbt", "target": "dev"}'
       reuse_connections: true
 
-    # Pull request builds: CDEBITE_CI.PR_<number>_SILVER and _GOLD.
     ci:
       type: snowflake
       account: "{{ env_var('SNOWFLAKE_ACCOUNT') }}"
@@ -40,7 +31,6 @@ cde_bite:
       query_tag: '{"app": "cdebite-dbt", "target": "ci"}'
       reuse_connections: true
 
-    # The daily production run from Airflow: CDEBITE_PROD.SILVER and GOLD.
     prod:
       type: snowflake
       account: "{{ env_var('SNOWFLAKE_ACCOUNT') }}"
@@ -55,9 +45,7 @@ cde_bite:
       query_tag: '{"app": "cdebite-dbt", "target": "prod"}'
       reuse_connections: true
 
-# Elementary's CLI (edr) reads the test and run history from the ELEMENTARY schema of
-# the same database, signed in the same way.
-#   uv run --no-sync edr report --profiles-dir . --profile-target dev
+# For edr: uv run --no-sync edr report --profiles-dir . --profile-target dev
 elementary:
   target: "{{ env_var('DBT_TARGET', 'dev') }}"
   outputs:

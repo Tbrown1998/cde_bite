@@ -9,18 +9,14 @@ from pipeline.extract.registry import Registry
 
 @dataclass(frozen=True)
 class Target:
-    source: str  # registry source, also the dataset folder in landing
-    table: str  # registry table, also the table folder in landing
-    bronze_table: str  # table name inside CDEBITE_RAW.BRONZE
-    stage_path: str  # folder under the landing stage, ending in /
+    source: str
+    table: str
+    bronze_table: str
+    stage_path: str  # ends in /
 
 
 def target_for(source: str, table: str) -> Target:
-    """supabase.users -> SUPABASE__USERS, reading supabase/users/ in landing.
-
-    The double underscore keeps the source and table apart even when either name has
-    an underscore of its own (bootcamp_s3__app_events).
-    """
+    """supabase.users -> SUPABASE__USERS, reading supabase/users/ in landing."""
     return Target(
         source=source,
         table=table,
@@ -33,5 +29,5 @@ def targets(registry: Registry, source: str, tables: list[str] | None = None) ->
     src = registry.source(source)
     wanted = tables or [t.name for t in src.tables]
     for name in wanted:
-        src.table(name)  # fail fast on a table that isn't in the registry
+        src.table(name)  # fail fast on unknown tables
     return [target_for(src.name, name) for name in wanted]

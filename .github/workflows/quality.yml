@@ -1,6 +1,4 @@
-# Runs the same pre-commit hooks as my laptop on every pull request and on main,
-# plus a gitleaks scan of the whole Git history. Both jobs are required checks
-# in the protect-main ruleset (infra/github), so a PR can't merge until they pass.
+# pre-commit hooks and a full-history gitleaks scan. Both are required checks.
 name: Quality gates
 
 on:
@@ -30,7 +28,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
-      # Blocks commits on main on my laptop; on CI the checkout of main is not a commit.
       SKIP: no-commit-to-branch
     steps:
       - name: Check out the code
@@ -58,7 +55,7 @@ jobs:
       - name: Install tflint plugins
         run: tflint --init --config "$GITHUB_WORKSPACE/infra/.tflint.hcl"
         env:
-          GITHUB_TOKEN: ${{ github.token }} # avoids GitHub API rate limits while downloading plugins
+          GITHUB_TOKEN: ${{ github.token }}
 
       - name: Install hadolint (checksum verified)
         run: |
@@ -86,21 +83,15 @@ jobs:
       - name: Run every pre-commit hook on every file
         run: uv run --no-sync pre-commit run --all-files --show-diff-on-failure --color always
 
-      # No secrets here: the tests use a temp folder for landing, SQLite for Postgres,
-      # local Parquet files for the bootcamp bucket, fake rows for the sheets and a fake
-      # Snowflake cursor for the loader.
       - name: Test the extract pipelines and the bronze loader
         run: |
           uv sync --locked
           uv run --no-sync pytest
 
-      # The Airflow version comes from the FROM line in docker/Dockerfile.
       - name: Check Cosmos fits Airflow's constraints
         run: bash .github/scripts/check-airflow-fit.sh
 
-      # dbt has its own environment (dbt/.venv). Parsing reads the whole project, so a
-      # broken ref, macro, test or YAML key fails the pull request here. No Snowflake
-      # sign-in: a full dbt build per pull request needs one, which this job doesn't have.
+      # Parse only: catches broken refs and YAML without a Snowflake sign-in.
       - name: Parse the dbt project
         working-directory: dbt
         env:
@@ -119,7 +110,7 @@ jobs:
       - name: Check out the full history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0 # every commit, not just the latest
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Install gitleaks (checksum verified)
@@ -130,6 +121,5 @@ jobs:
           tar -xzf gitleaks.tar.gz gitleaks
           rm gitleaks.tar.gz
 
-      # The commit hook only sees staged changes; this scans every commit ever made.
       - name: Scan the whole Git history for secrets
         run: ./gitleaks git --redact --verbose --exit-code 1 .

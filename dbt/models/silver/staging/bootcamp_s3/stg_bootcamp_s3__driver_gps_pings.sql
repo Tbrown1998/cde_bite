@@ -1,5 +1,3 @@
--- One row per GPS ping as received. Retries repeat a ping_id with a later received_at;
--- int_gps_pings__deduped keeps the first one.
 with source as (
     select * from {{ source('bootcamp_s3', 'driver_gps_pings') }}
 )

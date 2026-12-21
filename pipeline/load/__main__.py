@@ -5,12 +5,7 @@
     uv run python -m pipeline.load run sheets --tables marketing_campaigns_promos
     uv run python -m pipeline.load run all --run-id manual__test
 
-Needs AWS credentials that Snowflake maps to a user with the LOADER role, plus
-SNOWFLAKE_ACCOUNT and SNOWFLAKE_USER (from .env on my laptop, from the environment on
-the host). Airflow passes its own run ID with --run-id.
-
-Exit codes: 0 when every table ran (skipped files are reported and recorded in
-AUDIT.FILE_LOADS), 1 on any error, 3 with --strict when at least one file was skipped.
+Exit codes: 0 ok, 1 error, 3 with --strict when any file was skipped.
 """
 
 from __future__ import annotations

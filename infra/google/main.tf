@@ -1,11 +1,9 @@
-# Google side of the CDEBite Sheets source.
-# Creates a project, the APIs my dlt Sheets pipeline needs, and a service account with NO project roles.
-# I create the JSON key by hand and store it in SSM, so it never lands in Terraform state.
+# Google project for the Sheets source. The service account has no project roles; its JSON
+# key is made by hand and kept in SSM, never in state.
 
 provider "google" {
   region = var.region
 
-  # GCP labels must be lowercase, so they mirror my AWS tag standard in lowercase.
   default_labels = {
     project     = "cdebite"
     environment = "shared"
@@ -16,8 +14,7 @@ provider "google" {
   }
 }
 
-# Project IDs are global and can't be reused for 30 days after deletion,
-# so a random suffix lets me destroy and rebuild freely.
+# Project IDs can't be reused for 30 days, hence the suffix.
 resource "random_id" "suffix" {
   byte_length = 3
 }
@@ -27,14 +24,14 @@ resource "google_project" "this" {
   # checkov:skip=CKV2_GCP_5:Single-purpose project with one service account and no data; audit log config not needed
   name            = "cde-bite"
   project_id      = "cde-bite-${random_id.suffix.hex}"
-  deletion_policy = "DELETE" # default is PREVENT; I want to be able to tear it down
+  deletion_policy = "DELETE"
 }
 
 resource "google_project_service" "apis" {
   for_each = toset([
-    "iam.googleapis.com",    # needed to create the service account
-    "sheets.googleapis.com", # dlt reads sheet contents
-    "drive.googleapis.com",  # dlt lists and opens shared files
+    "iam.googleapis.com",
+    "sheets.googleapis.com",
+    "drive.googleapis.com",
   ])
 
   project            = google_project.this.project_id

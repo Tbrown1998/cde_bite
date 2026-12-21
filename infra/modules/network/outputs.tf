@@ -1,5 +1,3 @@
-# The storage and host modules read these, and infra/snowflake reads them from the aws state.
-
 output "vpc_id" {
   value = aws_vpc.main.id
 }

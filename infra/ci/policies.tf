@@ -1,7 +1,6 @@
-# What each CI role may do. The ceiling for all of them is boundary.tf.
+# What each CI role may do. boundary.tf is the ceiling.
 
-# ---- plan: read every stack's state, write nothing ----
-# CI plans run with -lock=false, so the plan role never writes a lock file.
+# ---- plan: read-only (plans run with -lock=false) ----
 
 data "aws_iam_policy_document" "plan_state" {
   statement {
@@ -29,7 +28,7 @@ resource "aws_iam_role_policy" "plan_state" {
   policy = data.aws_iam_policy_document.plan_state.json
 }
 
-# ---- apply: read and write state for the stacks CI applies, plus each stack's own actions ----
+# ---- apply ----
 
 data "aws_iam_policy_document" "apply_state" {
   statement {
@@ -44,14 +43,12 @@ data "aws_iam_policy_document" "apply_state" {
     resources = [for stack in var.apply_stacks : "${local.bucket_arn}/${stack}/terraform.tfstate"]
   }
 
-  # S3 native locking: create the .tflock object, read it, delete it when done.
   statement {
     sid       = "LockAppliedStacks"
     actions   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
     resources = [for stack in var.apply_stacks : "${local.bucket_arn}/${stack}/terraform.tfstate.tflock"]
   }
 
-  # Decrypt to read, GenerateDataKey to write. The bucket's default encryption does the rest.
   statement {
     sid       = "UseStateKey"
     actions   = ["kms:Decrypt", "kms:GenerateDataKey"]
@@ -65,9 +62,9 @@ resource "aws_iam_role_policy" "apply_state" {
   policy = data.aws_iam_policy_document.apply_state.json
 }
 
-# infra/modules/account: account-wide guardrails. Create and update only; CI can't remove them.
+# Account guardrails: create and update only.
 data "aws_iam_policy_document" "apply_account" {
-  # Account-level settings have no resource ARN, so AWS only accepts "*" here.
+  # Account-level settings have no ARN, so "*".
   statement {
     sid = "AccountGuardrails"
     actions = [
@@ -88,7 +85,6 @@ data "aws_iam_policy_document" "apply_account" {
     resources = ["arn:aws:access-analyzer:${var.region}:${local.account_id}:analyzer/cdebite-account"]
   }
 
-  # Access Analyzer creates its service-linked role the first time.
   statement {
     sid       = "AccessAnalyzerServiceRole"
     actions   = ["iam:CreateServiceLinkedRole"]
@@ -108,15 +104,11 @@ resource "aws_iam_role_policy" "apply_account" {
   policy = data.aws_iam_policy_document.apply_account.json
 }
 
-# infra/modules/network: the VPC, subnets, routes, NAT gateway, endpoints, security groups
-# and flow logs. CI can build all of it and switch the NAT gateway on and off, but
-# can't remove the parts that must outlive the switch: it has no permission to
-# delete the VPC, subnets or internet gateway, release the Elastic IP, delete the
-# VPC flow log or delete the flow log bucket. Those stay laptop-only.
+# Network: CI can build it and switch the NAT gateway on/off, but can't delete the VPC,
+# subnets, IGW, Elastic IP or the VPC flow log. Those are laptop-only.
 locals {
   ec2_arn = "arn:aws:ec2:${var.region}:*:*"
 
-  # Create actions that tag the new resource in the same call (default_tags).
   network_create_actions = [
     "ec2:CreateVpc",
     "ec2:CreateSubnet",
@@ -133,8 +125,7 @@ locals {
 }
 
 data "aws_iam_policy_document" "apply_network" {
-  # Building. EC2 create calls have no ARN until the resource exists, so these
-  # are limited by action and region rather than by resource.
+  # EC2 create calls have no ARN yet, so limited by action and region.
   statement {
     sid = "BuildNetwork"
     actions = concat(local.network_create_actions, [
@@ -151,7 +142,6 @@ data "aws_iam_policy_document" "apply_network" {
     resources = [local.ec2_arn]
   }
 
-  # Tags written by the create call itself.
   statement {
     sid       = "TagOnCreate"
     actions   = ["ec2:CreateTags"]
@@ -164,9 +154,7 @@ data "aws_iam_policy_document" "apply_network" {
     }
   }
 
-  # Changing and removing: only resources that already carry my Project tag.
-  # This is what lets CI switch the NAT gateway off (delete the NAT gateway and
-  # its route) without touching anything else in the account.
+  # Change/delete only resources tagged with my Project (lets CI remove the NAT gateway).
   statement {
     sid = "ChangeOwnNetwork"
     actions = [
@@ -194,8 +182,7 @@ data "aws_iam_policy_document" "apply_network" {
     }
   }
 
-  # A new VPC's default security group comes untagged. Terraform adopts it to
-  # remove its rules and tag it, so CI may tag security groups.
+  # Terraform adopts the default SG (untagged) to strip its rules.
   statement {
     sid       = "TagDefaultSecurityGroup"
     actions   = ["ec2:CreateTags"]
@@ -208,8 +195,6 @@ data "aws_iam_policy_document" "apply_network" {
     }
   }
 
-  # The NAT gateway's flow log is removed with the NAT gateway. The VPC flow log
-  # has a different Name tag, so CI can't remove it.
   statement {
     sid       = "RemoveNatFlowLog"
     actions   = ["ec2:DeleteFlowLogs"]
@@ -222,9 +207,7 @@ data "aws_iam_policy_document" "apply_network" {
     }
   }
 
-  # The first regional NAT gateway in an account makes AWS create its service-linked
-  # role (AWSServiceRoleForNATGateway), which lets VPC attach my Elastic IP to it.
-  # Only that one role, for that one service.
+  # The first regional NAT gateway creates its service-linked role.
   statement {
     sid       = "NatGatewayServiceRole"
     actions   = ["iam:CreateServiceLinkedRole"]
@@ -237,22 +220,19 @@ data "aws_iam_policy_document" "apply_network" {
     }
   }
 
-  # Flow logs delivered to S3 use a log delivery behind the scenes. These calls
-  # have no resource ARN, so AWS only accepts "*".
+  # Log delivery calls have no ARN.
   statement {
     sid       = "FlowLogDelivery"
     actions   = ["logs:CreateLogDelivery", "logs:DeleteLogDelivery"]
     resources = ["*"]
   }
 
-  # Interface endpoints with private DNS attach an AWS-managed private hosted zone to my VPC.
   statement {
     sid       = "EndpointPrivateDns"
     actions   = ["route53:AssociateVPCWithHostedZone"]
     resources = ["arn:aws:route53:::hostedzone/*"]
   }
 
-  # The flow log bucket, by name prefix. Settings only: no delete actions.
   statement {
     sid = "FlowLogBucket"
     actions = [
@@ -277,17 +257,13 @@ resource "aws_iam_role_policy" "apply_network" {
   policy = data.aws_iam_policy_document.apply_network.json
 }
 
-# infra/modules/storage: the data key, the landing and ops buckets, the ECR repository and
-# the Airflow host's data volume. CI can build and change all of it, but can't delete any
-# of it: no key deletion, no bucket or repository deletion, no volume deletion.
-# Those stay laptop-only, and the key and buckets also refuse them in their own policies.
+# Storage: CI can build and change, never delete (key, buckets, ECR, volume).
 locals {
   kms_key_arn = "arn:aws:kms:${var.region}:${local.account_id}:key/*"
 }
 
 data "aws_iam_policy_document" "apply_storage" {
-  # A new key has no ARN yet, so CreateKey (and tagging it in the same call) is
-  # limited by the tags it must carry.
+  # A new key has no ARN yet, so limited by its required tags.
   statement {
     sid       = "CreateDataKey"
     actions   = ["kms:CreateKey", "kms:TagResource"]
@@ -318,7 +294,7 @@ data "aws_iam_policy_document" "apply_storage" {
     }
   }
 
-  # A key policy that skips the lockout check could lock everyone out of the key.
+  # Skipping the lockout check could lock everyone out of the key.
   statement {
     sid       = "NoLockoutBypass"
     effect    = "Deny"
@@ -332,7 +308,6 @@ data "aws_iam_policy_document" "apply_storage" {
     }
   }
 
-  # An alias needs permission on both the alias and the key it points to.
   statement {
     sid     = "DataKeyAlias"
     actions = ["kms:CreateAlias", "kms:UpdateAlias"]
@@ -342,7 +317,6 @@ data "aws_iam_policy_document" "apply_storage" {
     ]
   }
 
-  # Creating an encrypted EBS volume: EC2 uses my key on my behalf through a grant.
   statement {
     sid = "EncryptVolumesWithDataKey"
     actions = [
@@ -385,7 +359,6 @@ data "aws_iam_policy_document" "apply_storage" {
     }
   }
 
-  # Buckets by name prefix. Settings only: no delete actions.
   statement {
     sid = "DataBuckets"
     actions = [
@@ -419,7 +392,6 @@ data "aws_iam_policy_document" "apply_storage" {
     resources = ["arn:aws:ecr:${var.region}:${local.account_id}:repository/${var.ecr_repository_name}"]
   }
 
-  # A new volume has no ID yet: limited by Region and by the tags it must carry.
   statement {
     sid       = "CreateDataVolumes"
     actions   = ["ec2:CreateVolume"]
@@ -463,17 +435,13 @@ resource "aws_iam_role_policy" "apply_storage" {
   policy = data.aws_iam_policy_document.apply_storage.json
 }
 
-# infra/modules/iam: the roles my workloads use (Airflow host, Snowflake's landing role)
-# and the host's instance profile. CI may only touch roles under the
-# workload path, may only create them with the workload boundary attached, and (by
-# the CI boundary) can never assume them.
+# IAM: only roles under the workload path, only with the workload boundary, never assumable by CI.
 locals {
   workload_roles    = "arn:aws:iam::${local.account_id}:role${var.workload_role_path}*"
   workload_profiles = "arn:aws:iam::${local.account_id}:instance-profile${var.workload_role_path}*"
 }
 
 data "aws_iam_policy_document" "apply_iam" {
-  # Creating a role and writing its policies only works with my workload boundary on it.
   statement {
     sid = "BoundedWorkloadRoles"
     actions = [
@@ -517,7 +485,7 @@ data "aws_iam_policy_document" "apply_iam" {
     resources = [local.workload_profiles]
   }
 
-  # Putting a role into an instance profile counts as passing it to EC2.
+  # Adding a role to an instance profile counts as passing it.
   statement {
     sid       = "PassWorkloadRolesToEc2"
     actions   = ["iam:PassRole"]
@@ -537,11 +505,7 @@ resource "aws_iam_role_policy" "apply_iam" {
   policy = data.aws_iam_policy_document.apply_iam.json
 }
 
-# infra/modules/host: the Airflow host's launch template and its Auto Scaling group of one. CI can
-# create, change and remove both (the host is disposable: its data lives on the volume from
-# infra/modules/storage), switch the group between zero and one instance and point it at a new
-# release. Every launch template must carry my Project tag, and the group is named.
-# Replacing a running instance (an instance refresh) is mine to start, from my laptop.
+# Host: CI manages the launch template and ASG. Instance refreshes are started from my laptop.
 locals {
   host_group_arn = "arn:aws:autoscaling:${var.region}:${local.account_id}:autoScalingGroup:*:autoScalingGroupName/${var.host_group_name}"
 }
@@ -580,8 +544,6 @@ data "aws_iam_policy_document" "apply_host" {
     }
   }
 
-  # Tags written by the create call itself: the launch template's own tags, and the tags a
-  # launch puts on the instance, its root volume and its network interface.
   statement {
     sid       = "TagOnCreate"
     actions   = ["ec2:CreateTags"]
@@ -594,16 +556,13 @@ data "aws_iam_policy_document" "apply_host" {
     }
   }
 
-  # The template names its AMI as a public SSM parameter; EC2 checks that I can read it.
   statement {
     sid       = "ReadAmiParameter"
     actions   = ["ssm:GetParameter", "ssm:GetParameters"]
     resources = ["arn:aws:ssm:${var.region}::parameter/aws/service/ami-amazon-linux-latest/*"]
   }
 
-  # Auto Scaling dry-runs RunInstances with the caller's credentials when a group is created
-  # or updated, to prove the caller could launch the template itself. The real
-  # launches run as Auto Scaling's service-linked role.
+  # Auto Scaling dry-runs RunInstances as the caller; real launches use its service-linked role.
   statement {
     sid     = "LaunchCheck"
     actions = ["ec2:RunInstances"]
@@ -626,8 +585,6 @@ data "aws_iam_policy_document" "apply_host" {
     resources = [local.host_group_arn]
   }
 
-  # The first Auto Scaling group in an account makes AWS create its service-linked role
-  # (AWSServiceRoleForAutoScaling), which launches the instances. Only that one role.
   statement {
     sid       = "AutoScalingServiceRole"
     actions   = ["iam:CreateServiceLinkedRole"]
@@ -641,9 +598,7 @@ data "aws_iam_policy_document" "apply_host" {
   }
 }
 
-# A managed policy, not an inline one like the stacks above: AWS caps all inline policies on
-# one role at 10,240 characters together, and the apply role's are already close to it.
-# CI can't edit this policy (no iam:CreatePolicyVersion, and the CI boundary protects it).
+# Managed policy: inline policies on one role are capped at 10,240 chars in total.
 resource "aws_iam_policy" "apply_host" {
   name        = "cdebite-ci-stack-host"
   description = "What CI needs to apply infra/host: the Airflow host's launch template and Auto Scaling group"
@@ -655,10 +610,7 @@ resource "aws_iam_role_policy_attachment" "apply_host" {
   policy_arn = aws_iam_policy.apply_host.arn
 }
 
-# infra/modules/account, cost guardrail: the monthly budget and the topic its alerts go to.
-# Managed, like stack-host, to keep the apply role's inline policies under AWS's cap.
-# Budgets has no delete permission of its own (ModifyBudget covers it), so CI could remove
-# the budget through Terraform; the topic itself it can't delete.
+# Budget and its alert topic. Managed policy for the same size cap.
 data "aws_iam_policy_document" "apply_account_cost" {
   statement {
     sid = "MonthlyBudget"
@@ -697,10 +649,10 @@ resource "aws_iam_role_policy_attachment" "apply_account_cost" {
   policy_arn = aws_iam_policy.apply_account_cost.arn
 }
 
-# ---- image: push the Airflow image to one ECR repository ----
+# ---- image: push to ECR ----
 
 data "aws_iam_policy_document" "image_push" {
-  # The registry login token is account-wide; AWS only accepts "*" for it.
+  # The registry login token only accepts "*".
   statement {
     sid       = "EcrLogin"
     actions   = ["ecr:GetAuthorizationToken"]

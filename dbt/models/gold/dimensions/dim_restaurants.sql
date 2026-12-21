@@ -1,5 +1,4 @@
--- Restaurants with history (SCD2): one row per version. A fact picks the version that
--- was valid at its event time: valid_from <= time < valid_to.
+-- SCD2: valid_from <= time < valid_to.
 with final as (
     select
         restaurant_key,

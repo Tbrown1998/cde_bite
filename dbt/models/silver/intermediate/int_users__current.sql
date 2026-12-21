@@ -1,4 +1,3 @@
--- Each user's latest version.
 {{ current_version(
     ref('stg_supabase__users'),
     'user_id',

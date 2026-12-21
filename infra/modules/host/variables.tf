@@ -11,7 +11,7 @@ variable "name" {
 }
 
 variable "image_tag" {
-  description = "The release: the ECR tag (first 12 characters of the Git commit) of the image the host runs. Empty means no release yet, and the host stays off."
+  description = "ECR tag (12-char commit SHA) the host runs. Empty keeps the host off."
   type        = string
 
   validation {
@@ -56,7 +56,7 @@ variable "compose_version" {
 }
 
 variable "compose_sha256" {
-  description = "SHA-256 of docker-compose-linux-aarch64 for compose_version, from the release's checksums.txt. The host refuses any other file."
+  description = "SHA-256 of docker-compose-linux-aarch64 for compose_version."
   type        = string
   default     = "e169103deb35aa6633a78eca0a2a0658275d573dd689a33c839c71badfa00cce"
 

@@ -1,21 +1,11 @@
--- Account-level setup that only ACCOUNTADMIN may do. Everything else in Snowflake
--- is Terraform in infra/snowflake.
---
--- Run it once in a Snowsight worksheet as ACCOUNTADMIN ("Run All"). Don't paste this
--- file directly: infra/snowflake/bootstrap/render-bootstrap.sh fills in my AWS role ARNs and
--- the credit quota, then prints the SQL to paste.
---
--- Safe to run again: every CREATE is IF NOT EXISTS, and grants and settings that
--- already exist are left as they are. A workload identity can't be changed in place;
--- to change one, drop the user and run this again.
+-- ACCOUNTADMIN-only setup. Don't paste this file: render-bootstrap.sh fills in the role
+-- ARNs and quota. Safe to rerun. A workload identity can't be changed in place: drop the
+-- user and rerun.
 
 USE ROLE ACCOUNTADMIN;
 
--- 1. The role Terraform runs as.
---    It can create databases, warehouses, roles, users, integrations and network
---    policies, and it owns everything it creates. It isn't ACCOUNTADMIN: it can't
---    change account settings, billing, the credit monitor below, the users in step 2,
---    or grant itself SYSADMIN, SECURITYADMIN or ACCOUNTADMIN.
+-- 1. The role Terraform runs as. Not ACCOUNTADMIN: no account settings, billing or
+--    monitor, and it can't grant itself admin roles.
 CREATE ROLE IF NOT EXISTS TERRAFORM
   COMMENT = 'Terraform in cde_bite (infra/snowflake). Owns every object it creates.';
 GRANT ROLE TERRAFORM TO ROLE ACCOUNTADMIN;
@@ -23,13 +13,8 @@ GRANT CREATE DATABASE, CREATE WAREHOUSE, CREATE ROLE, CREATE USER,
       CREATE INTEGRATION, CREATE NETWORK POLICY
   ON ACCOUNT TO ROLE TERRAFORM;
 
--- 2. Users that run Terraform. TYPE = SERVICE: no password, no Snowsight login.
---    Each one signs in with workload identity federation: Snowflake accepts a login
---    only when it is signed by the AWS role named here.
---    The CI roles can only be assumed by GitHub Actions in my repo (OIDC). The
---    admin role is my IAM Identity Center session, which needs my MFA.
---    Role ARNs go in without their IAM path: Snowflake takes the first segment
---    after "role/" as the role name.
+-- 2. Terraform's service users, each mapped to one AWS role. ARNs without the IAM path:
+--    Snowflake reads the segment after "role/" as the name.
 CREATE USER IF NOT EXISTS CI_TERRAFORM_PLAN
   TYPE = SERVICE
   WORKLOAD_IDENTITY = (TYPE = AWS ARN = '{{PLAN_ROLE_ARN}}')
@@ -55,10 +40,7 @@ CREATE USER IF NOT EXISTS LAPTOP_ADMIN
 GRANT ROLE TERRAFORM TO USER LAPTOP_ADMIN;
 GRANT ROLE SYSADMIN TO USER LAPTOP_ADMIN;
 
--- 3. Credit limit for the whole account. Only ACCOUNTADMIN can create or assign a
---    resource monitor. Account admins get an email at 50 and 75 percent (turn on
---    notifications in Snowsight under my profile); at 90 percent warehouses suspend
---    after their running queries finish, at 100 percent they suspend immediately.
+-- 3. Account credit monitor: notify at 50/75 %, suspend at 90 %, suspend now at 100 %.
 CREATE RESOURCE MONITOR IF NOT EXISTS CDEBITE_MONTHLY
   WITH CREDIT_QUOTA = {{CREDIT_QUOTA}}
   FREQUENCY = MONTHLY
@@ -72,10 +54,10 @@ ALTER RESOURCE MONITOR CDEBITE_MONTHLY SET CREDIT_QUOTA = {{CREDIT_QUOTA}};
 ALTER ACCOUNT SET RESOURCE_MONITOR = CDEBITE_MONTHLY;
 GRANT MONITOR ON RESOURCE MONITOR CDEBITE_MONTHLY TO ROLE TERRAFORM;
 
--- 4. The trial's default warehouse sleeps after 10 minutes; make it 1 minute like mine.
+-- 4. Trial default warehouse sleeps after 1 minute.
 ALTER WAREHOUSE IF EXISTS COMPUTE_WH SET AUTO_SUSPEND = 60;
 
--- 5. What this created. Expect 3 rows: TYPE = SERVICE and has_password = false.
+-- 5. Expect 3 rows, TYPE = SERVICE, has_password = false.
 SHOW USERS
   ->> SELECT "name", "type", "default_role", "has_password"
       FROM $1

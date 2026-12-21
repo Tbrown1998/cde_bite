@@ -1,8 +1,4 @@
-"""Secrets from SSM Parameter Store, decrypted into memory only.
-
-On my laptop boto3 signs in with my AWS profile; on the Airflow host it uses the
-instance role, which may read only the parameters my pipeline needs.
-"""
+"""SSM SecureString values, kept in memory only."""
 
 from __future__ import annotations
 
@@ -22,7 +18,6 @@ def ssm_prefix() -> str:
 
 @cache
 def secret(path: str) -> str:
-    """One parameter's value. Cached for the life of the process, never written to disk."""
     ssm = boto3.client("ssm", region_name=REGION)
     resp = ssm.get_parameter(Name=f"{ssm_prefix()}/{path}", WithDecryption=True)
     return resp["Parameter"]["Value"]

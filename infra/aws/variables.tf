@@ -5,7 +5,7 @@ variable "region" {
 }
 
 variable "image_tag" {
-  description = "The release the Airflow host runs: the ECR tag (first 12 characters of a Git commit on main). Empty keeps the host off."
+  description = "ECR tag (12-char commit SHA) the host runs. Empty keeps the host off."
   type        = string
 }
 

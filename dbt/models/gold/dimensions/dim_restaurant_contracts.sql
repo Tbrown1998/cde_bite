@@ -1,6 +1,5 @@
--- Commission contracts with history (SCD2) straight from the sheet's own dates.
--- The sheet's effective_to is the last day of a contract; valid_to is the day after,
--- so every SCD2 window in gold reads the same way: valid_from <= date < valid_to.
+-- SCD2 from the sheet's dates. valid_to = effective_to + 1 day, so every SCD2 window in
+-- gold reads valid_from <= date < valid_to.
 with final as (
     select
         {{ dbt_utils.generate_surrogate_key(['contract_id']) }} as contract_key,

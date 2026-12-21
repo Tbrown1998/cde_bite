@@ -1,11 +1,5 @@
 version: 2
 
-# Bronze tables, loaded by my COPY INTO loader (load/). Every row carries:
-#   _LANDING_FILE      the landing file it came from
-#   _LANDING_FILE_ROW  its row number in that file
-#   _LOADED_AT         when Snowflake loaded that file
-# plus dlt's _DLT_LOAD_ID and _DLT_ID. Names follow config/sources.yml.
-
 sources:
   - name: supabase
     description: CDEBite's app database (Supabase Postgres), extracted incrementally with dlt.
@@ -14,8 +8,7 @@ sources:
     tables:
       - name: users
         identifier: SUPABASE__USERS
-        # Bronze takes new columns on its own (schema evolution). This doesn't stop
-        # anything, it records each added, removed or retyped column so I see it.
+        # Records schema evolution changes; doesn't block anything.
         data_tests: &watch_bronze_columns
           - elementary.schema_changes:
               config: {severity: warn, store_failures: false}

@@ -1,4 +1,3 @@
--- Shifts from the newest copy of the sheet.
 {{ current_version(
     ref('stg_sheets__courier_shifts_incentives'),
     'shift_id',

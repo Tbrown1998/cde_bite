@@ -1,6 +1,5 @@
-# An Auto Scaling group of exactly one Spot instance, in the subnet (and so the AZ) where
-# the data volume lives. It isn't here to scale: it replaces the instance by itself when Spot
-# takes it back or it fails its health check, and its desired capacity is my on/off switch.
+# ASG of one Spot instance in the volume's AZ. Not for scaling: it replaces a lost instance,
+# and desired capacity is the on/off switch.
 
 resource "aws_autoscaling_group" "airflow" {
   # checkov:skip=CKV2_AWS_15:No load balancer: nothing reaches the host from outside, and the UI goes through an SSM tunnel
@@ -13,19 +12,15 @@ resource "aws_autoscaling_group" "airflow" {
 
   health_check_type         = "EC2"
   health_check_grace_period = 300
-  # One instance with a volume only one instance can hold: launching a replacement before
-  # the old one is gone would leave the new one waiting for the volume, so no rebalancing.
-  capacity_rebalance = false
-  # Applying a switch-on waits until the instance is running.
+  # Only one instance can hold the volume, so no rebalancing.
+  capacity_rebalance        = false
   wait_for_capacity_timeout = "15m"
 
   mixed_instances_policy {
     instances_distribution {
       on_demand_base_capacity                  = 0
-      on_demand_percentage_above_base_capacity = 0 # Spot only
-      # Picks the type with the most spare capacity at a low price: fewer interruptions
-      # than "lowest-price", for about the same cost.
-      spot_allocation_strategy = "price-capacity-optimized"
+      on_demand_percentage_above_base_capacity = 0
+      spot_allocation_strategy                 = "price-capacity-optimized"
     }
 
     launch_template {
@@ -34,8 +29,7 @@ resource "aws_autoscaling_group" "airflow" {
         version            = aws_launch_template.airflow.latest_version
       }
 
-      # Several Graviton types with 2 vCPUs and 8 GiB, so one Spot pool running dry
-      # doesn't stop the host from starting.
+      # Several Graviton types so one dry Spot pool doesn't block a start.
       dynamic "override" {
         for_each = var.instance_types
 
@@ -46,12 +40,10 @@ resource "aws_autoscaling_group" "airflow" {
     }
   }
 
-  # No instance_refresh block on purpose. A new release (or any launch template change)
-  # applies to the next instance the group launches: the next time I switch the runtime on,
-  # or straight away with `bash scripts/airflow-host.sh roll` while it runs. That keeps
-  # every apply a plain group update, which never waits on or fails with a refresh.
+  # No instance_refresh on purpose: releases apply to the next launch, or now via
+  # `scripts/airflow-host.sh roll`.
 
-  # The group's own tags (the instances get theirs from the launch template).
+  # Instances get their tags from the launch template.
   dynamic "tag" {
     for_each = merge(data.aws_default_tags.this.tags, { Name = var.name })
 

@@ -1,17 +1,7 @@
--- What each delivered order cost in courier pay, charged by the time the courier spent on it.
---
--- Couriers are paid per hour plus a bonus per order delivered in a peak hour. Shifts
--- aren't linked to orders in any source, and most deliveries fall outside every shift
--- window of their courier in the sheet, so splitting a shift's pay over the orders inside
--- it put a whole shift's pay on a handful of orders and 0 on the rest. Instead:
---   time pay     = minutes from pickup to delivery / 60 x the courier's hourly rate
---   peak bonus   = the courier's bonus per order, if delivered in a peak hour (var peak_hours)
---   courier_cost = time pay + peak bonus
--- The rate comes from the best shift I can find for the courier, in this order:
---   shift            the shift whose window covers the delivery time
---   same_day_shift   the courier's first shift on the same Lisbon day
---   courier_average  the courier's average rate over all their shifts
--- Pay for idle time in a shift isn't charged to any order; fct_courier_shifts shows it.
+-- Courier cost per delivered order = pickup-to-delivery minutes x hourly rate + peak bonus.
+-- Shifts aren't linked to orders and most deliveries fall outside any shift window, so the
+-- rate comes from: the covering shift, else the first shift that Lisbon day, else the
+-- courier's average. Idle shift pay shows in fct_courier_shifts, not here.
 with delivered as (
     select
         order_id,
@@ -83,7 +73,7 @@ rated as (
         coalesce(
             covering_shift.peak_bonus_per_order, same_day_shift.peak_bonus_per_order, courier_rates.avg_peak_bonus
         ) as peak_bonus_per_order,
-        -- a new rate in any of the courier's shifts can change this order's cost
+        -- a rate change in any shift can change this cost
         greatest_ignore_nulls(delivered._changed_at, courier_rates._changed_at) as _changed_at
     from delivered
     left join covering_shift

@@ -1,10 +1,6 @@
 #!/usr/bin/env python3
-"""Store my 4 sheet IDs in SSM so the Airflow host can find the sheets.
-
-Reads GOOGLE_SHEET_IDS from my git-ignored .env, opens each sheet with my read-only
-service account to learn which registry table it is (by the sheet's title), and
-writes a JSON map of table name to sheet ID to /cdebite/shared/google/sheet_ids as a
-SecureString on my data key. The IDs stay out of this public repo.
+"""Maps my sheet IDs (GOOGLE_SHEET_IDS in .env) to registry tables by sheet title and
+stores the map in SSM, keeping the IDs out of the repo.
 
     uv run python scripts/store-sheet-ids.py
 """

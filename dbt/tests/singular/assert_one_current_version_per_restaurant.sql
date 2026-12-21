@@ -1,5 +1,3 @@
--- Each restaurant has exactly one version marked current, and it's the one that runs
--- to the end of time. Facts that join "the restaurant today" rely on this.
 select
     restaurant_id,
     count_if(is_current) as current_versions,

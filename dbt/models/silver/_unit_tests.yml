@@ -1,8 +1,5 @@
 version: 2
 
-# Unit tests for the SQL most likely to go wrong quietly. dbt runs each one against
-# fixed input rows before building the model, and stops the model if the output differs.
-
 unit_tests:
   - name: phone_numbers_become_digits_and_extension
     model: stg_supabase__users

@@ -1,6 +1,4 @@
-# A private S3 bucket the way I want every data bucket: my KMS key by default,
-# versioned, ACLs off, public access blocked, TLS only, the host role only from my VPC,
-# and history that only my admin role can remove.
+# Private bucket: my KMS key, versioned, TLS only, host role only from my VPC.
 
 resource "aws_s3_bucket" "this" {
   # checkov:skip=CKV_AWS_18:Server access logs need yet another bucket; CloudTrail already records who touched this bucket
@@ -21,7 +19,7 @@ resource "aws_s3_bucket_ownership_controls" "this" {
   bucket = aws_s3_bucket.this.id
 
   rule {
-    object_ownership = "BucketOwnerEnforced" # ACLs off; only policies decide access
+    object_ownership = "BucketOwnerEnforced"
   }
 }
 
@@ -37,7 +35,7 @@ resource "aws_s3_bucket_versioning" "this" {
   bucket = aws_s3_bucket.this.id
 
   versioning_configuration {
-    status = "Enabled" # an overwrite or delete keeps the earlier version
+    status = "Enabled"
   }
 }
 
@@ -49,7 +47,7 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "this" {
       sse_algorithm     = "aws:kms"
       kms_master_key_id = var.kms_key_arn
     }
-    bucket_key_enabled = true # one data key per bucket instead of per object: far fewer KMS calls
+    bucket_key_enabled = true
   }
 }
 
@@ -101,8 +99,7 @@ data "aws_iam_policy_document" "this" {
     }
   }
 
-  # Uploads that name no encryption get the bucket default (my key). These two refuse
-  # uploads that explicitly ask for anything else.
+  # Refuse uploads that explicitly ask for non-KMS encryption.
   statement {
     sid       = "DenyNonKmsEncryptionHeader"
     effect    = "Deny"
@@ -151,8 +148,7 @@ data "aws_iam_policy_document" "this" {
     }
   }
 
-  # My host's credentials only work from inside my VPC. If the host's temporary
-  # credentials leaked, they would be useless from anywhere else.
+  # Leaked host credentials are useless outside my VPC.
   statement {
     sid       = "HostsOnlyThroughMyVpcEndpoint"
     effect    = "Deny"
@@ -177,8 +173,7 @@ data "aws_iam_policy_document" "this" {
     }
   }
 
-  # History is permanent unless I remove it myself: no other principal can delete
-  # an object version or suspend versioning.
+  # Only my admin role can delete versions or suspend versioning.
   statement {
     sid       = "OnlyAdminRemovesHistory"
     effect    = "Deny"
@@ -197,8 +192,7 @@ data "aws_iam_policy_document" "this" {
     }
   }
 
-  # Append-only: even if a role's own policy were widened by mistake, the bucket
-  # still refuses the delete.
+  # Append-only, even if a role's policy is widened by mistake.
   dynamic "statement" {
     for_each = var.append_only ? [1] : []
 
@@ -226,6 +220,5 @@ resource "aws_s3_bucket_policy" "this" {
   bucket = aws_s3_bucket.this.id
   policy = data.aws_iam_policy_document.this.json
 
-  # Versioning first: once the policy exists, only my admin role can change versioning.
   depends_on = [aws_s3_bucket_public_access_block.this, aws_s3_bucket_versioning.this]
 }

@@ -1,7 +1,4 @@
-"""The bronze loader on a fake Snowflake cursor: the SQL it sends and how it reads COPY results.
-
-The real COPY INTO runs in every daily pipeline run against my Snowflake account.
-"""
+"""The bronze loader's SQL and COPY result parsing, on a fake cursor."""
 
 from __future__ import annotations
 
@@ -27,7 +24,7 @@ def copy_row(file: str, status: str = "LOADED", rows: int = 10, error: str | Non
 
 
 class FakeCursor:
-    """Replays canned results: each statement that starts with a key gets the next result."""
+    """Each statement starting with a key gets that key's next canned result."""
 
     def __init__(self, table_exists: bool = True, files: int = 1, copies: list[Any] | None = None):
         self.table_exists = table_exists
@@ -92,7 +89,7 @@ def test_copy_sql_matches_by_name_skips_bad_files_and_stamps_load_columns():
     assert "ON_ERROR = SKIP_FILE" in sql
     assert "_LANDING_FILE = METADATA$FILENAME" in sql
     assert "_LOADED_AT = METADATA$START_SCAN_TIME" in sql
-    assert "FORCE" not in sql  # never reload a file Snowflake already loaded
+    assert "FORCE" not in sql
 
 
 def test_create_sql_infers_schema_and_settings_turn_evolution_on():

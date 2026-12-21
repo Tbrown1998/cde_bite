@@ -1,8 +1,4 @@
-"""Shared fixtures: a landing folder on local disk and fresh dlt working folders.
-
-The tests never touch AWS, Supabase or Google. Landing is a temp folder, Postgres is
-SQLite, the bootcamp bucket is a folder of Parquet files and a sheet is a list of rows.
-"""
+"""Local stand-ins: temp folder for landing, SQLite for Postgres, local Parquet, fake sheets."""
 
 from __future__ import annotations
 

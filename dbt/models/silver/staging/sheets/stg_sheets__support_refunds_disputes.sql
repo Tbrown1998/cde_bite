@@ -1,5 +1,4 @@
--- One row per support ticket per sheet copy. 220 order IDs are upper case or start
--- with '#'; trimmed, stripped and lower-cased they all match an order.
+-- 220 order IDs are upper case or start with '#'; cleaned they all match an order.
 with source as (
     select * from {{ source('sheets', 'support_refunds_disputes') }}
 ),

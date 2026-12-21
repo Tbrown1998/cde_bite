@@ -5,13 +5,13 @@ variable "region" {
 }
 
 variable "vpc_cidr" {
-  description = "Address range of my VPC. 10.20.0.0/16 avoids Docker's 172.17-172.31 defaults and common home router ranges."
+  description = "VPC range. Avoids Docker's 172.17-172.31 defaults and home router ranges."
   type        = string
   default     = "10.20.0.0/16"
 }
 
 variable "private_subnets" {
-  description = "One private subnet per Availability Zone. The Airflow host runs in the first one; the second exists so a load balancer or database that needs two AZs can be added later without re-addressing."
+  description = "One private subnet per AZ. The host uses the first; the second is for anything that needs two AZs later."
   type        = map(string)
   default = {
     "eu-central-1a" = "10.20.0.0/20"
@@ -20,13 +20,13 @@ variable "private_subnets" {
 }
 
 variable "nat_availability_zone" {
-  description = "The one AZ where the NAT gateway is active (manual mode). Must match the AZ of the Airflow host and its EBS volume."
+  description = "AZ of the NAT gateway, the host and its EBS volume."
   type        = string
   default     = "eu-central-1a"
 }
 
 variable "ssm_interface_endpoints" {
-  description = "Private SSM endpoints so Session Manager traffic never leaves the VPC. Off by default: about 0.036 USD per hour while the runtime is on, and the NAT gateway already gives the SSM agent a way out."
+  description = "Private SSM endpoints. Off by default (~0.036 USD/hour); NAT already covers the SSM agent."
   type        = bool
   default     = false
 }

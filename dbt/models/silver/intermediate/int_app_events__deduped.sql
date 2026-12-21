@@ -1,4 +1,4 @@
--- One row per app event. event_id is unique today; this keeps a re-sent file from doubling events.
+-- Guards against a re-sent file doubling events.
 {{ current_version(
     ref('stg_bootcamp_s3__app_events'),
     'event_id',

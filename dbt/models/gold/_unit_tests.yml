@@ -1,7 +1,5 @@
 version: 2
 
-# Unit tests for the gold logic a report would get wrong without anyone noticing.
-
 unit_tests:
   - name: orders_pick_the_restaurant_version_and_margin
     description: >

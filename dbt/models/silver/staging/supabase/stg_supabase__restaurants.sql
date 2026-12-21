@@ -1,4 +1,3 @@
--- One row per restaurant per extract. int_restaurants__versions turns these into SCD2 history.
 with source as (
     select * from {{ source('supabase', 'restaurants') }}
 )

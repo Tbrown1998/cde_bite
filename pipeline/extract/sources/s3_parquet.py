@@ -1,10 +1,5 @@
-"""Parquet files from the bootcamp's S3 bucket with dlt's filesystem source.
-
-The bucket belongs to another AWS account, so I read it with the bootcamp access key
-from SSM. dlt remembers the newest file modification time it has loaded and lists
-only files newer than that next time; the file URL is the key, so two files with the
-same modification time are both loaded once.
-"""
+"""Parquet from the bootcamp bucket (another account, read with a key from SSM).
+Incremental on file modification time."""
 
 from __future__ import annotations
 
@@ -33,7 +28,6 @@ def bootcamp_credentials(source: Source) -> AwsCredentials:
 
 @dlt.transformer(standalone=True)
 def parquet_rows(files: list[FileItemDict]) -> Iterator[pa.Table]:
-    """Each file as an Arrow table, plus where it came from and when it landed there."""
     for file in files:
         with file.open() as f:
             table = pq.read_table(f)

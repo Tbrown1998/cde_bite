@@ -1,5 +1,3 @@
-# The iam and host modules read these, and infra/snowflake reads them from the aws state.
-
 output "data_key_arn" {
   value = aws_kms_key.data.arn
 }

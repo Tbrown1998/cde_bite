@@ -1,10 +1,6 @@
 #!/usr/bin/env bash
-# Prints a SHA-256 fingerprint of the changes in a saved Terraform plan.
-# Two plans with the same planned changes give the same fingerprint, so the apply
-# job can prove it is applying exactly what I approved. Only the hash is printed:
-# the plan JSON can contain secret values and never leaves the runner.
-#
-# Usage: plan-fingerprint.sh <planfile>   (run inside the stack's folder)
+# Hash of a plan's changes, so apply can prove it matches what I approved. Run in the
+# stack folder: plan-fingerprint.sh <planfile>
 set -euo pipefail
 
 planfile="${1:?usage: plan-fingerprint.sh <planfile>}"

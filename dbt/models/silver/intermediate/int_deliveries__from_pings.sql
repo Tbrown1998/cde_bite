@@ -1,5 +1,4 @@
--- One row per order that has GPS pings: how the courier's trip went.
--- Distance adds up the straight-line (haversine) distance between consecutive pings.
+-- Distance is the sum of haversine distances between consecutive pings.
 with pings as (
     select *
     from {{ ref('int_gps_pings__deduped') }}
@@ -7,7 +6,7 @@ with pings as (
 ),
 
 received as (
-    -- every ping as received, retries included, to count what the dedup dropped
+    -- includes retries, to count what the dedup dropped
     select
         order_id,
         count(*) as pings_received

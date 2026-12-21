@@ -1,6 +1,3 @@
-# Spot gives two minutes' notice before it takes the instance back. This service watches
-# for the notice and stops my Airflow stack cleanly (backup to S3, Compose down, unmount)
-# as soon as it comes.
 [Unit]
 Description=CDEBite: stop Airflow cleanly on a Spot interruption notice
 After=cdebite.service

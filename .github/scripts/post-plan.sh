@@ -1,17 +1,13 @@
 #!/usr/bin/env bash
-# Posts a Terraform plan to the run summary and, on pull requests, as a PR comment.
-# One comment per stack, updated in place on every push. The AWS account ID is
-# replaced with *** first: this repo is public and so are its PR comments.
-#
-# Usage: post-plan.sh <plan.txt>
-# Env:   STACK, EXITCODE (0 no changes, 1 error, 2 changes), GH_TOKEN,
-#        PR_NUMBER (empty outside pull requests), GITHUB_* from Actions.
+# Posts a plan to the run summary and as one PR comment per stack (updated in place).
+# The account ID is redacted: PR comments are public.
+# Env: STACK, EXITCODE, GH_TOKEN, PR_NUMBER.
 set -euo pipefail
 
 plan_file="${1:?usage: post-plan.sh <plan.txt>}"
 : "${STACK:?}" "${EXITCODE:?}"
 marker="<!-- terraform-plan:${STACK} -->"
-max_chars=60000 # GitHub comments are limited to 65,536 characters
+max_chars=60000 # comment limit is 65,536
 
 account_id=$(aws sts get-caller-identity --query Account --output text 2>/dev/null || true)
 
@@ -29,8 +25,7 @@ case "$EXITCODE" in
   *) status="Plan failed. See the run log." ;;
 esac
 
-# Drop Terraform's "Saved the plan to ..." footer, then move +, - and ~ to the start
-# of each line so GitHub's diff highlighting colours them.
+# Move +/-/~ to line start for GitHub diff colouring.
 plan_body=$(redact < "$plan_file" \
   | awk '/^Saved the plan to:/ { exit }
          { line[NR] = $0; if ($0 !~ /^[[:space:]]*$/ && index($0, "─") != 1) last = NR }

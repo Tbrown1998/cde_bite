@@ -1,8 +1,6 @@
 version: 2
 
-# Staging: one table per bronze table. Renames, casts and cleaning only; no joins, no
-# filters, every version of every row kept. Keys are not unique here on purpose
-# (a row lands again each time it changes); the intermediate models make them unique.
+# Renames, casts and cleaning only. Every version kept, so keys aren't unique here.
 
 models:
   - name: stg_supabase__users

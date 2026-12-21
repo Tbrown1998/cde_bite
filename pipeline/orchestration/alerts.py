@@ -1,10 +1,4 @@
-"""Slack messages for my pipeline: an alert per failed task and a summary per run.
-
-The webhook URL is a secret in SSM Parameter Store (slack/alerts_webhook_url under
-SSM_PREFIX), read when a message is sent and never stored. Posting to Slack must never
-break the pipeline, so every function here logs a problem and returns False instead of
-raising.
-"""
+"""Slack task alerts and run summaries. Never raises: a failed post is logged."""
 
 from __future__ import annotations
 
@@ -32,19 +26,18 @@ def webhook_url() -> str:
 
 
 def post(text: str, url: str | None = None) -> bool:
-    """Send one message. True when Slack accepted it."""
     if os.environ.get("CDEBITE_SLACK_ALERTS", "on").lower() == "off":
         log.info("Slack alerts are off (CDEBITE_SLACK_ALERTS=off); message not sent:\n%s", text)
         return False
     try:
         target = url or webhook_url()
         body = json.dumps({"text": text, "unfurl_links": False}).encode()
-        req = urllib.request.Request(  # noqa: S310 (the URL is checked to be https://hooks.slack.com/)
+        req = urllib.request.Request(  # noqa: S310 (URL checked above)
             target, data=body, headers={"Content-Type": "application/json"}, method="POST"
         )
         with urllib.request.urlopen(req, timeout=10) as resp:  # noqa: S310
             ok = resp.status == 200
-    except Exception as exc:  # a failed alert must not fail the task that sent it
+    except Exception as exc:
         log.warning("Slack alert not sent: %s", exc)
         return False
     log.info("Slack alert sent (HTTP 200)" if ok else "Slack alert refused")
@@ -77,7 +70,6 @@ def task_failure_text(
 
 
 def run_summary_text(summary: Mapping[str, Any]) -> str:
-    """One message per run, from the record the run audit writes (run_audit.py)."""
     status = summary["status"]
     icon = {"SUCCESS": ":large_green_circle:", "FAILED": ":red_circle:"}.get(
         status, ":white_circle:"

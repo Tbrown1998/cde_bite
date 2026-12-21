@@ -1,8 +1,4 @@
-# My Snowflake account as code: the warehouse, the medallion databases, the access
-# roles, the Airflow service user and the storage integration over my landing bucket.
-#
-# Account-level plumbing that only ACCOUNTADMIN may touch (the TERRAFORM role, the
-# users Terraform signs in as, the credit monitor) lives in bootstrap/bootstrap.sql.
+# ACCOUNTADMIN-only setup (TERRAFORM role, its users, the credit monitor) is in bootstrap/.
 
 data "terraform_remote_state" "aws" {
   backend = "s3"
@@ -19,7 +15,6 @@ locals {
   storage = data.terraform_remote_state.aws.outputs.storage
   iam     = data.terraform_remote_state.aws.outputs.iam
 
-  # Every object comment ends with this, so anything clicked together in Snowsight
-  # stands out from what this repo owns.
+  # Marks objects this repo owns apart from anything made in Snowsight.
   managed = "Managed by Terraform in cde_bite (infra/snowflake)."
 }

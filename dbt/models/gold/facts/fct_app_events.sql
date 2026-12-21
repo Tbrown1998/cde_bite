@@ -5,9 +5,7 @@
     on_schema_change='append_new_columns'
 ) }}
 
--- One row per app event, with its step in the order funnel.
--- Filtered on when the event reached bronze, not on event time: S3 files have landed
--- up to 55 days after the day they describe, and they must still be picked up.
+-- Filtered on bronze arrival, not event time: S3 files land up to 55 days late.
 with events as (
     select * from {{ ref('int_app_events__deduped') }}
     where _changed_at > {{ last_changed_at() }}

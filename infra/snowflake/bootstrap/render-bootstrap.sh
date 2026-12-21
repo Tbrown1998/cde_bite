@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
-# Prints infra/snowflake/bootstrap/bootstrap.sql with my AWS role ARNs and the monthly
-# credit quota filled in, ready to paste into a Snowsight worksheet as ACCOUNTADMIN.
+# Prints bootstrap.sql with my role ARNs and credit quota filled in.
 #
 #   bash infra/snowflake/bootstrap/render-bootstrap.sh            # quota 30 credits a month
 #   bash infra/snowflake/bootstrap/render-bootstrap.sh 20 | clip.exe   # WSL: straight to the Windows clipboard
 #
-# Needs an AWS session (aws sso login) as my Identity Center admin.
+# Needs aws sso login.
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
@@ -23,16 +22,13 @@ if [[ -z "$admin_arn" || "$admin_arn" == *$'\t'* ]]; then
   exit 1
 fi
 
-# The admin role must be the one I'm signed in with, or LAPTOP_ADMIN would map to the wrong role.
 admin_name=${admin_arn##*/}
 if [[ "$caller" != *":assumed-role/${admin_name}/"* ]]; then
   echo "Signed in as ${caller}, not ${admin_name}. Run aws sso login with my admin profile first." >&2
   exit 1
 fi
 
-# Snowflake matches a workload identity by role name and reads the first segment after
-# "role/" as that name, so an ARN with a path (aws-reserved/sso.amazonaws.com/...) must
-# be registered without it: arn:aws:iam::<account>:role/<name>.
+# Snowflake reads the segment after "role/" as the role name, so drop the SSO path.
 admin_arn="${admin_arn%%:role/*}:role/${admin_name}"
 
 echo "Filled in: plan ${plan_arn##*/}, apply ${apply_arn##*/}, admin ${admin_name}, quota ${quota} credits/month" >&2

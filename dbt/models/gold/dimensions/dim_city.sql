@@ -1,5 +1,4 @@
--- The cities CDEBite operates in, from every source that names a city.
--- One spelling per city for every fact, and the place to add regions later.
+-- One spelling per city across every source.
 with cities as (
     select city from {{ ref('int_users__current') }}
     union distinct

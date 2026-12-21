@@ -1,29 +1,15 @@
 #!/usr/bin/env bash
-# Runs my Airflow stack on the production EC2 host. systemd calls it (cdebite.service,
-# cdebite-backup.timer); cloud-init installs it at first boot from the launch template.
+# Runs Airflow on the EC2 host. systemd calls it; cloud-init installs it at first boot.
 #
-#   cdebite-host install   Docker, the Compose plugin (checksum-verified), log rotation, swap
-#   cdebite-host start     attach and mount the data volume, pull the release image, start Airflow
-#   cdebite-host stop      back up Airflow's database to S3, stop Airflow, unmount the volume
-#   cdebite-host backup    pg_dump of Airflow's database to the ops bucket
-#   cdebite-host restore-test [s3-key]
-#                          restores a backup (default: the newest) into a throwaway Postgres
-#                          and compares it with the live database, to prove it restores
-#   cdebite-host watch-spot
-#                          waits for a Spot interruption notice, then stops Airflow cleanly
-#   cdebite-host status    what is running, which image, where the data lives
+#   cdebite-host install              Docker, Compose plugin, log rotation, swap
+#   cdebite-host start                attach the data volume, pull the image, start Airflow
+#   cdebite-host stop                 back up the Airflow DB to S3, stop, unmount
+#   cdebite-host backup               pg_dump of the Airflow DB to the ops bucket
+#   cdebite-host restore-test [key]   restore a backup into a throwaway Postgres and compare
+#   cdebite-host watch-spot           stop cleanly on a Spot interruption notice
+#   cdebite-host status
 #
-# The host posts to my Slack alerts channel when it is up, when it stops, when a boot
-# attempt fails and when AWS announces a Spot interruption.
-#
-# Settings come from /etc/cdebite/host.env, written by the launch template's user data.
-# Everything that must survive the instance lives on the data volume (DATA_DIR):
-#   postgres/              Airflow's metadata database (run history, task states)
-#   airflow/.env.airflow   Airflow's own secrets (Fernet key, Postgres password), made once
-#   airflow/auth/          the admin password file
-#   airflow/logs/          task logs
-# The instance itself is disposable: an Auto Scaling group of one on Spot can replace it at
-# any time, and the next one picks up the same volume.
+# Anything that must outlive the instance lives on the data volume (DATA_DIR).
 set -euo pipefail
 
 ENV_FILE=/etc/cdebite/host.env
@@ -36,7 +22,7 @@ APP_DIR=${APP_DIR:-/opt/cdebite}
 DEVICE_NAME=${DEVICE_NAME:-/dev/sdf}
 AIRFLOW_UID=50000
 export AWS_REGION AWS_DEFAULT_REGION=$AWS_REGION
-# systemd doesn't set HOME for system services; docker login and the AWS CLI keep files there.
+# systemd doesn't set HOME for system services.
 export HOME=${HOME:-/root}
 
 log() { echo "cdebite-host: $*"; }
@@ -50,9 +36,7 @@ imds() {
 
 local_sh() { bash "$APP_DIR/scripts/airflow-local.sh" "$@"; }
 
-# A short message to my Slack alerts channel, from the host itself (the same webhook the
-# pipeline uses, read from SSM with the instance role). A notice is never worth failing
-# for: every error here is logged and swallowed.
+# Slack notices are best effort: errors are logged, never fatal.
 notify() {
   [[ "${SLACK_ALERTS:-off}" == "on" ]] || return 0
   local url body instance
@@ -69,15 +53,12 @@ notify() {
   return 0
 }
 
-# ---- install --------------------------------------------------------------------------
-
 install_host() {
   if ! command -v docker >/dev/null; then
     log "installing Docker"
     dnf install -y -q docker
   fi
 
-  # Docker's own log files: rotate them so a chatty container can't fill the disk.
   mkdir -p /etc/docker
   if [[ ! -f /etc/docker/daemon.json ]]; then
     cat > /etc/docker/daemon.json <<'EOF'
@@ -88,8 +69,7 @@ install_host() {
 EOF
   fi
 
-  # Amazon Linux ships Docker without the Compose plugin. I pin the release and check its
-  # SHA-256 before installing, so a changed download never runs.
+  # Amazon Linux has no Compose plugin. Pinned and checksum-verified.
   local plugin=/usr/local/lib/docker/cli-plugins/docker-compose
   if [[ ! -x "$plugin" ]] || ! "$plugin" version --short 2>/dev/null | grep -qx "${COMPOSE_VERSION#v}"; then
     log "installing Docker Compose $COMPOSE_VERSION"
@@ -108,11 +88,8 @@ EOF
   systemctl enable --now docker
 }
 
-# A little swap, so a memory spike slows a task down instead of killing it. Nice to have,
-# never a reason to stop the boot. The file is built under a temporary name and only
-# moved into place once it is a valid swap area, so a cut-off attempt can't leave a broken
-# /swapfile behind. dd rather than fallocate: XFS (the root file system here) can refuse
-# swap on preallocated extents. Amazon Linux 2023's mkswap has no --quiet flag.
+# Swap is nice to have, never a reason to fail boot. Built under a temp name so a cut-off
+# run can't leave a broken /swapfile. dd, not fallocate: XFS refuses preallocated swap.
 add_swap() {
   swapon --show=NAME --noheadings | grep -qx /swapfile && return 0
   if [[ -f /swapfile ]] && swapon /swapfile 2>/dev/null; then
@@ -128,10 +105,7 @@ add_swap() {
   swapon /swapfile
 }
 
-# ---- the data volume ------------------------------------------------------------------
-
-# The volume can still be attached to the instance this one replaced: AWS detaches it when
-# that instance finishes terminating. So I wait for it to become available, then attach.
+# The volume may still be attached to the instance this one replaced, so wait for it.
 attach_volume() {
   local instance_id az vol state attached_to i
   instance_id=$(imds instance-id)
@@ -156,7 +130,7 @@ attach_volume() {
   done
   [[ "$attached_to" == "$instance_id" || "$state" == "available" ]] || die "$vol never became available"
 
-  # On Nitro instances the volume shows up as an NVMe device whose serial is the volume ID.
+  # On Nitro the volume is an NVMe device whose serial is the volume ID.
   VOLUME_ID=$vol
   DEVICE="/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_${vol//-/}"
   for i in $(seq 1 60); do
@@ -170,8 +144,7 @@ mount_volume() {
   if mountpoint -q "$DATA_DIR"; then
     return
   fi
-  # A brand-new volume has no file system yet. blkid finds one on every later boot, so an
-  # existing volume is never formatted again.
+  # Only format a brand-new volume.
   if ! blkid "$DEVICE" >/dev/null 2>&1; then
     log "formatting the new volume $VOLUME_ID (first boot ever)"
     mkfs.xfs -q -L cdebite-data "$DEVICE"
@@ -182,15 +155,11 @@ mount_volume() {
 
   mkdir -p "$DATA_DIR/postgres" "$DATA_DIR/airflow/auth" "$DATA_DIR/airflow/logs"
   chmod 700 "$DATA_DIR/airflow"
-  # The Airflow containers run as uid 50000 and write their own files here.
   chown "$AIRFLOW_UID:0" "$DATA_DIR/airflow/auth" "$DATA_DIR/airflow/logs"
   chmod 770 "$DATA_DIR/airflow/auth" "$DATA_DIR/airflow/logs"
 }
 
-# ---- the release ----------------------------------------------------------------------
-
-# The image is the release: it carries the Compose files and the helper script, so the host
-# always runs the Compose setup that was built and checked with that image.
+# The image carries the Compose files, so the host always runs what was built with it.
 unpack_release() {
   log "pulling $IMAGE"
   aws ecr get-login-password | docker login --username AWS --password-stdin "$REGISTRY" >/dev/null
@@ -210,13 +179,12 @@ unpack_release() {
   mv "$staging/docker" "$staging/scripts" "$APP_DIR/"
   rmdir "$staging"
 
-  # Airflow's secrets must match the database on the volume, so they live there too.
+  # Airflow's secrets must match the database on the volume.
   ln -sfn "$DATA_DIR/airflow/.env.airflow" "$APP_DIR/.env.airflow"
 
   umask 077
   cat > "$APP_DIR/.env" <<EOF
-# Written by cdebite-host from /etc/cdebite/host.env. No secrets: the instance role signs
-# every AWS and Snowflake request, and source credentials are read from SSM at run time.
+# Written by cdebite-host. No secrets here: the instance role signs every request.
 CDEBITE_IMAGE=${IMAGE}
 CDEBITE_AWS_FROM_ENV=instance-role
 CDEBITE_COMPOSE_OVERRIDE=docker/compose.host.yaml
@@ -233,8 +201,6 @@ CDEBITE_SLACK_ALERTS=${SLACK_ALERTS}
 EOF
 }
 
-# Any failed step ends the script (set -e); this tells Slack that a boot attempt failed.
-# systemd tries again after 30 s, up to 5 times in 2 hours.
 on_start_exit() {
   local rc=$?
   [[ $rc == 0 ]] || notify "boot attempt failed (exit $rc). Log: bash scripts/airflow-host.sh boot-log"
@@ -251,8 +217,6 @@ start() {
   notify "up and running ${IMAGE##*:} with the data volume $VOLUME_ID ($(imds instance-type 2>/dev/null), $(imds placement/availability-zone 2>/dev/null))"
 }
 
-# ---- stop and back up -----------------------------------------------------------------
-
 backup() {
   if ! docker ps --format '{{.Names}}' | grep -q '^cdebite-postgres-1$'; then
     log "Postgres isn't running; nothing to back up"
@@ -260,8 +224,7 @@ backup() {
   fi
   local key
   key="airflow/pg_dump/$(date -u +%Y/%m/%d)/airflow-$(date -u +%Y%m%dT%H%M%SZ)-$(imds instance-id).dump"
-  # Custom format: compressed, and pg_restore can restore one table at a time. Checked
-  # explicitly: stop() calls this after ||, where set -e doesn't apply.
+  # Checked explicitly: stop() calls this after ||, where set -e doesn't apply.
   if ! docker exec cdebite-postgres-1 pg_dump --username airflow --dbname airflow --format custom \
     | aws s3 cp - "s3://${OPS_BUCKET}/${key}" --only-show-errors; then
     log "backup to s3://${OPS_BUCKET}/${key} failed"
@@ -281,12 +244,10 @@ stop() {
   fi
 }
 
-# Proves a backup can be restored, without touching the live database: loads the dump into
-# a throwaway Postgres container (same image as the live one) and compares row counts of
-# the tables that hold the run history. The live database keeps running throughout.
+# Restores a backup into a throwaway Postgres and compares run-history row counts with live.
 restore_test() {
   local key=${1:-} image live restored table ok=0
-  # Globals, not locals: the EXIT trap below runs after this function has returned.
+  # Globals: the EXIT trap runs after this function returns.
   RESTORE_SCRATCH=cdebite-restore-test
   RESTORE_TMP=$(mktemp -d)
   if [[ -z "$key" ]]; then
@@ -295,7 +256,6 @@ restore_test() {
   fi
   [[ -n "$key" && "$key" != "None" ]] || die "no backup in s3://$OPS_BUCKET/airflow/pg_dump/"
   image=$(docker inspect --format '{{.Config.Image}}' cdebite-postgres-1 2>/dev/null) || die "the live Postgres isn't running"
-  # EXIT, not RETURN: die() exits the script, and the throwaway container must go either way.
   trap 'docker rm -f "$RESTORE_SCRATCH" >/dev/null 2>&1; rm -rf "$RESTORE_TMP"' EXIT
   aws s3 cp "s3://${OPS_BUCKET}/${key}" "$RESTORE_TMP/airflow.dump" --only-show-errors
   log "restoring s3://${OPS_BUCKET}/${key} ($(stat -c %s "$RESTORE_TMP/airflow.dump") bytes) into a throwaway Postgres"
@@ -303,8 +263,7 @@ restore_test() {
   docker rm -f "$RESTORE_SCRATCH" >/dev/null 2>&1 || true
   docker run -d --name "$RESTORE_SCRATCH" --network none -e POSTGRES_USER=airflow -e POSTGRES_DB=airflow \
     -e POSTGRES_HOST_AUTH_METHOD=trust "$image" >/dev/null
-  # Over TCP: the image's first-start setup runs a temporary server on the socket only, so
-  # TCP answers once the real server is up.
+  # Over TCP: the image's init server listens on the socket only.
   for _ in $(seq 1 30); do
     docker exec "$RESTORE_SCRATCH" pg_isready -h 127.0.0.1 -U airflow -d airflow -q 2>/dev/null && break
     sleep 2
@@ -312,13 +271,12 @@ restore_test() {
   docker exec -i "$RESTORE_SCRATCH" pg_restore --username airflow --dbname airflow --no-owner --exit-on-error < "$RESTORE_TMP/airflow.dump"
 
   printf '%-20s %12s %12s\n' table live restored
-  # Airflow 3.4 splits XComs over two tables (xcom_v1, xcom_v2), so I compare the tables
-  # every run always writes to.
+  # Airflow 3.4 splits XComs over two tables, so compare tables every run writes to.
   for table in dag_run task_instance log; do
     live=$(docker exec cdebite-postgres-1 psql -U airflow -d airflow -Atc "select count(*) from $table")
     restored=$(docker exec "$RESTORE_SCRATCH" psql -U airflow -d airflow -Atc "select count(*) from $table")
     printf '%-20s %12s %12s\n' "$table" "$live" "$restored"
-    # Runs only ever get added, so a backup can be behind the live database but never ahead.
+    # A backup can be behind live but never ahead.
     [[ "$restored" =~ ^[0-9]+$ && "$restored" -gt 0 && "$restored" -le "$live" ]] || ok=1
   done
   docker exec "$RESTORE_SCRATCH" psql -U airflow -d airflow -Atc \
@@ -330,9 +288,7 @@ restore_test() {
   fi
 }
 
-# Spot gives two minutes' notice before it takes an instance back. This polls for that
-# notice and stops the stack cleanly at once (backup, Compose down, unmount), instead of
-# hoping the shutdown at the end of the two minutes leaves enough time.
+# Spot gives two minutes' notice; stop cleanly as soon as it arrives.
 watch_spot() {
   local action
   log "watching for a Spot interruption notice"
@@ -341,7 +297,6 @@ watch_spot() {
       log "Spot interruption notice: $action"
       notify "Spot interruption notice ($action): stopping Airflow cleanly before AWS takes the instance back"
       systemctl stop cdebite.service || true
-      # Nothing left to do: wait for the instance to go.
       sleep infinity
     fi
     sleep 5
@@ -367,5 +322,5 @@ case "${1:-}" in
   restore-test) restore_test "${2:-}" ;;
   watch-spot) watch_spot ;;
   status)  status ;;
-  *)       sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  *)       sed -n '4,10p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

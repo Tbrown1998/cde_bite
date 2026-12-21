@@ -1,9 +1,4 @@
-# One X-Small warehouse for loading, dbt and reporting. Credits are billed per second
-# while it runs (60 seconds minimum each time it resumes), so one warehouse that
-# sleeps quickly costs less than one per workload.
-#
-# The credit limit is an account-level resource monitor in bootstrap/bootstrap.sql:
-# only ACCOUNTADMIN can create or assign resource monitors, and CI never gets ACCOUNTADMIN.
+# One X-Small warehouse for everything. The credit limit is in bootstrap.sql (ACCOUNTADMIN only).
 
 resource "snowflake_warehouse" "main" {
   name                                = "CDEBITE_WH"

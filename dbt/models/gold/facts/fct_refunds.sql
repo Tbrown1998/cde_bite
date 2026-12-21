@@ -5,7 +5,6 @@
     on_schema_change='append_new_columns'
 ) }}
 
--- One row per support ticket (refund or dispute).
 with refunds as (
     select * from {{ ref('int_refunds__current') }}
     where _changed_at > {{ last_changed_at() }}

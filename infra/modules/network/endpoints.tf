@@ -1,8 +1,4 @@
-# Optional private endpoints for Session Manager. With them, the SSM agent on the
-# host talks to SSM inside the VPC instead of through the NAT gateway.
-#
-# Off by default to save money: 3 endpoints x 0.012 USD per hour in one AZ, only
-# while the runtime is on. Turn on with ssm_interface_endpoints = true.
+# Optional SSM interface endpoints (off by default: ~0.036 USD/hour while the runtime is on).
 
 locals {
   ssm_services = local.runtime_enabled && var.ssm_interface_endpoints ? toset(["ssm", "ssmmessages", "ec2messages"]) : toset([])

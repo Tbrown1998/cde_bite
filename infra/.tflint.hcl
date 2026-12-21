@@ -1,5 +1,4 @@
-# TFLint config, used for every Terraform folder under infra/.
-# Run `tflint --init` once after changing plugins.
+# Run `tflint --init` after changing plugins.
 config {
   call_module_type = "local"
 }

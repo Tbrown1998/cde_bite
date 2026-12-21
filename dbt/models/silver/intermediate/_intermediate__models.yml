@@ -1,13 +1,6 @@
 version: 2
 
-# Intermediate: one current row per key, history and derived tables that gold reads.
-# _changed_at on each row is when its current content first reached bronze; the
-# incremental facts filter on it.
-
-# Cross-source mapping: every ID one source uses for another source's entity must
-# exist there. These relationships tests are what prove the sources line up (app events
-# and GPS pings from S3, contracts, shifts and refunds from the sheets, all against
-# Supabase).
+# The relationships tests prove the sources line up: S3 and sheet IDs must exist in Supabase.
 
 models:
   - name: int_users__current
@@ -19,7 +12,6 @@ models:
   - name: int_orders__current
     description: Latest version of each order.
     data_tests:
-      # money adds up on every order
       - dbt_utils.expression_is_true:
           arguments:
             expression: "subtotal_amount + delivery_fee - discount_amount = total_amount"

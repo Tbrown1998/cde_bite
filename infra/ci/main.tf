@@ -1,9 +1,5 @@
-# GitHub Actions signs in to AWS with short-lived OIDC tokens instead of stored keys.
-# Each workflow job asks GitHub for a signed token, and AWS STS swaps it for a
-# one-hour session on one of the roles below, if the token's claims match its trust policy.
-#
-# This folder is applied from my laptop only. CI can plan it (read only) but never
-# apply it: a role that could edit its own permissions would have no real limit.
+# GitHub Actions OIDC roles. Applied from my laptop only: a role that could edit its own
+# permissions would have no real limit.
 
 data "aws_caller_identity" "current" {}
 
@@ -17,34 +13,31 @@ locals {
   bucket_arn    = "arn:aws:s3:::${var.state_bucket}"
   oidc_host     = "token.actions.githubusercontent.com"
 
-  # The start of every "sub" claim from my repo. New repos get the immutable form
-  # (names plus numeric IDs); older repos keep repo:owner/name.
+  # New repos get the immutable sub form (names plus numeric IDs).
   sub_prefix = (
     var.use_immutable_subject
     ? "repo:${var.github_owner}@${var.github_owner_id}/${var.repository_name}@${var.repository_id}"
     : "repo:${var.github_owner}/${var.repository_name}"
   )
 
-  # Who may assume what. Exact matches only, no wildcards.
   plan_subjects = [
-    "${local.sub_prefix}:pull_request",        # plans on pull requests from branches in my repo
-    "${local.sub_prefix}:ref:refs/heads/main", # plans after merge and the weekly drift check
+    "${local.sub_prefix}:pull_request",
+    "${local.sub_prefix}:ref:refs/heads/main",
   ]
   apply_subjects = [
-    "${local.sub_prefix}:environment:production", # only jobs that passed the production approval
+    "${local.sub_prefix}:environment:production",
   ]
   image_subjects = [
-    "${local.sub_prefix}:ref:refs/heads/main", # images are pushed from main only
+    "${local.sub_prefix}:ref:refs/heads/main",
   ]
   dbt_subjects = [
-    "${local.sub_prefix}:pull_request", # dbt builds a pull request's changes, then drops them
+    "${local.sub_prefix}:pull_request",
   ]
 
   ci_role_names = ["cdebite-github-plan", "cdebite-github-apply", "cdebite-github-image", var.dbt_role_name]
 }
 
-# AWS no longer checks thumbprints for GitHub's OIDC endpoint (it trusts the
-# certificate authority instead), so no thumbprint_list is needed.
+# AWS no longer checks thumbprints for GitHub's OIDC endpoint.
 resource "aws_iam_openid_connect_provider" "github" {
   url            = "https://${local.oidc_host}"
   client_id_list = ["sts.amazonaws.com"]
@@ -105,11 +98,8 @@ resource "aws_iam_role" "image" {
   max_session_duration = var.max_session_seconds
 }
 
-# Signs pull request dbt builds in to Snowflake, and nothing else. It has no AWS
-# permissions at all: Snowflake's workload identity only needs a signed
-# sts:GetCallerIdentity call, which AWS allows for every role. Snowflake maps this
-# role's name to the CI_DBT user (infra/snowflake), whose role can build only in
-# CDEBITE_CI and read bronze and production, never write them.
+# Signs PR dbt builds in to Snowflake (CI_DBT user). No AWS permissions: workload identity
+# only needs sts:GetCallerIdentity, which every role can call.
 resource "aws_iam_role" "dbt" {
   name                 = var.dbt_role_name
   description          = "Pull request dbt builds: signs in to Snowflake as CI_DBT. No AWS permissions."
@@ -118,8 +108,6 @@ resource "aws_iam_role" "dbt" {
   max_session_duration = var.max_session_seconds
 }
 
-# Read access for refreshing state. AWS's ReadOnlyAccess covers every service
-# Terraform will ever need to read; the boundary removes the data reads from it.
 resource "aws_iam_role_policy_attachment" "read_only" {
   for_each = {
     plan  = aws_iam_role.plan.name

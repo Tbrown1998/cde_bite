@@ -1,4 +1,3 @@
--- One row per order item. Items never change after insert.
 with source as (
     select * from {{ source('supabase', 'order_items') }}
 )

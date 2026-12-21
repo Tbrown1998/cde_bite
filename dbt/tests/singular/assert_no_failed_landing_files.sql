@@ -1,8 +1,6 @@
 {{ config(severity='warn') }}
 
--- Landing files whose latest COPY attempt failed (my loader skips a broken file and
--- records it in AUDIT.FILE_LOADS). They're missing from bronze until someone fixes and
--- reloads them, so they show up in every test report until then.
+-- Files whose latest COPY failed; they stay out of bronze until fixed and reloaded.
 select
     source_name,
     table_name,

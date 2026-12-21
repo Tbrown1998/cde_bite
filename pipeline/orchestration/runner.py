@@ -1,18 +1,6 @@
-"""How my Airflow DAG starts the pipeline's work. Runs in Airflow's own Python.
-
-Airflow only orchestrates. Every piece of data work runs as a separate process from its
-own Python environment, never inside Airflow's:
-
-  /opt/pipeline-venv   python -m pipeline.extract | .load | .orchestration
-                       (dlt, Snowflake, SSM, Slack)
-  /opt/dbt-venv        dbt (dbt-core, dbt-snowflake)
-
-A command prints its result as one JSON line on stdout; Airflow keeps it as the task's
-XCom. A non-zero exit fails the task, with the end of stderr in the error.
-
-This module uses only the standard library and PyYAML (which Airflow already has), so
-the DAG imports nothing from the pipeline's environment.
-"""
+"""How the DAG starts work: each step runs as a process in /opt/pipeline-venv or
+/opt/dbt-venv and prints one JSON line (the task's XCom). Stdlib + PyYAML only, so
+Airflow imports nothing from the pipeline."""
 
 from __future__ import annotations
 
@@ -47,23 +35,18 @@ def dbt_project_dir() -> Path:
     return Path(os.environ.get("DBT_PROJECT_DIR", str(HOME / "dbt")))
 
 
-# ---- The registry, read as plain YAML (CI checks its rules with pipeline.extract.registry) ----
-
-
 @dataclass(frozen=True)
 class TableSpec:
     source: str
     name: str
-    load: str  # incremental | full_refresh_append | new_files
+    load: str
 
     @property
     def full_copy(self) -> bool:
-        """Lands a full copy every run, so there is always something to load."""
         return self.load == "full_refresh_append"
 
 
 def registry_tables(path: Path = REGISTRY) -> dict[str, list[TableSpec]]:
-    """Source name -> its tables, in registry order."""
     with path.open(encoding="utf-8") as f:
         data = yaml.safe_load(f)
     return {
@@ -72,11 +55,8 @@ def registry_tables(path: Path = REGISTRY) -> dict[str, list[TableSpec]]:
     }
 
 
-# ---- Running a command in the pipeline's environment -------------------------------
-
-
 def last_json_line(stdout: str) -> dict[str, Any]:
-    """The command's result: the last line of stdout that is a JSON object."""
+    """The last line of stdout that is a JSON object."""
     for line in reversed(stdout.strip().splitlines()):
         line = line.strip()
         if line.startswith("{"):
@@ -88,10 +68,9 @@ def last_json_line(stdout: str) -> dict[str, Any]:
 
 
 def run_pipeline(args: list[str], stdin: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Run `python <args>` in the pipeline's environment and return its JSON result."""
     cmd = [pipeline_python(), *args]
     log.info("running %s", " ".join(cmd))
-    proc = subprocess.run(  # noqa: S603 (fixed executable, arguments from my own DAG)
+    proc = subprocess.run(  # noqa: S603
         cmd,
         input=json.dumps(stdin) if stdin is not None else None,
         capture_output=True,
@@ -126,11 +105,7 @@ def landed_rows(extract_result: dict[str, Any] | None) -> int:
     return sum(int(n) for n in extract_result.get("rows", {}).values())
 
 
-# ---- dbt source freshness ------------------------------------------------------------
-
-
 def read_freshness(sources_json: dict[str, Any]) -> dict[str, list[str]]:
-    """dbt's sources.json in short: which source tables passed, warned or errored."""
     out: dict[str, list[str]] = {"pass": [], "warn": [], "error": []}
     for r in sources_json.get("results", []):
         name = r["unique_id"].removeprefix("source.cde_bite.")
@@ -153,12 +128,8 @@ def freshness_command(project: Path) -> list[str]:
 
 
 def check_freshness() -> dict[str, list[str]]:
-    """dbt source freshness on the sources that land a full copy every run.
-
-    Couriers and the four sheets declare warn_after 26 h and error_after 50 h on
-    _LOADED_AT. An error means a load stopped bringing data even though it reported
-    success, so the task fails and dbt doesn't build gold on stale inputs.
-    """
+    """Freshness on the full-copy sources. An error means loads stopped bringing data,
+    so gold isn't built on stale inputs."""
     workdir = Path(tempfile.mkdtemp(prefix="dbt-freshness-"))
     env = {
         **os.environ,
@@ -182,14 +153,8 @@ def check_freshness() -> dict[str, list[str]]:
     return result
 
 
-# ---- Failure alerts (Airflow on_failure_callback) -----------------------------------
-
-
 def on_task_failure(context: Any) -> None:
-    """Runs once a task has used up its retries: posts it to Slack through the pipeline CLI.
-
-    A failed alert is logged and never raised, so it can't hide the task's own error.
-    """
+    """on_failure_callback: post to Slack. Never raises, so it can't hide the task's error."""
     ti = context.get("ti") or context.get("task_instance")
     map_label = getattr(ti, "rendered_map_index", None)
     if map_label is None and getattr(ti, "map_index", -1) not in (None, -1):
@@ -206,5 +171,5 @@ def on_task_failure(context: Any) -> None:
     }
     try:
         run_pipeline(["-m", "pipeline.orchestration", "alert-task"], stdin=fields)
-    except Exception as e:  # an alert must never fail the callback
+    except Exception as e:
         log.warning("Slack alert not sent: %s", e)

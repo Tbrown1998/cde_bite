@@ -1,10 +1,5 @@
-# Snowflake reads landing files through a storage integration: Snowflake's own AWS
-# user assumes this role, with an external ID only my integration knows. The role
-# can list and read landing, and decrypt through S3 for that bucket only. It can't
-# write, delete, or read any other bucket.
-#
-# The external ID is generated here and given to Snowflake (STORAGE_AWS_EXTERNAL_ID),
-# so the trust policy doesn't change when the integration is recreated.
+# Role Snowflake's storage integration assumes to read landing. The external ID is made
+# here so the trust policy survives the integration being recreated.
 
 resource "random_uuid" "snowflake_external_id" {}
 
@@ -15,8 +10,7 @@ data "aws_iam_policy_document" "snowflake_trust" {
 
     principals {
       type = "AWS"
-      # Until the integration exists, only my own account is trusted, so the role
-      # can be built and tested before Snowflake is connected.
+      # Until the integration exists, trust only my own account.
       identifiers = [
         var.snowflake_iam_user_arn != "" ? var.snowflake_iam_user_arn : "arn:aws:iam::${local.account_id}:root"
       ]

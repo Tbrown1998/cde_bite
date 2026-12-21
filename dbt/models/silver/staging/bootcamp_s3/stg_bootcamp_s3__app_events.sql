@@ -1,4 +1,4 @@
--- One row per app event. event_properties is a JSON string with cart_value and item_count.
+-- event_properties is a JSON string with cart_value and item_count.
 with source as (
     select * from {{ source('bootcamp_s3', 'app_events') }}
 ),

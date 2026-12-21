@@ -1,36 +1,30 @@
-# Access roles. Each one gets exactly the databases, schemas and future objects its
-# job needs. All of them roll up to SYSADMIN, so as an admin I can still see and fix
-# everything they own.
-#
-#   Role            Used by                    Can
-#   LOADER          Airflow (dlt loads)        read the landing stage, create and fill bronze and audit tables
-#   TRANSFORMER     Airflow (dbt), me          read bronze and audit, build in PROD and DEV
-#   CI_TRANSFORMER  pull request dbt builds    read bronze, audit and production silver and gold, build in CI only
-#   REPORTER        analysts, reporting tools  read gold and audit
+# Access roles, all rolled up to SYSADMIN.
+#   LOADER          landing stage, bronze, audit
+#   TRANSFORMER     reads bronze/audit, builds PROD and DEV
+#   CI_TRANSFORMER  reads bronze, audit, prod; builds in CI only
+#   REPORTER        reads gold and audit
 
 locals {
   roles = {
-    LOADER      = "Loads landing files into bronze and writes load records."
-    TRANSFORMER = "Reads bronze and builds silver and gold with dbt."
-    # Pull request code hasn't been reviewed yet, so it never gets write access outside CI.
+    LOADER         = "Loads landing files into bronze and writes load records."
+    TRANSFORMER    = "Reads bronze and builds silver and gold with dbt."
     CI_TRANSFORMER = "Builds a pull request's changed dbt models in CDEBITE_CI, reading production for the rest."
     REPORTER       = "Reads gold and the audit tables for reports."
   }
 
-  # Database-level privileges, as role => database => privileges.
   database_grants = {
     LOADER = {
       RAW = ["USAGE"]
     }
     TRANSFORMER = {
       RAW  = ["USAGE"]
-      PROD = ["USAGE", "CREATE SCHEMA"] # dbt packages such as Elementary add their own schema
-      DEV  = ["USAGE", "CREATE SCHEMA"] # DBT_<name>
+      PROD = ["USAGE", "CREATE SCHEMA"] # Elementary adds its own schema
+      DEV  = ["USAGE", "CREATE SCHEMA"]
     }
     CI_TRANSFORMER = {
       RAW  = ["USAGE"]
-      PROD = ["USAGE"]                  # reads the models a PR didn't change (dbt --defer)
-      CI   = ["USAGE", "CREATE SCHEMA"] # PR_<number>_*, dropped when the PR closes
+      PROD = ["USAGE"] # dbt --defer
+      CI   = ["USAGE", "CREATE SCHEMA"]
     }
     REPORTER = {
       RAW  = ["USAGE"]
@@ -38,7 +32,6 @@ locals {
     }
   }
 
-  # Schema-level privileges, as role => schema key (databases.tf) => privileges.
   schema_grants = {
     LOADER = {
       RAW_LANDING = ["USAGE"]
@@ -63,8 +56,7 @@ locals {
     }
   }
 
-  # SELECT on tables and views created later in a schema, as role => schema key => object types.
-  # Grants apply as each object is created, whoever creates it.
+  # Future grants apply whoever creates the object.
   future_reads = {
     TRANSFORMER = {
       RAW_BRONZE = ["TABLES"]
@@ -77,7 +69,6 @@ locals {
     }
   }
 
-  # What pull request builds read. Silver is always tables; gold may have views.
   ci_reads = {
     RAW_BRONZE  = ["TABLES"]
     RAW_AUDIT   = ["TABLES"]
@@ -85,8 +76,7 @@ locals {
     PROD_GOLD   = ["TABLES", "VIEWS"]
   }
 
-  # SELECT on tables and views that already exist. Future grants only cover new objects,
-  # and CI_TRANSFORMER came after bronze, audit and the incremental gold facts were created.
+  # Future grants miss objects that already existed when CI_TRANSFORMER was added.
   existing_read_list = merge([
     for schema, types in local.ci_reads : {
       for type in types : "CI_TRANSFORMER/${schema}/${type}" => { role = "CI_TRANSFORMER", schema = schema, type = type }

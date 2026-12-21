@@ -12,8 +12,7 @@ terraform {
     }
   }
 
-  # State lives in the shared S3 bucket. Bucket, region and locking come from
-  # ../backend.hcl: terraform init -backend-config=../backend.hcl
+  # terraform init -backend-config=../backend.hcl
   backend "s3" {
     key = "google/terraform.tfstate"
   }

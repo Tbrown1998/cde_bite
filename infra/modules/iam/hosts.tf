@@ -1,5 +1,4 @@
-# The Airflow host's role and instance profile. The host runs the whole pipeline:
-# Airflow, its Postgres, and the dlt extracts that write source files to landing.
+# The Airflow host's role. The host runs Airflow, its Postgres and the dlt extracts.
 
 resource "aws_iam_role" "airflow_host" {
   name                 = "cdebite-airflow-host"
@@ -30,8 +29,6 @@ resource "aws_iam_role_policy" "session_manager" {
   policy = data.aws_iam_policy_document.session_manager.json
 }
 
-# ---- Running the host: image, volume, backups, secrets ----
-
 data "aws_iam_policy_document" "airflow_host" {
   # checkov:skip=CKV_AWS_356:Describe calls and the ECR login token only accept "*"; attaching is limited by tags below
 
@@ -51,14 +48,13 @@ data "aws_iam_policy_document" "airflow_host" {
     resources = [local.storage.ecr_repository_arn]
   }
 
-  # Find the data volume by its Name tag at boot.
   statement {
     sid       = "FindDataVolume"
     actions   = ["ec2:DescribeVolumes", "ec2:DescribeInstances"]
     resources = ["*"]
   }
 
-  # Attach only my Airflow volume to only an Airflow instance: both must carry Component=airflow.
+  # Both volume and instance must carry Component=airflow.
   statement {
     sid     = "AttachOwnDataVolume"
     actions = ["ec2:AttachVolume"]
@@ -74,7 +70,6 @@ data "aws_iam_policy_document" "airflow_host" {
     }
   }
 
-  # The volume is encrypted with my data key: EC2 uses it on the host's behalf.
   statement {
     sid = "UseDataKeyForVolume"
     actions = [
@@ -105,7 +100,6 @@ data "aws_iam_policy_document" "airflow_host" {
     }
   }
 
-  # Postgres dumps and logs: read and write only under airflow/ in the ops bucket.
   statement {
     sid       = "OwnOpsPrefix"
     actions   = ["s3:GetObject", "s3:PutObject", "s3:AbortMultipartUpload"]
@@ -124,9 +118,7 @@ data "aws_iam_policy_document" "airflow_host" {
     }
   }
 
-  # Its own secrets only. SSM decrypts a SecureString with my data key and puts the
-  # parameter's ARN in the encryption context, so the KMS condition names the same
-  # parameters as the SSM statement: a second lock on the same door.
+  # SSM puts the parameter ARN in the encryption context, so KMS is limited to the same params.
   statement {
     sid       = "ReadOwnSecrets"
     actions   = ["ssm:GetParameter", "ssm:GetParameters"]
@@ -151,8 +143,7 @@ data "aws_iam_policy_document" "airflow_host" {
     }
   }
 
-  # S3 uses my data key for landing and ops. With bucket keys on, the encryption
-  # context is the bucket ARN.
+  # With bucket keys on, the encryption context is the bucket ARN.
   statement {
     sid       = "EncryptOwnBucketObjects"
     actions   = ["kms:GenerateDataKey", "kms:Decrypt"]
@@ -178,15 +169,8 @@ resource "aws_iam_role_policy" "airflow_host" {
   policy = data.aws_iam_policy_document.airflow_host.json
 }
 
-# ---- dlt extracts: add files to landing ----
-
-# Landing is append-only. My dlt pipelines add files and finish or abort uploads,
-# and read back what they wrote (dlt keeps its load state next to the data). There
-# is no s3:DeleteObject at all, and the bucket policy refuses deletes from anyone
-# but my admin role.
-#
-# The bootcamp source bucket belongs to another account and doesn't trust mine, so
-# this role has no grant on it: dlt reads it with the bootcamp access key stored in SSM.
+# Landing is append-only: no s3:DeleteObject. dlt reads back its own load state.
+# The bootcamp source bucket is in another account; dlt reads it with a key from SSM.
 data "aws_iam_policy_document" "landing_writer" {
   statement {
     sid = "AddLandingFiles"

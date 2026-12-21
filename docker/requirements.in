@@ -1,9 +1,4 @@
-# The only libraries my image adds to Airflow's own Python. Airflow only orchestrates, so
-# dlt, the Snowflake connector and dbt stay out of it (they have their own environments).
-# .github/scripts/check-airflow-fit.sh resolves this against Airflow's constraints file into
-# docker/requirements.txt, which the image installs.
+# Airflow's own Python only. check-airflow-fit.sh resolves this into requirements.txt.
 
-# Postgres for Airflow's metadata database (the slim image has no database driver).
 apache-airflow[postgres]
-# Cosmos runs dbt from Airflow: one task per model and test.
 astronomer-cosmos==1.16.0

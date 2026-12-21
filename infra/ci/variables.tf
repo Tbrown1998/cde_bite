@@ -16,10 +16,7 @@ variable "repository_name" {
   default     = "cde_bite"
 }
 
-# GitHub puts these numeric IDs into the OIDC subject for repos created after
-# July 2026 ("immutable subjects"). If the repo were deleted and someone recreated
-# one with the same name, it would get a new ID, so its tokens wouldn't match.
-# Neither ID is secret: both are public on the GitHub API.
+# Part of the immutable OIDC subject: a recreated repo with the same name gets a new ID.
 variable "github_owner_id" {
   description = "Numeric ID of my GitHub account (gh api users/Tbrown1998 --jq .id)."
   type        = number
@@ -48,7 +45,7 @@ variable "state_bucket" {
 }
 
 variable "apply_stacks" {
-  description = "Folders under infra/ that the apply role may change. Everything else is applied from my laptop. snowflake needs no AWS permissions beyond its own state: it only reads the aws stack's outputs and signs in to Snowflake."
+  description = "Roots the apply role may change. The rest are applied from my laptop."
   type        = list(string)
   default     = ["aws", "snowflake"]
 }
@@ -72,13 +69,13 @@ variable "dbt_role_name" {
 }
 
 variable "max_session_seconds" {
-  description = "How long a CI session lasts. One hour is the shortest AWS allows and is plenty for a plan or apply."
+  description = "CI session length (AWS minimum)."
   type        = number
   default     = 3600
 }
 
 variable "workload_role_path" {
-  description = "IAM path for the roles my workloads use (the Airflow host, Snowflake). CI may only create and change roles under this path, and only with the workload boundary attached."
+  description = "IAM path of workload roles. CI may only manage roles under it, with the workload boundary."
   type        = string
   default     = "/cdebite/"
 }

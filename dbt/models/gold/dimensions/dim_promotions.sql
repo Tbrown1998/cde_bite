@@ -1,5 +1,4 @@
--- Promo codes from the campaigns sheet, current state (SCD1).
--- Orders and app events join on the lower-cased code; no code means the "no promo" row.
+-- SCD1. Joined on the lower-cased code; no code maps to the "no promo" row.
 with final as (
     select
         {{ dbt_utils.generate_surrogate_key(['promo_code']) }} as promo_key,

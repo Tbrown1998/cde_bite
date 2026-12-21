@@ -1,4 +1,3 @@
--- Each payment attempt's latest status.
 {{ current_version(
     ref('stg_supabase__payments'),
     'payment_id',

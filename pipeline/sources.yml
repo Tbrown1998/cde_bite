@@ -1,24 +1,11 @@
-# Every source table my pipeline extracts, in one place.
-#
-# My dlt pipelines (extract/) read this file to know what to pull and how. Airflow
-# maps one extract task per source from it, and dbt declares its sources from the
-# same names. extract/registry.py checks it on every commit and in CI, so a typo
-# fails the pull request instead of the 02:00 run.
-#
-# Load types:
-#   incremental          only rows whose cursor moved past the last run's highest value
-#   full_refresh_append  a full copy every run, added next to the earlier copies
-#                        (nothing is replaced, so I can spot deleted rows downstream)
-#   new_files            only files whose modification time is newer than the last run's
-#
-# Secrets are SSM Parameter Store names under SSM_PREFIX (/cdebite/shared), read at run
-# time. The values never appear in this repo.
+# Every source table the pipeline extracts. Read by the dlt pipelines, the DAG and dbt;
+# `python -m pipeline.extract.registry` validates it in pre-commit and CI.
+# Secrets are SSM parameter names under SSM_PREFIX.
 
 version: 1
 
 landing:
-  # Path of every file inside the landing bucket: <source>/<layout>.
-  # The date folders are the load date in UTC, so a COPY can read only recent days.
+  # Date folders are the UTC load date.
   layout: "{table_name}/{YYYY}/{MM}/{DD}/{load_id}.{file_id}.{ext}"
   file_format: parquet
 
@@ -45,7 +32,7 @@ sources:
       - name: order_items
         primary_key: [order_item_id]
         load: incremental
-        cursor: created_at # rows never change after insert
+        cursor: created_at
       - name: payments
         primary_key: [payment_id]
         load: incremental
@@ -62,15 +49,14 @@ sources:
       access_key_id: bootcamp/aws_access_key_id
       secret_access_key: bootcamp/aws_secret_access_key
     tables:
-      # Files land up to 55 days after the day in their path, so I go by
-      # modification time, never by the partition date.
+      # Files land up to 55 days late, so go by modification time, not the path date.
       - name: app_events
         prefix: cdebite/app_events/
         primary_key: [event_id]
         load: new_files
       - name: driver_gps_pings
         prefix: cdebite/driver_gps_pings/
-        primary_key: [ping_id] # repeats inside a file; silver keeps the earliest received_at
+        primary_key: [ping_id] # repeats; silver keeps the earliest
         load: new_files
 
   - name: sheets

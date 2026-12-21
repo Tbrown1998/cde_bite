@@ -9,27 +9,13 @@
 #   bash scripts/airflow-local.sh down          stop everything, keep run history
 #   bash scripts/airflow-local.sh reset         stop everything and delete run history
 #
-# Before Compose starts, it writes two git-ignored files in the repo root:
-#   .env.airflow  Airflow's own secrets (Fernet key, JWT and API secrets, Postgres
-#                 password), generated once and then kept, so sessions and history survive
-#   .env.aws      AWS credentials exported from my SSO session. They expire with the
-#                 session (4 hours), so after `aws sso login` run refresh-aws.
-#
-# Settings in .env that change what `up` does:
-#   CDEBITE_IMAGE=tbrown98/cde_bite:latest   pull my published image instead of building it
-#   CDEBITE_AWS_FROM_ENV=instance-role       on the EC2 host: the instance role signs requests
-#   CDEBITE_AWS_FROM_ENV=none                no AWS credentials at all: Airflow starts and shows
-#                                            the DAG, but tasks can't reach AWS or Snowflake
-#   CDEBITE_COMPOSE_OVERRIDE=docker/compose.host.yaml
-#                                            a second Compose file on top of docker/compose.yaml
-#                                            (the EC2 host keeps its data on its own volume)
+# Writes .env.airflow (Airflow secrets, made once) and .env.aws (SSO credentials, run
+# refresh-aws after aws sso login). .env.example lists the settings that change `up`.
 set -euo pipefail
 
-# The repo root. On the EC2 host there is no Git checkout: the image carries docker/ and
-# scripts/, unpacked next to each other, so the root is this script's parent folder.
+# No Git checkout on the EC2 host, so fall back to the script's parent folder.
 ROOT=$(git -C "$(dirname "$0")" rev-parse --show-toplevel 2>/dev/null || (cd "$(dirname "$0")/.." && pwd))
 cd "$ROOT"
-# Settings from .env, unless the same name is already set in this shell.
 for name in AWS_PROFILE CDEBITE_IMAGE CDEBITE_AWS_FROM_ENV CDEBITE_COMPOSE_OVERRIDE AIRFLOW_UI_PORT; do
   if [[ -z "${!name:-}" && -f "$ROOT/.env" ]]; then
     value=$(sed -n "s/^${name}=//p" "$ROOT/.env" | tail -1 | tr -d '"')
@@ -61,7 +47,7 @@ EOF
 
 write_aws_env() {
   case "${CDEBITE_AWS_FROM_ENV:-}" in
-    instance-role) rm -f .env.aws; return ;;  # the EC2 instance role signs every request instead
+    instance-role) rm -f .env.aws; return ;;
     none) rm -f .env.aws; echo "No AWS credentials (CDEBITE_AWS_FROM_ENV=none): tasks can't reach AWS or Snowflake"; return ;;
   esac
   aws sts get-caller-identity >/dev/null 2>&1 || die "No AWS session. Run: aws sso login"
@@ -91,7 +77,6 @@ case "${1:-help}" in
     ;;
   refresh-aws)
     write_aws_env
-    # Compose recreates the containers whose environment changed. Running tasks restart.
     "${COMPOSE[@]}" up --detach --wait
     ;;
   password)

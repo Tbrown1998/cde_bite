@@ -1,4 +1,3 @@
--- Each order's latest status and amounts.
 {{ current_version(
     ref('stg_supabase__orders'),
     'order_id',

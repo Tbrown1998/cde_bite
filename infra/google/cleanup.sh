@@ -1,8 +1,5 @@
 #!/usr/bin/env bash
-# Deletes every Google Cloud project named "cde-bite" or whose ID starts with "cde-bite",
-# Use it only for stray projects left by failed attempts. For the real project, run
-# `terraform destroy` in this folder: its state lives in the S3 backend.
-# Deleted projects stay recoverable for 30 days (gcloud projects undelete <id>).
+# Deletes stray "cde-bite" projects from failed attempts. Use terraform destroy for the real one.
 set -euo pipefail
 cd "$(dirname "$0")"
 

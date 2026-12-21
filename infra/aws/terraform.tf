@@ -12,15 +12,13 @@ terraform {
     }
   }
 
-  # Bucket, region and locking come from ../backend.hcl:
   # terraform init -backend-config=../backend.hcl
   backend "s3" {
     key = "aws/terraform.tfstate"
   }
 }
 
-# One provider per module, so every resource keeps its own Component tag for cost reports.
-# The tags are the same everywhere else.
+# One provider alias per module so each keeps its own Component tag.
 locals {
   tags = {
     Project     = "cdebite"

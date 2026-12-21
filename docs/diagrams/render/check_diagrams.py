@@ -1,10 +1,4 @@
-"""Fails when a diagram source changed but its pictures were not redrawn.
-
-Every Mermaid source in docs/diagrams/src has an entry in docs/diagrams/manifest.json
-with the SHA-256 of the source it was drawn from. docs/diagrams/render/render-diagrams.sh writes
-that entry when it draws the pictures. Pre-commit and CI run this check, so a README
-never shows a picture that no longer matches its source.
-"""
+"""Fails when a diagram source changed but its pictures weren't redrawn (manifest.json hashes)."""
 
 from __future__ import annotations
 

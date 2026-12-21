@@ -1,5 +1,4 @@
-# The image gets only what docker/Dockerfile copies. Everything else stays out of the
-# build context, above all secrets, virtual environments and dbt's build output.
+# Allowlist: only what the Dockerfile copies.
 *
 !pipeline/
 !airflow/dags/

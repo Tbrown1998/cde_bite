@@ -5,7 +5,6 @@
     on_schema_change='append_new_columns'
 ) }}
 
--- One row per courier shift with what it paid: base hours plus peak bonuses.
 with shifts as (
     select * from {{ ref('int_courier_shifts__current') }}
 ),
@@ -53,7 +52,7 @@ final as (
         round(datediff('second', shift_start_at, shift_end_at) / 3600 * base_hourly_rate, 2) as base_pay,
         bonus_pay,
         base_pay + bonus_pay as total_pay,
-        -- what the orders inside the shift were charged; the rest is idle or waiting time
+        -- the rest is idle time
         pay_charged_to_orders,
         total_pay - pay_charged_to_orders as pay_not_charged_to_orders,
         shift_changed_at as _changed_at

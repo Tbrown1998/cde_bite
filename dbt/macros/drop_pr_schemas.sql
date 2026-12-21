@@ -1,11 +1,6 @@
 {#-
-    Drops every schema one pull request built in CDEBITE_CI: PR_<number> and each
-    PR_<number>_<layer> (SILVER, GOLD, ELEMENTARY, TEST_FAILURES). GitHub Actions runs it
-    when the pull request closes, merged or not:
-
+    Drops PR_<n> and PR_<n>_* in CDEBITE_CI when a PR closes. ci target only.
         dbt run-operation drop_pr_schemas --args '{pr_number: 12}' --target ci
-
-    Refuses any target but ci, so it can never touch DEV or PROD.
 -#}
 {% macro drop_pr_schemas(pr_number) %}
     {%- if target.name != 'ci' -%}

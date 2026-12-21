@@ -26,7 +26,7 @@ variable "ssm_prefix" {
 # decrypt exactly these and nothing else. The values are set by hand (never in
 # Terraform, so they never reach state) and encrypted with my data key.
 variable "airflow_secrets" {
-  description = "SSM parameters the Airflow host reads: the Slack webhook for alerts, and the source credentials and sheet IDs my dlt pipelines use."
+  description = "SSM parameters the host may read."
   type        = list(string)
   default = [
     "slack/alerts_webhook_url",
@@ -39,7 +39,7 @@ variable "airflow_secrets" {
 }
 
 variable "snowflake_iam_user_arn" {
-  description = "The AWS IAM user Snowflake uses for my storage integration (DESC INTEGRATION shows it as STORAGE_AWS_IAM_USER_ARN, and infra/snowflake outputs it). Empty until the integration exists; until then only my own account can assume the role."
+  description = "Snowflake's IAM user for the storage integration. Empty until it exists (then only my account is trusted)."
   type        = string
   default     = ""
 

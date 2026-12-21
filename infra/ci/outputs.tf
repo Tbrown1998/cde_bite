@@ -1,5 +1,3 @@
-# infra/github reads these to set the Actions secrets.
-
 output "plan_role_arn" {
   value = aws_iam_role.plan.arn
 }

@@ -1,5 +1,3 @@
-# infra/snowflake reads network, storage and iam through terraform_remote_state.
-
 output "account" {
   value = module.account
 }
@@ -14,7 +12,7 @@ output "storage" {
 
 output "iam" {
   value     = module.iam
-  sensitive = true # holds the Snowflake external ID
+  sensitive = true # Snowflake external ID
 }
 
 output "host" {

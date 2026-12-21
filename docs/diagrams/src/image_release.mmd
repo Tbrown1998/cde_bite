@@ -1,5 +1,5 @@
 %% From a merged change to the image running in production.
-flowchart LR
+flowchart TB
   MERGE["Merge that changes<br/>the image"]
   BUILD["Image workflow<br/>build amd64 and arm64<br/>check each one"]
   ECR[("ECR<br/>cdebite-airflow:COMMIT")]

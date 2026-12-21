@@ -1,7 +1,24 @@
 # cde_bite
 
+<p align="center">
+  <img src="https://img.shields.io/badge/AWS-Frankfurt-FF9900?style=for-the-badge" alt="AWS">
+  <img src="https://img.shields.io/badge/Snowflake-29B5E8?style=for-the-badge&logo=snowflake&logoColor=white" alt="Snowflake">
+  <img src="https://img.shields.io/badge/dbt-FF694B?style=for-the-badge" alt="dbt">
+  <img src="https://img.shields.io/badge/Airflow-017CEE?style=for-the-badge&logo=apacheairflow&logoColor=white" alt="Airflow">
+  <img src="https://img.shields.io/badge/dlt-0F766E?style=for-the-badge" alt="dlt">
+  <img src="https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white" alt="Docker">
+  <img src="https://img.shields.io/badge/Terraform-844FBA?style=for-the-badge&logo=terraform&logoColor=white" alt="Terraform">
+  <img src="https://img.shields.io/badge/GitHub_Actions-2088FF?style=for-the-badge&logo=githubactions&logoColor=white" alt="GitHub Actions">
+  <img src="https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python">
+  <img src="https://img.shields.io/badge/Slack-4A154B?style=for-the-badge" alt="Slack">
+</p>
+
 I built the data platform for **CDEBite**, a food delivery company, as my Core Data Engineers
 capstone (Cohort 3).
+
+<p align="center"><img src="docs/diagrams/gif/hero.gif" alt="CDEBite in one picture: three sources, one nightly run on a private AWS server, answers in gold tables and a Slack message" width="100%"></p>
+
+<sub>Still picture: [PNG](docs/diagrams/png/hero.png) · Source: [hero.mmd](docs/diagrams/src/hero.mmd) · The full picture, with every connection, is in [The whole platform in one picture](#the-whole-platform-in-one-picture).</sub>
 
 Every night, with nobody touching it, it copies CDEBite's data out of the three places it
 lives, checks it, cleans it, and turns it into a set of tables that answer business questions:
@@ -96,7 +113,8 @@ Every other technical word is in the [glossary](docs/glossary.md).
 
 <sub>Still picture: [PNG](docs/diagrams/png/big_picture.png) · Source: [big_picture.mmd](docs/diagrams/src/big_picture.mmd) · How to read every diagram: [legend](docs/diagrams/README.md#how-to-read-my-diagrams)</sub>
 
-How to read it (the numbers on the arrows follow the order of a run):
+How to read it (top to bottom: sources, then my AWS account, then Snowflake and Slack; the
+numbers on the arrows follow the order of a run):
 
 - **Blue moving arrows carry data.** Grey arrows are commands and releases. Green is an alert.
 - **1, extract.** dlt, running on my Airflow server, reads each source and takes only what is
@@ -105,11 +123,11 @@ How to read it (the numbers on the arrows follow the order of a run):
   in landing is ever changed or deleted, so I can always go back to exactly what a source sent.
 - **3, load.** Snowflake copies each new file into a bronze table. Each file loads once, ever.
 - **4, transform.** dbt builds silver and gold inside Snowflake, testing as it goes.
-- **5, read.** Analysts read gold through a read-only role. They can't see raw or personal data.
+- **5, query.** Analysts query gold through a read-only role. They can't see raw or personal data.
 - **6, alert.** Every failure, and the summary of every run, goes to Slack.
-- **The orange box is my AWS account.** The dashed box inside it is my private network: nothing
-  on the internet can open a connection into it. Everything going out leaves through the NAT
-  gateway from one fixed public address, and that address is the only one Snowflake accepts
+- **The orange box is my AWS account.** The Airflow server inside it sits in my private
+  network: nothing on the internet can open a connection into it. Everything going out leaves
+  through the NAT gateway from one fixed public address, and that address is the only one Snowflake accepts
   for my pipeline's login.
 - **Parameter Store** holds the passwords for the sources, encrypted. The server reads them at
   run time and never writes them to disk.
@@ -239,7 +257,7 @@ per table.
 
 ### Silver and gold: cleaning and shaping with dbt
 
-<p align="center"><img src="docs/diagrams/gif/dbt_layers.gif" alt="Bronze to silver to gold" width="100%"></p>
+<p align="center"><img src="docs/diagrams/gif/dbt_layers.gif" alt="Bronze to silver to gold" width="80%"></p>
 
 **What it does.** [dbt](https://docs.getdbt.com/docs/introduction) turns SQL files into tables
 inside Snowflake, in dependency order, and tests them.
@@ -342,7 +360,7 @@ environment so their libraries never clash. [Docker Compose](https://docs.docker
 starts five containers from it: Postgres (Airflow's own database) and four Airflow services.
 No secret is ever inside the image.
 
-<p align="center"><img src="docs/diagrams/gif/image_release.gif" alt="How an image is built and released" width="100%"></p>
+<p align="center"><img src="docs/diagrams/gif/image_release.gif" alt="How an image is built and released" width="60%"></p>
 
 **How I built it.** [`docker/Dockerfile`](docker/README.md) on the official Airflow 3.4.1
 image. GitHub Actions builds it on every merge, for both Intel/AMD (`amd64`) and ARM (`arm64`)
@@ -375,7 +393,7 @@ release is one line in [`infra/aws/terraform.tfvars`](infra/aws/terraform.tfvars
 (`image_tag`). The server exists only while the runtime switch
 [`infra/runtime.json`](infra/runtime.json) is on, so it costs nothing between runs.
 
-<p align="center"><img src="docs/diagrams/gif/reaching_the_host.gif" alt="How I reach the server with no open port" width="100%"></p>
+<p align="center"><img src="docs/diagrams/gif/reaching_the_host.gif" alt="How I reach the server with no open port" width="50%"></p>
 
 I reach it with `bash scripts/airflow-host.sh` (status, Airflow UI through a tunnel, logs,
 backup, replace) over AWS Systems Manager: no SSH key, no open port, no public address.
@@ -408,7 +426,7 @@ changes.
 
 ### Security: who can sign in to what
 
-<p align="center"><img src="docs/diagrams/gif/sign_in_map.gif" alt="Every sign-in in the project" width="100%"></p>
+<p align="center"><img src="docs/diagrams/gif/sign_in_map.gif" alt="Every sign-in in the project" width="85%"></p>
 
 **What it does.** No password or key for my own systems exists anywhere: not in the repo, not in
 GitHub, not on the server.
@@ -591,7 +609,7 @@ I built it from the bottom up, so each layer stood on something already tested.
 14. **Releases.** Publishing the image to ECR and Docker Hub, dbt builds on every pull request.
 15. **Production.** The private Spot server, its boot script, backups, the runtime switch.
 16. **Failure tests.** The six tests above, Spot notices, the budget.
-17. **Docs and diagrams.** This page, every folder README, and 28 diagrams drawn from code.
+17. **Docs and diagrams.** This page, every folder README, and 29 diagrams drawn from code.
 18. **Slimming down.** Folding the build-time scripts away, one `pipeline/` folder, one
     Terraform root for AWS built from modules, then a fresh release run to prove nothing broke.
 

@@ -1,0 +1,67 @@
+---
+config:
+  themeVariables:
+    fontSize: 20px
+  flowchart:
+    nodeSpacing: 70
+    rankSpacing: 80
+---
+%% The headline picture at the top of the README: the whole platform in six moves.
+%% Three sources in, one nightly run on a private AWS server, answers and alerts out,
+%% all inside a frame of Terraform and GitHub Actions.
+flowchart TB
+  subgraph ALL["Every cloud piece is built from code with Terraform, and every change is checked and released by GitHub Actions"]
+    direction TB
+    subgraph SRC["Where CDEBite's data lives"]
+      direction LR
+      PG@{ icon: "logos:supabase-icon", label: "App database", pos: "b", h: 64 }
+      BS3@{ icon: "logos:aws-s3", label: "Event files", pos: "b", h: 64 }
+      GS@{ icon: "mdi:google-spreadsheet", label: "Ops sheets", pos: "b", h: 64 }
+      PG ~~~ BS3 ~~~ GS
+    end
+
+    subgraph RUN["Every night at 02:00, Airflow runs it all on a private AWS server"]
+      direction LR
+      AF@{ icon: "logos:airflow-icon", label: "Airflow starts the run", pos: "b", h: 64 }
+      DLT@{ icon: "mdi:database-export", label: "1 Copy out (dlt)", pos: "b", h: 64 }
+      LAND@{ icon: "logos:aws-s3", label: "2 Keep the raw files", pos: "b", h: 64 }
+      SF@{ icon: "logos:snowflake-icon", label: "3 Load to Snowflake", pos: "b", h: 64 }
+      DBT@{ icon: "logos:dbt-icon", label: "4 Clean and test (dbt)", pos: "b", h: 64 }
+      AF h0@--> DLT
+      DLT h1@--> LAND
+      LAND h2@--> SF
+      SF h3@--> DBT
+    end
+
+    subgraph OUT["What comes out"]
+      direction LR
+      GOLD@{ icon: "mdi:table-star", label: "5 Answers in gold tables", pos: "b", h: 64 }
+      SLACK@{ icon: "logos:slack-icon", label: "6 Slack message per run", pos: "b", h: 64 }
+      GOLD ~~~ SLACK
+    end
+
+    SRC h4@--> RUN
+    RUN h5@--> OUT
+  end
+
+  classDef data stroke:#2563eb,stroke-width:2.5px,stroke-dasharray:10\,6,animation:cdeflow 4s linear infinite
+  classDef control stroke:#64748b,stroke-width:1.75px,stroke-dasharray:10\,6,animation:cdeflow 8s linear infinite
+  classDef alert stroke:#16a34a,stroke-width:2px,stroke-dasharray:10\,6,animation:cdeflow 8s linear infinite
+  classDef access stroke:#9333ea,stroke-width:2px,stroke-dasharray:10\,6,animation:cdeflow 8s linear infinite
+  class h1,h2,h3,h4,h5 data
+  class h0 control
+  classDef src fill:#f8fafc,stroke:#64748b,stroke-width:1.5px,color:#0f172a
+  classDef aws fill:#fff7ed,stroke:#ea580c,stroke-width:1.5px,color:#0f172a
+  classDef sf fill:#ecfeff,stroke:#0891b2,stroke-width:1.5px,color:#0f172a
+  classDef gh fill:#f5f3ff,stroke:#7c3aed,stroke-width:1.5px,color:#0f172a
+  classDef ok fill:#f0fdf4,stroke:#16a34a,stroke-width:1.5px,color:#0f172a
+  classDef bad fill:#fef2f2,stroke:#dc2626,stroke-width:1.5px,color:#0f172a
+  classDef note fill:#fefce8,stroke:#ca8a04,stroke-width:1px,color:#0f172a
+  classDef plain fill:#ffffff,stroke:#94a3b8,stroke-width:1.25px,color:#0f172a
+  style GS stroke:#0f9d58
+  style DLT stroke:#2563eb
+  style GOLD stroke:#ca8a04
+  style ALL fill:#f5f3ff,stroke:#7c3aed,stroke-width:2px
+  style SRC fill:#f8fafc,stroke:#64748b,stroke-width:1.5px
+  style RUN fill:#fff7ed,stroke:#ea580c,stroke-width:2px
+  style OUT fill:#f0fdf4,stroke:#16a34a,stroke-width:1.5px

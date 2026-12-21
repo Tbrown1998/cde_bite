@@ -1,6 +1,6 @@
 %% How I reach the production host. No SSH, no open port, no public IP: the host's own
 %% SSM agent dials out to AWS, and my laptop meets it there.
-flowchart LR
+flowchart TB
   ME["My laptop<br/>aws sso login<br/>bash scripts/airflow-host.sh tunnel"]
   SSM@{ icon: "logos:aws-systems-manager", label: "AWS Systems Manager<br/>Session Manager", pos: "b", h: 40 }
   subgraph VPC["Private network"]

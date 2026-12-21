@@ -1,30 +1,28 @@
 %% The three layers inside Snowflake. dbt builds silver and gold from bronze in one run,
 %% tests every step, and only moves on when the tests pass.
-flowchart LR
+flowchart TB
   subgraph RAW["CDEBITE_RAW.BRONZE (loaded by load/)"]
-    direction TB
+    direction LR
     B1[("12 bronze tables<br/>exact copies,<br/>append only")]
   end
   subgraph SIL["CDEBITE_PROD.SILVER (tables)"]
-    direction TB
+    direction LR
     STG["12 staging models stg_*<br/>rename, cast, trim, fix codes<br/>every version kept"]
     INT["14 intermediate models int_*<br/>latest version, remove repeats,<br/>history (SCD2), courier pay"]
+    STG e2@--> INT
   end
   subgraph GOLD["CDEBITE_PROD.GOLD (star schema)"]
-    direction TB
+    direction LR
     DIM["7 dimensions dim_*<br/>date, city, users, restaurants,<br/>contracts, couriers, promotions"]
     FCT["7 facts fct_*<br/>orders, items, payments,<br/>events, deliveries, shifts, refunds<br/>(incremental merge)"]
+    DIM e5@-.->|"keys"| FCT
   end
   TESTS["Tests at every hop<br/>243 tests + contracts<br/>failing rows saved to<br/>TEST_FAILURES"]
   BI["Analysts<br/>read gold only (REPORTER)"]
 
-  B1 e1@--> STG
-  STG e2@--> INT
-  INT e3@--> DIM
-  INT e4@--> FCT
-  DIM e5@-.->|"keys"| FCT
-  FCT e6@--> BI
-  DIM e7@--> BI
+  RAW e1@--> SIL
+  SIL e3@--> GOLD
+  GOLD e6@--> BI
   TESTS e8@-.->|"stop bad data"| SIL
   TESTS e9@-.-> GOLD
 
@@ -32,7 +30,7 @@ flowchart LR
   classDef control stroke:#64748b,stroke-width:1.75px,stroke-dasharray:10\,6,animation:cdeflow 8s linear infinite
   classDef alert stroke:#16a34a,stroke-width:2px,stroke-dasharray:10\,6,animation:cdeflow 8s linear infinite
   classDef access stroke:#9333ea,stroke-width:2px,stroke-dasharray:10\,6,animation:cdeflow 8s linear infinite
-  class e1,e2,e3,e4,e6,e7 data
+  class e1,e2,e3,e6 data
   class e5,e8,e9 control
   classDef src fill:#f8fafc,stroke:#64748b,stroke-width:1.5px,color:#0f172a
   classDef aws fill:#fff7ed,stroke:#ea580c,stroke-width:1.5px,color:#0f172a

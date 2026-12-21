@@ -2,7 +2,7 @@
 
 **In one sentence:** My dbt project turns bronze into cleaned silver tables and a tested gold star schema inside Snowflake, in one run, and stops before bad data reaches gold.
 
-<p align="center"><img src="../docs/diagrams/gif/dbt_layers.gif" alt="Bronze to silver to gold" width="100%"></p>
+<p align="center"><img src="../docs/diagrams/gif/dbt_layers.gif" alt="Bronze to silver to gold" width="80%"></p>
 
 <sub>Still picture: [PNG](../docs/diagrams/png/dbt_layers.png) · Source: [dbt_layers.mmd](../docs/diagrams/src/dbt_layers.mmd) · [How to read my diagrams](../docs/diagrams/README.md#how-to-read-my-diagrams)</sub>
 

@@ -9,7 +9,7 @@ flowchart LR
   subgraph P["Production host (private EC2)"]
     P1["cdebite.service<br/>builds prod at 02:00 Lisbon<br/>AWS: the instance role"]
   end
-  subgraph G["A grader's machine"]
+  subgraph G["Anyone's machine"]
     G1["docker pull, then airflow-local.sh up<br/>Airflow and the DAG start<br/>with no build and no secrets"]
   end
 

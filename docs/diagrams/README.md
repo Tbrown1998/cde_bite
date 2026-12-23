@@ -10,7 +10,7 @@ pictures.
 docs/diagrams/
   src/<name>.mmd     a Mermaid source: what I edit
   src/<name>.svg     a hand-placed source (the two overviews)
-  png/<name>.png     still picture at 2x (submissions, slides)
+  png/<name>.png     still picture at 2x (slides, posts, sharing)
   svg/<name>.svg     vector picture; animated diagrams keep their moving arrows
   gif/<name>.gif     the moving arrows as a looping GIF (animated diagrams only)
   manifest.json      a fingerprint of each source the pictures were drawn from

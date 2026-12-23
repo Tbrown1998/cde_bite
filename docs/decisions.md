@@ -17,7 +17,7 @@ was made for this project's size: one daily batch, about 30 MB, one person, a ti
 
 | Decision | I picked | I turned down | Why |
 |---|---|---|---|
-| Extraction | dlt, inside my image | Airbyte (self-hosted or Cloud), custom scripts | One Python library instead of a second platform to host; graders can run it; data stays in my network |
+| Extraction | dlt, inside my image | Airbyte (self-hosted or Cloud), custom scripts | One Python library instead of a second platform to host; anyone can run it; data stays in my network |
 | Raw storage | An append-only landing bucket in S3, Parquet | Loading straight into Snowflake | I can always rebuild from exactly what the sources sent |
 | Loading | `COPY INTO` through a storage integration | Snowpipe, a dbt macro | Runs once a night in the DAG; Snowflake tracks every loaded file; no extra service |
 | Bad files | Skip the file, record it in `AUDIT.FILE_LOADS`, retry next run | Moving files to a quarantine folder | Landing stays untouched; one query shows what's still out |
@@ -58,7 +58,7 @@ was made for this project's size: one daily batch, about 30 MB, one person, a ti
 |---|---|---|---|
 | Terraform CI/CD | GitHub Actions: plan on PRs, apply after my approval | Atlantis, Terraform Cloud | No server to run; approval gate built into GitHub |
 | State | One S3 bucket, a key per stack, S3 native locking | DynamoDB locks | Fewer resources; supported since Terraform 1.11 |
-| Image registries | ECR (private, for the server) and Docker Hub (public, for anyone), same digest | One registry | The server pulls privately inside AWS; graders pull without an account |
+| Image registries | ECR (private, for the server) and Docker Hub (public, for anyone), same digest | One registry | The server pulls privately inside AWS; anyone can pull it without an account |
 | Python tooling | uv, ruff, sqlfluff, pre-commit, gitleaks, tflint, Checkov, hadolint | Separate linters per person | One command runs every gate, the same locally and in CI |
 | dbt version | dbt Core 1.12 | dbt v2 | v2 can't sign in to Snowflake with workload identity yet |
 | Diagrams | Mermaid text, plus two hand-placed SVG overviews, rendered to PNG, SVG and GIF by a script | Drawing tools | Diagrams change with the code, in the same pull request |

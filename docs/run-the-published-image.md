@@ -21,7 +21,7 @@ records it in `AUDIT.PIPELINE_RUNS`, so each run traces back to the exact code i
 How to read it:
 
 - One image, three places: my laptop, the production server, and anyone's machine pulling it from Docker Hub.
-- The image never changes; only where its AWS access comes from does: my SSO session on the laptop, the instance role on the server, and nothing at all on a grader's machine (Airflow and the DAG still start).
+- The image never changes; only where its AWS access comes from does: my SSO session on the laptop, the instance role on the server, and nothing at all on anyone else's machine (Airflow and the DAG still start).
 
 Needs Docker with Compose v2, Git, Bash and Python 3 (the helper script uses it to generate
 Airflow's secrets), nothing else. About 3 GB to download the first time.

@@ -30,7 +30,7 @@ off.
 
 Quick links: [the whole platform in one picture](#the-whole-platform-in-one-picture) ·
 [proof it runs](#proof-it-runs) · [map of the repo](#map-of-the-repo) ·
-[data catalog](#data-catalog-every-database-schema-and-table) · [run it and test it](#run-it-and-test-it-for-graders) ·
+[data catalog](#data-catalog-every-database-schema-and-table) · [run it and test it](#run-it-and-test-it) ·
 [when something breaks](#when-something-breaks)
 
 This page is the whole project in one place. It is written so that someone who has never
@@ -68,7 +68,7 @@ words, how I built it, how it connects to the others, and which folder to open f
 9. [How I proved it works: failure tests](#how-i-proved-it-works-failure-tests)
 10. [Key decisions](#key-decisions)
 11. [How I built it, in order](#how-i-built-it-in-order)
-12. [Run it and test it (for graders)](#run-it-and-test-it-for-graders)
+12. [Run it and test it](#run-it-and-test-it)
 13. [When something breaks](#when-something-breaks)
 14. [Scaling and further reading](#scaling-and-further-reading)
 
@@ -778,7 +778,7 @@ The choices that shaped the platform. Every other one, with what I compared it w
 
 | Decision | I picked | I turned down | Why |
 |---|---|---|---|
-| Extraction | dlt, inside my image | Airbyte (self-hosted or Cloud) | One Python library instead of a second platform to host; graders can run it; data stays in my network |
+| Extraction | dlt, inside my image | Airbyte (self-hosted or Cloud) | One Python library instead of a second platform to host; anyone can run it; data stays in my network |
 | Production compute | One private Spot EC2 server in an Auto Scaling group of one | ECS Fargate, EKS, MWAA | Cheapest way to run one nightly batch; same Compose setup as my laptop; replaces itself |
 | Warehouse | Snowflake, X-Small, Frankfurt | Redshift, Databricks | Per-second billing that sleeps when idle; workload identity, so no passwords |
 | Processing | SQL in Snowflake with dbt | Spark | 30 MB of data; Spark would add a cluster for nothing |
@@ -819,7 +819,7 @@ I built it from the bottom up, so each layer stood on something already tested.
 18. **Slimming down.** Folding the build-time scripts away, one `pipeline/` folder, one
     Terraform root for AWS built from modules, then a fresh release run to prove nothing broke.
 
-## Run it and test it (for graders)
+## Run it and test it
 
 There are three ways in, from five minutes with nothing but Docker to a full rebuild in a
 new set of cloud accounts. Each one says what it needs, the exact commands, and what to look for.

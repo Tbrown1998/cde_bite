@@ -3,7 +3,7 @@
 // pictures where every box sits exactly where I put it). In an SVG source,
 // <icon name="logos:aws-ec2" x="10" y="20" size="48"/> is swapped for that icon.
 //   svg/<name>.svg  vector, keeps the moving arrows (CSS animation)
-//   png/<name>.png  still picture at 2x, for slides and submission
+//   png/<name>.png  still picture at 2x, for slides and sharing
 //   gif/<name>.gif  the moving arrows as a looping GIF (only for diagrams with animated edges)
 // and records a SHA-256 of each source in manifest.json, so docs/diagrams/render/check_diagrams.py
 // can tell when a source changed without its pictures being redrawn.

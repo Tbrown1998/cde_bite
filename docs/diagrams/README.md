@@ -1,11 +1,15 @@
 # Diagrams
 
-Every picture in this repo is drawn from a text file, never by hand. The text is
-[Mermaid](https://mermaid.js.org/), and one script turns each file into three pictures.
+Every picture in this repo is drawn from a text file. Most are
+[Mermaid](https://mermaid.js.org/), laid out automatically. The two overview pictures
+(`hero` and `big_picture`) are SVG files where I place every box myself, because Mermaid's
+layout can't fit that much detail into one 16:9 page. One script turns each file into three
+pictures.
 
 ```text
 docs/diagrams/
-  src/<name>.mmd     the source: what I edit
+  src/<name>.mmd     a Mermaid source: what I edit
+  src/<name>.svg     a hand-placed source (the two overviews)
   png/<name>.png     still picture at 2x (submissions, slides)
   svg/<name>.svg     vector picture; animated diagrams keep their moving arrows
   gif/<name>.gif     the moving arrows as a looping GIF (animated diagrams only)
@@ -41,8 +45,8 @@ Numbers on arrows give the order things happen in.
 
 | Diagram | Shows | Used in |
 |---|---|---|
-| [hero](gif/hero.gif) | The headline picture: six moves from sources to Slack | Root README (top) |
-| [big_picture](gif/big_picture.gif) | The whole platform on one page | Root README, deck |
+| [hero](gif/hero.gif) | Dev on my laptop, CI in GitHub Actions, production in AWS and Snowflake | Root README (top) |
+| [big_picture](gif/big_picture.gif) | Production on one page: every AWS piece, Snowflake, Slack | Root README, deck |
 | [daily_run](gif/daily_run.gif) | One nightly run, step by step | Root README |
 | [where_it_runs](png/where_it_runs.png) | The same image on my laptop, the server, any machine | Root README, run-the-published-image |
 | [troubleshooting_map](png/troubleshooting_map.png) | From a symptom to the layer to check | Root README, troubleshooting |
@@ -74,7 +78,9 @@ Numbers on arrows give the order things happen in.
 ## Changing a diagram
 
 1. Edit `src/<name>.mmd`. [Mermaid Live](https://mermaid.live/) previews it in the browser
-   (without the logos, which only the renderer loads).
+   (without the logos, which only the renderer loads). For `hero` and `big_picture`, edit
+   `src/<name>.svg`: every box, text and arrow has fixed coordinates on a 1600 x 900 page, and
+   `<icon name="logos:aws-s3" x="10" y="20" size="48"/>` places a logo.
 2. Redraw it:
 
    ```bash
@@ -86,7 +92,7 @@ Numbers on arrows give the order things happen in.
 3. Commit the source and its pictures together. Pre-commit (and CI) run
    `docs/diagrams/render/check_diagrams.py`, which fails if a source changed but its pictures didn't.
 
-A new diagram is a new `.mmd` file; the renderer picks it up by itself.
+A new diagram is a new `.mmd` (or `.svg`) file; the renderer picks it up by itself.
 
 ### How the renderer works
 
@@ -95,7 +101,8 @@ runs `render/render.mjs` in it, so the only thing my machine needs is Docker:
 
 1. Load Mermaid and two logo packs ([Iconify](https://icon-sets.iconify.design/) `logos` and
    `mdi`) into a headless browser, with the shared look from `render/theme.json`.
-2. Draw each changed source to SVG, then screenshot it as a PNG at twice the size.
+2. Draw each changed Mermaid source to SVG (an SVG source only gets its `<icon>` tags swapped
+   for the logos), then screenshot it as a PNG at twice the size.
 3. For a diagram with moving arrows (any `animation:` in its source): freeze the animation,
    step it 16 times, 50 ms apart, screenshot each step and join them into a GIF that loops
    without a jump. Frames after the first keep only the pixels that changed, so the GIF stays

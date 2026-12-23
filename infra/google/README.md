@@ -2,9 +2,7 @@
 
 **In one sentence:** The Google Cloud side of my Sheets source: a small project with the Sheets and Drive APIs switched on, and one service account that can read only the four sheets shared with it.
 
-<p align="center"><img src="../../docs/diagrams/gif/extraction.gif" alt="How each source is extracted into landing" width="100%"></p>
-
-<sub>Still picture: [PNG](../../docs/diagrams/png/extraction.png) · Source: [extraction.mmd](../../docs/diagrams/src/extraction.mmd) · [How to read my diagrams](../../docs/diagrams/README.md#how-to-read-my-diagrams)</sub>
+<p align="center"><img src="../../docs/diagrams/gif/extraction.gif" alt="How each source is extracted into landing" width="90%"></p>
 
 How to read it:
 

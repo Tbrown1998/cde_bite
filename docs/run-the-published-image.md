@@ -18,8 +18,6 @@ records it in `AUDIT.PIPELINE_RUNS`, so each run traces back to the exact code i
 
 <p align="center"><img src="diagrams/png/where_it_runs.png" alt="The same image runs on my laptop, on the production host, and on any other machine" width="100%"></p>
 
-<sub>Still picture: [PNG](diagrams/png/where_it_runs.png) · Source: [where_it_runs.mmd](diagrams/src/where_it_runs.mmd) · [How to read my diagrams](diagrams/README.md#how-to-read-my-diagrams)</sub>
-
 How to read it:
 
 - One image, three places: my laptop, the production server, and anyone's machine pulling it from Docker Hub.

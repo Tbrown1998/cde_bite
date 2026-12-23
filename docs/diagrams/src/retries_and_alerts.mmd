@@ -1,6 +1,6 @@
 %% What happens when a task fails. Retries first; only when they run out does Slack hear
 %% about it. The run summary always goes out, green or red.
-flowchart LR
+flowchart TB
   T["A task fails"]
   R{"Retries left?"}
   WAIT["wait and try again<br/>extract and load: 2 retries,<br/>2 then 4 minutes apart<br/>dbt model or test: 1 retry"]

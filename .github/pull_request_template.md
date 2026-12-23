@@ -9,4 +9,4 @@
 ## How I tested it
 
 - [ ] `uv run pre-commit run --all-files` passes
-- [ ] The matching check in `scripts/` passes (if this PR changes what it checks)
+- [ ] `uv run pytest` passes (if this PR changes `pipeline/`)

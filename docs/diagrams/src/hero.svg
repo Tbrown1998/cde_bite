@@ -1,0 +1,146 @@
+<!-- The headline picture at the top of the README: the three places this platform lives, dev on my laptop, CI in GitHub Actions and production in AWS and Snowflake, placed by hand. Icon tags are filled in by render.mjs. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900">
+  <style>
+    @keyframes cdeflow { from { stroke-dashoffset: 160; } to { stroke-dashoffset: 0; } }
+    text { font-family: Liberation Sans, Arial, Helvetica, sans-serif; fill: #0f172a; }
+    .t-title { font-size: 28px; font-weight: bold; }
+    .t-sub { font-size: 16px; fill: #475569; }
+    .t-box { font-size: 17px; font-weight: bold; }
+    .t-name { font-size: 17.5px; font-weight: bold; }
+    .t-note { font-size: 15px; fill: #334155; }
+    .t-edge { font-size: 14.5px; font-weight: bold; }
+    .t-chip { font-size: 14px; font-weight: bold; }
+    .data { stroke: #2563eb; stroke-width: 3; fill: none; stroke-dasharray: 10 6; animation: cdeflow 4s linear infinite; }
+    .control { stroke: #64748b; stroke-width: 2.2; fill: none; stroke-dasharray: 10 6; animation: cdeflow 8s linear infinite; }
+    .access { stroke: #9333ea; stroke-width: 2.4; fill: none; stroke-dasharray: 10 6; animation: cdeflow 8s linear infinite; }
+    .alert { stroke: #16a34a; stroke-width: 2.6; fill: none; stroke-dasharray: 10 6; animation: cdeflow 8s linear infinite; }
+    .link { stroke: #94a3b8; stroke-width: 2; fill: none; }
+  </style>
+  <defs>
+    <marker id="arrow-data" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563eb"/></marker>
+    <marker id="arrow-control" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#64748b"/></marker>
+    <marker id="arrow-access" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#9333ea"/></marker>
+    <marker id="arrow-alert" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#16a34a"/></marker>
+    <filter id="shadow" x="-5%" y="-5%" width="110%" height="120%"><feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0f172a" flood-opacity="0.10"/></filter>
+  </defs>
+  <rect width="1600" height="900" fill="#ffffff"/>
+  <text x="30" y="50" class="t-title" text-anchor="start">CDEBite data platform: from my laptop to production</text>
+  <text x="30" y="80" class="t-sub" text-anchor="start">Every change is tried on my laptop, checked by CI and approved by me before it reaches production. Production runs by itself every night.</text>
+  <!-- DEV -->
+  <rect x="30" y="130" width="470" height="740" rx="18" fill="#f8fafc" stroke="#64748b" stroke-width="2.5"/>
+  <icon name="mdi:laptop" x="50" y="146" size="44" color="#334155"/>
+  <text x="106" y="170" class="t-box" text-anchor="start">DEV: my laptop</text>
+  <text x="106" y="192" class="t-note" text-anchor="start">where I build and try everything first</text>
+  <rect x="48" y="218" width="434" height="92" rx="12" fill="#ffffff" stroke="#64748b" stroke-width="1.2" filter="url(#shadow)"/>
+  <icon name="logos:python" x="62" y="238" size="52"/>
+  <text x="130" y="248" class="t-name" text-anchor="start">Python 3.12 + uv</text>
+  <text x="130" y="270" class="t-note" text-anchor="start">dlt pipelines and the bronze loader,</text>
+  <text x="130" y="288" class="t-note" text-anchor="start">tested with pytest</text>
+  <rect x="48" y="324" width="434" height="92" rx="12" fill="#ffffff" stroke="#64748b" stroke-width="1.2" filter="url(#shadow)"/>
+  <icon name="logos:docker-icon" x="62" y="344" size="52"/>
+  <text x="130" y="354" class="t-name" text-anchor="start">Airflow in Docker Compose</text>
+  <text x="130" y="376" class="t-note" text-anchor="start">the same image production runs,</text>
+  <text x="130" y="394" class="t-note" text-anchor="start">with its own Postgres</text>
+  <rect x="48" y="430" width="434" height="92" rx="12" fill="#ffffff" stroke="#64748b" stroke-width="1.2" filter="url(#shadow)"/>
+  <icon name="logos:dbt-icon" x="62" y="450" size="52"/>
+  <text x="130" y="460" class="t-name" text-anchor="start">dbt into CDEBITE_DEV</text>
+  <text x="130" y="482" class="t-note" text-anchor="start">my own schema, DBT_TOSIN,</text>
+  <text x="130" y="500" class="t-note" text-anchor="start">never touches production</text>
+  <rect x="48" y="536" width="434" height="92" rx="12" fill="#ffffff" stroke="#64748b" stroke-width="1.2" filter="url(#shadow)"/>
+  <icon name="mdi:check-decagram" x="62" y="556" size="52" color="#16a34a"/>
+  <text x="130" y="566" class="t-name" text-anchor="start">pre-commit before every commit</text>
+  <text x="130" y="588" class="t-note" text-anchor="start">ruff, sqlfluff, shellcheck, tflint,</text>
+  <text x="130" y="606" class="t-note" text-anchor="start">Checkov, hadolint, gitleaks</text>
+  <rect x="48" y="642" width="434" height="92" rx="12" fill="#ffffff" stroke="#64748b" stroke-width="1.2" filter="url(#shadow)"/>
+  <icon name="logos:terraform-icon" x="62" y="662" size="52"/>
+  <text x="130" y="672" class="t-name" text-anchor="start">Terraform I apply by hand</text>
+  <text x="130" y="694" class="t-note" text-anchor="start">bootstrap, ci, github, google:</text>
+  <text x="130" y="712" class="t-note" text-anchor="start">the roots CI is not allowed to touch</text>
+  <rect x="48" y="748" width="434" height="92" rx="12" fill="#ffffff" stroke="#64748b" stroke-width="1.2" filter="url(#shadow)"/>
+  <icon name="logos:aws" x="62" y="768" size="52"/>
+  <text x="130" y="778" class="t-name" text-anchor="start">aws sso login</text>
+  <text x="130" y="800" class="t-note" text-anchor="start">short sessions,</text>
+  <text x="130" y="818" class="t-note" text-anchor="start">no stored keys on the laptop</text>
+  <!-- CI -->
+  <rect x="565" y="130" width="470" height="740" rx="18" fill="#f5f3ff" stroke="#7c3aed" stroke-width="2.5"/>
+  <icon name="logos:github-actions" x="585" y="146" size="44"/>
+  <text x="641" y="170" class="t-box" text-anchor="start">CI: GitHub Actions</text>
+  <text x="641" y="192" class="t-note" text-anchor="start">on every pull request, and after every merge</text>
+  <rect x="583" y="218" width="434" height="92" rx="12" fill="#ffffff" stroke="#7c3aed" stroke-width="1.2" filter="url(#shadow)"/>
+  <icon name="mdi:check-decagram" x="597" y="238" size="52" color="#7c3aed"/>
+  <text x="665" y="248" class="t-name" text-anchor="start">Quality gates</text>
+  <text x="665" y="270" class="t-note" text-anchor="start">every pre-commit hook on every file,</text>
+  <text x="665" y="288" class="t-note" text-anchor="start">pytest, dbt parse, secret scan</text>
+  <rect x="583" y="324" width="434" height="92" rx="12" fill="#ffffff" stroke="#7c3aed" stroke-width="1.2" filter="url(#shadow)"/>
+  <icon name="logos:dbt-icon" x="597" y="344" size="52"/>
+  <text x="665" y="354" class="t-name" text-anchor="start">dbt build for the PR</text>
+  <text x="665" y="376" class="t-note" text-anchor="start">only what changed, into</text>
+  <text x="665" y="394" class="t-note" text-anchor="start">CDEBITE_CI.PR_n, dropped after</text>
+  <rect x="583" y="430" width="434" height="92" rx="12" fill="#ffffff" stroke="#7c3aed" stroke-width="1.2" filter="url(#shadow)"/>
+  <icon name="logos:terraform-icon" x="597" y="450" size="52"/>
+  <text x="665" y="460" class="t-name" text-anchor="start">Terraform plan, then apply</text>
+  <text x="665" y="482" class="t-note" text-anchor="start">plan posted on the PR, apply only</text>
+  <text x="665" y="500" class="t-note" text-anchor="start">after my approval in production</text>
+  <rect x="583" y="536" width="434" height="92" rx="12" fill="#ffffff" stroke="#7c3aed" stroke-width="1.2" filter="url(#shadow)"/>
+  <icon name="logos:docker-icon" x="597" y="556" size="52"/>
+  <text x="665" y="566" class="t-name" text-anchor="start">Image for amd64 + arm64</text>
+  <text x="665" y="588" class="t-note" text-anchor="start">checked, then pushed to ECR and</text>
+  <text x="665" y="606" class="t-note" text-anchor="start">Docker Hub with one digest</text>
+  <rect x="583" y="642" width="434" height="92" rx="12" fill="#ffffff" stroke="#7c3aed" stroke-width="1.2" filter="url(#shadow)"/>
+  <icon name="mdi:shield-lock" x="597" y="662" size="52" color="#9333ea"/>
+  <text x="665" y="672" class="t-name" text-anchor="start">Signs in with OIDC</text>
+  <text x="665" y="694" class="t-note" text-anchor="start">to AWS and Snowflake,</text>
+  <text x="665" y="712" class="t-note" text-anchor="start">no stored keys anywhere</text>
+  <rect x="583" y="748" width="434" height="92" rx="12" fill="#ffffff" stroke="#7c3aed" stroke-width="1.2" filter="url(#shadow)"/>
+  <icon name="mdi:calendar-sync" x="597" y="768" size="52" color="#64748b"/>
+  <text x="665" y="778" class="t-name" text-anchor="start">Drift check every Monday</text>
+  <text x="665" y="800" class="t-note" text-anchor="start">plans main and fails if AWS</text>
+  <text x="665" y="818" class="t-note" text-anchor="start">no longer matches the code</text>
+  <!-- PROD -->
+  <rect x="1100" y="130" width="470" height="740" rx="18" fill="#fff7ed" stroke="#ea580c" stroke-width="2.5"/>
+  <icon name="logos:aws" x="1120" y="146" size="44"/>
+  <text x="1176" y="170" class="t-box" text-anchor="start">PROD: AWS Frankfurt + Snowflake</text>
+  <text x="1176" y="192" class="t-note" text-anchor="start">runs by itself every night at 02:00</text>
+  <rect x="1118" y="218" width="434" height="92" rx="12" fill="#ffffff" stroke="#ea580c" stroke-width="1.2" filter="url(#shadow)"/>
+  <icon name="logos:aws-ec2" x="1132" y="238" size="52"/>
+  <text x="1200" y="248" class="t-name" text-anchor="start">Spot EC2 in a private subnet</text>
+  <text x="1200" y="270" class="t-note" text-anchor="start">no public IP, no open port,</text>
+  <text x="1200" y="288" class="t-note" text-anchor="start">traffic out through one fixed IP</text>
+  <rect x="1118" y="324" width="434" height="92" rx="12" fill="#ffffff" stroke="#ea580c" stroke-width="1.2" filter="url(#shadow)"/>
+  <icon name="logos:airflow-icon" x="1132" y="344" size="52"/>
+  <text x="1200" y="354" class="t-name" text-anchor="start">Airflow runs the night</text>
+  <text x="1200" y="376" class="t-note" text-anchor="start">12 tables, one task each,</text>
+  <text x="1200" y="394" class="t-note" text-anchor="start">with branching and retries</text>
+  <rect x="1118" y="430" width="434" height="92" rx="12" fill="#ffffff" stroke="#ea580c" stroke-width="1.2" filter="url(#shadow)"/>
+  <icon name="logos:aws-s3" x="1132" y="450" size="52"/>
+  <text x="1200" y="460" class="t-name" text-anchor="start">Landing bucket</text>
+  <text x="1200" y="482" class="t-note" text-anchor="start">raw Parquet files,</text>
+  <text x="1200" y="500" class="t-note" text-anchor="start">never changed</text>
+  <rect x="1118" y="536" width="434" height="92" rx="12" fill="#ffffff" stroke="#ea580c" stroke-width="1.2" filter="url(#shadow)"/>
+  <icon name="logos:snowflake-icon" x="1132" y="556" size="52"/>
+  <text x="1200" y="566" class="t-name" text-anchor="start">Snowflake: bronze, silver, gold</text>
+  <text x="1200" y="588" class="t-note" text-anchor="start">a star schema with 7 facts</text>
+  <text x="1200" y="606" class="t-note" text-anchor="start">and 7 dimensions, 243 tests</text>
+  <rect x="1118" y="642" width="434" height="92" rx="12" fill="#ffffff" stroke="#ea580c" stroke-width="1.2" filter="url(#shadow)"/>
+  <icon name="logos:slack-icon" x="1132" y="662" size="52"/>
+  <text x="1200" y="672" class="t-name" text-anchor="start">Slack</text>
+  <text x="1200" y="694" class="t-note" text-anchor="start">a green or red message</text>
+  <text x="1200" y="712" class="t-note" text-anchor="start">after every run</text>
+  <rect x="1118" y="748" width="434" height="92" rx="12" fill="#ffffff" stroke="#ea580c" stroke-width="1.2" filter="url(#shadow)"/>
+  <icon name="mdi:power" x="1132" y="768" size="52" color="#ea580c"/>
+  <text x="1200" y="778" class="t-name" text-anchor="start">Switched off between runs</text>
+  <text x="1200" y="800" class="t-note" text-anchor="start">about 6 USD a month when off,</text>
+  <text x="1200" y="818" class="t-note" text-anchor="start">15 USD budget with alerts</text>
+  <path d="M1118,264 C1102,294 1102,340 1116,370" class="data" marker-end="url(#arrow-data)"/>
+  <path d="M1118,370 C1102,400 1102,446 1116,476" class="data" marker-end="url(#arrow-data)"/>
+  <path d="M1118,476 C1102,506 1102,552 1116,582" class="data" marker-end="url(#arrow-data)"/>
+  <path d="M1118,582 C1102,612 1102,658 1116,688" class="alert" marker-end="url(#arrow-alert)"/>
+  <!-- Between environments -->
+  <path d="M502,500 H563" class="control" marker-end="url(#arrow-control)"/>
+  <text x="532" y="530" class="t-edge" text-anchor="middle" style="fill:#64748b">pull</text>
+  <text x="532" y="548" class="t-edge" text-anchor="middle" style="fill:#64748b">request</text>
+  <path d="M1037,500 H1098" class="control" marker-end="url(#arrow-control)"/>
+  <text x="1067" y="530" class="t-edge" text-anchor="middle" style="fill:#64748b">merge</text>
+  <text x="1067" y="548" class="t-edge" text-anchor="middle" style="fill:#64748b">+ my</text>
+  <text x="1067" y="566" class="t-edge" text-anchor="middle" style="fill:#64748b">approval</text>
+</svg>

@@ -4,11 +4,7 @@
 
 <p align="center"><img src="../../docs/diagrams/png/snowflake_layout.png" alt="Databases, roles, users and the warehouse" width="100%"></p>
 
-<sub>Still picture: [PNG](../../docs/diagrams/png/snowflake_layout.png) · Source: [snowflake_layout.mmd](../../docs/diagrams/src/snowflake_layout.mmd) · [How to read my diagrams](../../docs/diagrams/README.md#how-to-read-my-diagrams)</sub>
-
-<p align="center"><img src="../../docs/diagrams/gif/allowlists.gif" alt="Snowflake accepts my pipeline only from my fixed IP" width="100%"></p>
-
-<sub>Still picture: [PNG](../../docs/diagrams/png/allowlists.png) · Source: [allowlists.mmd](../../docs/diagrams/src/allowlists.mmd) · [How to read my diagrams](../../docs/diagrams/README.md#how-to-read-my-diagrams)</sub>
+<p align="center"><img src="../../docs/diagrams/gif/allowlists.gif" alt="Snowflake accepts my pipeline only from my fixed IP" width="80%"></p>
 
 How to read it:
 

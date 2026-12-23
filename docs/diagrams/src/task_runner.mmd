@@ -1,6 +1,6 @@
 %% How one Airflow task runs a piece of the pipeline. Airflow never imports dlt, the
 %% Snowflake connector or dbt: it starts them as separate programs and reads one JSON line.
-flowchart LR
+flowchart TB
   subgraph AF["Airflow's own Python (Airflow + Cosmos only)"]
     TASK["Task, for example<br/>supabase.orders.extract<br/>(Airflow sets its timeout<br/>and 2 retries)"]
     RUN["orchestration/runner.py<br/>builds the command,<br/>reads the JSON result"]

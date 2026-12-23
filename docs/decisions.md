@@ -61,4 +61,4 @@ was made for this project's size: one daily batch, about 30 MB, one person, a ti
 | Image registries | ECR (private, for the server) and Docker Hub (public, for anyone), same digest | One registry | The server pulls privately inside AWS; graders pull without an account |
 | Python tooling | uv, ruff, sqlfluff, pre-commit, gitleaks, tflint, Checkov, hadolint | Separate linters per person | One command runs every gate, the same locally and in CI |
 | dbt version | dbt Core 1.12 | dbt v2 | v2 can't sign in to Snowflake with workload identity yet |
-| Diagrams | Mermaid text rendered to PNG, SVG and GIF by a script | Hand-drawn diagrams | Diagrams change with the code, in the same pull request |
+| Diagrams | Mermaid text, plus two hand-placed SVG overviews, rendered to PNG, SVG and GIF by a script | Drawing tools | Diagrams change with the code, in the same pull request |

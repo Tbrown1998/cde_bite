@@ -4,8 +4,6 @@
 
 <p align="center"><img src="../../../docs/diagrams/gif/private_network.gif" alt="VPC, subnets, NAT, fixed IP, no way in" width="100%"></p>
 
-<sub>Still picture: [PNG](../../../docs/diagrams/png/private_network.png) · Source: [private_network.mmd](../../../docs/diagrams/src/private_network.mmd) · [How to read my diagrams](../../../docs/diagrams/README.md#how-to-read-my-diagrams)</sub>
-
 How to read it:
 
 - Orange box: the VPC. Dashed boxes: the two private subnets.

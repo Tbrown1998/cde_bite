@@ -19,9 +19,9 @@ locals {
   launch_tags = merge(data.aws_default_tags.this.tags, { Name = var.name })
 }
 
-# Fail at plan time if the release isn't in ECR.
+# When the host is on, fail at plan time if the release isn't in ECR.
 data "aws_ecr_image" "release" {
-  count = var.image_tag != "" ? 1 : 0
+  count = local.host_count
 
   repository_name = local.ecr_repository
   image_tag       = var.image_tag

@@ -2,9 +2,7 @@
 
 **In one sentence:** The one stack I apply by hand, once, before anything else: the encrypted S3 bucket that holds every other stack's Terraform state, and its KMS key.
 
-<p align="center"><img src="../../docs/diagrams/png/terraform_stacks.png" alt="Every Terraform stack and which one reads which" width="100%"></p>
-
-<sub>Still picture: [PNG](../../docs/diagrams/png/terraform_stacks.png) · Source: [terraform_stacks.mmd](../../docs/diagrams/src/terraform_stacks.mmd) · [How to read my diagrams](../../docs/diagrams/README.md#how-to-read-my-diagrams)</sub>
+<p align="center"><img src="../../docs/diagrams/png/terraform_stacks.png" alt="Every Terraform stack and which one reads which" width="80%"></p>
 
 How to read it:
 

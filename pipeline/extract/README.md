@@ -2,13 +2,9 @@
 
 **In one sentence:** My dlt pipelines copy whatever is new in each source into my landing bucket as Parquet files, and never change or delete a file once it's there.
 
-<p align="center"><img src="../../docs/diagrams/gif/extraction.gif" alt="How dlt reads each source and writes landing" width="100%"></p>
-
-<sub>Still picture: [PNG](../../docs/diagrams/png/extraction.png) · Source: [extraction.mmd](../../docs/diagrams/src/extraction.mmd) · [How to read my diagrams](../../docs/diagrams/README.md#how-to-read-my-diagrams)</sub>
+<p align="center"><img src="../../docs/diagrams/gif/extraction.gif" alt="How dlt reads each source and writes landing" width="90%"></p>
 
 <p align="center"><img src="../../docs/diagrams/png/landing_layout.png" alt="Inside the landing bucket" width="100%"></p>
-
-<sub>Still picture: [PNG](../../docs/diagrams/png/landing_layout.png) · Source: [landing_layout.mmd](../../docs/diagrams/src/landing_layout.mmd) · [How to read my diagrams](../../docs/diagrams/README.md#how-to-read-my-diagrams)</sub>
 
 How to read it:
 

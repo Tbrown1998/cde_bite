@@ -1,10 +1,10 @@
 %% The life of the production host, from switch-on to replacement. The data volume is
 %% what survives; the instance itself is disposable.
-flowchart LR
+flowchart TB
   ON["runtime.json on +<br/>image_tag set<br/>(merged PR, CI applies)"]
   ASG["Auto Scaling group<br/>desired = 1<br/>Spot: m7g, m6g or m8g.large"]
   subgraph BOOT["cdebite.service on every boot"]
-    direction TB
+    direction LR
     B1["1 install Docker,<br/>Compose (checksum), swap"]
     B2["2 find the data volume,<br/>wait for the old host<br/>to let go, attach"]
     B3["3 mount /data<br/>(format only if blank)"]

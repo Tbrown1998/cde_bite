@@ -18,8 +18,6 @@ Words like role, OIDC and KMS are in the [glossary](glossary.md).
 
 <img src="diagrams/gif/sign_in_map.gif" alt="Every sign-in, none with a stored key" width="85%">
 
-<sub>Source: [sign_in_map.mmd](diagrams/src/sign_in_map.mmd)</sub>
-
 | Who | Signs in to AWS with | Signs in to Snowflake as | Stored secret? |
 |---|---|---|---|
 | Me, on my laptop | AWS Identity Center (`aws sso login`), `AdministratorAccess`, 4 hour session | `LAPTOP_ADMIN` (workload identity on my SSO role) | None |
@@ -38,8 +36,6 @@ nothing to rotate. ([Snowflake docs](https://docs.snowflake.com/en/user-guide/wo
 ## AWS roles
 
 <img src="diagrams/png/aws_roles.png" alt="Every AWS role and who may use it" width="100%">
-
-<sub>Source: [aws_roles.mmd](diagrams/src/aws_roles.mmd)</sub>
 
 | Role | Can | Can't |
 |---|---|---|

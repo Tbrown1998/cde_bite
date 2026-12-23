@@ -1,6 +1,6 @@
 %% Every root folder under infra/ has its own state file. infra/aws builds everything in AWS
 %% from five modules; arrows show which part reads another's outputs.
-flowchart LR
+flowchart TB
   BOOT["bootstrap<br/>state bucket + key<br/>(laptop, once)"]
   GH["github<br/>repo settings, ruleset,<br/>environments (laptop)"]
   GOO["google<br/>project, Sheets API,<br/>service account (laptop)"]

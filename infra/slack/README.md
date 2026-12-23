@@ -2,9 +2,7 @@
 
 **In one sentence:** The Slack app my pipeline posts through, written as an app manifest so I can recreate it in a minute.
 
-<p align="center"><img src="../../docs/diagrams/gif/retries_and_alerts.gif" alt="What happens when a task fails, and what reaches Slack" width="100%"></p>
-
-<sub>Still picture: [PNG](../../docs/diagrams/png/retries_and_alerts.png) · Source: [retries_and_alerts.mmd](../../docs/diagrams/src/retries_and_alerts.mmd) · [How to read my diagrams](../../docs/diagrams/README.md#how-to-read-my-diagrams)</sub>
+<p align="center"><img src="../../docs/diagrams/gif/retries_and_alerts.gif" alt="What happens when a task fails, and what reaches Slack" width="95%"></p>
 
 How to read it:
 

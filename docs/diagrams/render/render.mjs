@@ -1,4 +1,7 @@
-// Renders every Mermaid source in docs/diagrams/src into three pictures:
+// Renders every source in docs/diagrams/src into three pictures. A source is either Mermaid
+// (<name>.mmd, laid out automatically) or a hand-placed SVG (<name>.svg, for the overview
+// pictures where every box sits exactly where I put it). In an SVG source,
+// <icon name="logos:aws-ec2" x="10" y="20" size="48"/> is swapped for that icon.
 //   svg/<name>.svg  vector, keeps the moving arrows (CSS animation)
 //   png/<name>.png  still picture at 2x, for slides and submission
 //   gif/<name>.gif  the moving arrows as a looping GIF (only for diagrams with animated edges)
@@ -55,8 +58,8 @@ const stale = manifest._renderer !== renderer;
 const isAnimated = (text) => /animation\s*:/.test(text);
 
 const sources = readdirSync(srcDir)
-  .filter((f) => f.endsWith(".mmd"))
-  .map((f) => ({ name: f.slice(0, -4), text: readFileSync(join(srcDir, f), "utf8") }))
+  .filter((f) => f.endsWith(".mmd") || f.endsWith(".svg"))
+  .map((f) => ({ name: f.slice(0, -4), kind: f.slice(-3), text: readFileSync(join(srcDir, f), "utf8") }))
   .filter(({ name, text }) => {
     if (only.length) return only.includes(name);
     if (renderAll || stale) return true;
@@ -92,11 +95,31 @@ await page.evaluate(
   },
 );
 
+const iconPacks = {
+  logos: require("@iconify-json/logos/icons.json"),
+  mdi: require("@iconify-json/mdi/icons.json"),
+};
+const attr = (tag, key) => (tag.match(new RegExp(`\\b${key}="([^"]*)"`)) || [])[1];
+// Swaps each <icon .../> in a hand-placed SVG for the icon's own drawing, scaled to fit
+// a size x size square at x, y.
+function inlineIcons(text) {
+  return text.replace(/<icon\s+name="[^>]*\/>/g, (tag) => {
+    const [pack, icon] = attr(tag, "name").split(":");
+    const set = iconPacks[pack];
+    const data = set?.icons[icon];
+    if (!data) throw new Error(`unknown icon ${pack}:${icon}`);
+    const w = data.width ?? set.width ?? 24;
+    const h = data.height ?? set.height ?? 24;
+    const fill = attr(tag, "color") ? ` color="${attr(tag, "color")}"` : "";
+    return `<svg x="${attr(tag, "x")}" y="${attr(tag, "y")}" width="${attr(tag, "size")}" height="${attr(tag, "size")}" viewBox="0 0 ${w} ${h}"${fill}>${data.body}</svg>`;
+  });
+}
+
 let failed = 0;
-for (const { name, text } of sources) {
+for (const { name, kind, text } of sources) {
   try {
-    const svg = await page.evaluate(async ({ id, text }) => {
-      const { svg } = await window.mermaid.render(id, text);
+    const svg = await page.evaluate(async ({ id, kind, text }) => {
+      const { svg } = kind === "svg" ? { svg: text } : await window.mermaid.render(id, text);
       const out = document.getElementById("out");
       out.innerHTML = svg;
       const el = out.querySelector("svg");
@@ -110,7 +133,7 @@ for (const { name, text } of sources) {
       el.style.background = "#ffffff";
       el.style.display = "block";
       return out.innerHTML;
-    }, { id: `d_${name}`, text });
+    }, { id: `d_${name}`, kind, text: kind === "svg" ? inlineIcons(text) : text });
     writeFileSync(join(root, "svg", `${name}.svg`), svg);
 
     const el = page.locator("#out > svg");

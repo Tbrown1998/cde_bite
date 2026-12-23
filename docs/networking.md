@@ -15,8 +15,6 @@ NAT are in the [glossary](glossary.md).
 
 <img src="diagrams/gif/private_network.gif" alt="The private network" width="100%">
 
-<sub>Source: [private_network.mmd](diagrams/src/private_network.mmd)</sub>
-
 | Piece | Setting | What it's for |
 |---|---|---|
 | VPC `cdebite-vpc` | `10.20.0.0/16`, `eu-central-1` | My own private network inside AWS |
@@ -50,9 +48,7 @@ These services publish no fixed IP ranges, so the security group limits ports, n
 
 ## Allowlists: who trusts my fixed IP
 
-<img src="diagrams/gif/allowlists.gif" alt="Snowflake accepts the pipeline only from my fixed IP" width="100%">
-
-<sub>Source: [allowlists.mmd](diagrams/src/allowlists.mmd)</sub>
+<img src="diagrams/gif/allowlists.gif" alt="Snowflake accepts the pipeline only from my fixed IP" width="80%">
 
 - **Snowflake.** The user `AIRFLOW_HOST` has the network policy `AIRFLOW_HOST_ONLY`, which
   allows one network rule: my Elastic IP, read from the network stack's output. The same AWS
@@ -65,8 +61,6 @@ These services publish no fixed IP ranges, so the security group limits ports, n
 ## Reaching the server
 
 <img src="diagrams/gif/reaching_the_host.gif" alt="SSM port forwarding" width="50%">
-
-<sub>Source: [reaching_the_host.mmd](diagrams/src/reaching_the_host.mmd)</sub>
 
 The SSM agent on the server keeps a connection out to AWS Systems Manager. My laptop asks
 Systems Manager, signed with my SSO session, to forward a port, and Systems Manager relays the

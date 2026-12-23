@@ -7,8 +7,6 @@ step below uses managed AWS services or what's already here.
 
 <img src="diagrams/png/scaling_to_production.png" alt="Today versus at scale" width="100%">
 
-<sub>Source: [scaling_to_production.mmd](diagrams/src/scaling_to_production.mmd)</sub>
-
 ## Where today's design stops
 
 | Part | Today | What limits it |

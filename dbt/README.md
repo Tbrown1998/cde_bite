@@ -4,15 +4,9 @@
 
 <p align="center"><img src="../docs/diagrams/gif/dbt_layers.gif" alt="Bronze to silver to gold" width="80%"></p>
 
-<sub>Still picture: [PNG](../docs/diagrams/png/dbt_layers.png) · Source: [dbt_layers.mmd](../docs/diagrams/src/dbt_layers.mmd) · [How to read my diagrams](../docs/diagrams/README.md#how-to-read-my-diagrams)</sub>
-
 <p align="center"><img src="../docs/diagrams/gif/data_quality.gif" alt="Where bad data is caught" width="100%"></p>
 
-<sub>Still picture: [PNG](../docs/diagrams/png/data_quality.png) · Source: [data_quality.mmd](../docs/diagrams/src/data_quality.mmd) · [How to read my diagrams](../docs/diagrams/README.md#how-to-read-my-diagrams)</sub>
-
 <p align="center"><img src="../docs/diagrams/png/gold_star_schema.png" alt="The gold star schema" width="100%"></p>
-
-<sub>Still picture: [PNG](../docs/diagrams/png/gold_star_schema.png) · Source: [gold_star_schema.mmd](../docs/diagrams/src/gold_star_schema.mmd) · [How to read my diagrams](../docs/diagrams/README.md#how-to-read-my-diagrams)</sub>
 
 How to read it:
 

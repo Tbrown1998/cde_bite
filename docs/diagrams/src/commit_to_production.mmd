@@ -1,11 +1,11 @@
 %% How any change reaches production. Nothing reaches main except a reviewed, squash-merged
 %% pull request, and nothing reaches AWS without my approval.
-flowchart LR
+flowchart TB
   C["Commit on a<br/>feature branch"]
   PC["pre-commit on my laptop<br/>gitleaks, ruff, sqlfluff,<br/>terraform, Checkov, hadolint ..."]
   PR["Pull request"]
   subgraph CHECKS["5 required checks"]
-    direction TB
+    direction LR
     Q["quality-gates"]
     S["secret-scan"]
     T["terraform-plan<br/>(plan posted on the PR)"]
@@ -14,7 +14,7 @@ flowchart LR
   end
   M["Squash merge to main"]
   subgraph AFTER["After the merge"]
-    direction TB
+    direction LR
     AP["Terraform: wait for my<br/>approval, then apply"]
     IM["Image: build amd64 + arm64,<br/>publish to ECR + Docker Hub"]
   end

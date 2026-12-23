@@ -4,8 +4,6 @@
 
 <p align="center"><img src="../../../docs/diagrams/png/storage_and_keys.png" alt="Buckets, disk, registry, secrets and the one key" width="100%"></p>
 
-<sub>Still picture: [PNG](../../../docs/diagrams/png/storage_and_keys.png) · Source: [storage_and_keys.mmd](../../../docs/diagrams/src/storage_and_keys.mmd) · [How to read my diagrams](../../../docs/diagrams/README.md#how-to-read-my-diagrams)</sub>
-
 How to read it:
 
 - Solid arrows: the KMS key encrypts each store.

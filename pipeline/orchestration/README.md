@@ -2,9 +2,7 @@
 
 **In one sentence:** The small Python package that sits between Airflow and my pipeline: it starts each piece of work as a separate program, writes one audit row per run and posts Slack alerts.
 
-<p align="center"><img src="../../docs/diagrams/gif/task_runner.gif" alt="How one Airflow task runs a piece of the pipeline" width="100%"></p>
-
-<sub>Still picture: [PNG](../../docs/diagrams/png/task_runner.png) · Source: [task_runner.mmd](../../docs/diagrams/src/task_runner.mmd) · [How to read my diagrams](../../docs/diagrams/README.md#how-to-read-my-diagrams)</sub>
+<p align="center"><img src="../../docs/diagrams/gif/task_runner.gif" alt="How one Airflow task runs a piece of the pipeline" width="85%"></p>
 
 How to read it:
 

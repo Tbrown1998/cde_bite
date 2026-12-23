@@ -2,9 +2,7 @@
 
 **In one sentence:** My loader tells Snowflake to copy each new landing file into its bronze table exactly once, and records every file it loaded or skipped.
 
-<p align="center"><img src="../../docs/diagrams/gif/bronze_load.gif" alt="Landing file to bronze row" width="100%"></p>
-
-<sub>Still picture: [PNG](../../docs/diagrams/png/bronze_load.png) · Source: [bronze_load.mmd](../../docs/diagrams/src/bronze_load.mmd) · [How to read my diagrams](../../docs/diagrams/README.md#how-to-read-my-diagrams)</sub>
+<p align="center"><img src="../../docs/diagrams/gif/bronze_load.gif" alt="Landing file to bronze row" width="80%"></p>
 
 How to read it:
 

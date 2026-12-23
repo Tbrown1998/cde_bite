@@ -4,11 +4,7 @@
 
 <p align="center"><img src="../docs/diagrams/png/image_layout.png" alt="Inside the image and the Compose services" width="100%"></p>
 
-<sub>Still picture: [PNG](../docs/diagrams/png/image_layout.png) · Source: [image_layout.mmd](../docs/diagrams/src/image_layout.mmd) · [How to read my diagrams](../docs/diagrams/README.md#how-to-read-my-diagrams)</sub>
-
 <p align="center"><img src="../docs/diagrams/gif/image_release.gif" alt="From a merged change to the image in production" width="60%"></p>
-
-<sub>Still picture: [PNG](../docs/diagrams/png/image_release.png) · Source: [image_release.mmd](../docs/diagrams/src/image_release.mmd) · [How to read my diagrams](../docs/diagrams/README.md#how-to-read-my-diagrams)</sub>
 
 How to read it:
 

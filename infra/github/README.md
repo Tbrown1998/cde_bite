@@ -2,9 +2,7 @@
 
 **In one sentence:** My GitHub repository's settings written as code: merge rules, the `protect-main` ruleset with its 5 required checks, the `production` environment that waits for my approval, and the secrets CI uses to find its AWS roles.
 
-<p align="center"><img src="../../docs/diagrams/gif/commit_to_production.gif" alt="How a change goes from a commit to production" width="100%"></p>
-
-<sub>Still picture: [PNG](../../docs/diagrams/png/commit_to_production.png) · Source: [commit_to_production.mmd](../../docs/diagrams/src/commit_to_production.mmd) · [How to read my diagrams](../../docs/diagrams/README.md#how-to-read-my-diagrams)</sub>
+<p align="center"><img src="../../docs/diagrams/gif/commit_to_production.gif" alt="How a change goes from a commit to production" width="55%"></p>
 
 How to read it:
 

@@ -1,6 +1,6 @@
 %% How a landing file becomes a bronze row. Snowflake reads the files itself, through a
 %% role it may assume in my account. Every file is recorded, loaded or not.
-flowchart LR
+flowchart TB
   LAND[("Landing bucket<br/>Parquet files")]
   subgraph AWSR["My AWS account"]
     ROLE["IAM role<br/>cdebite-snowflake-landing<br/>read landing only,<br/>needs my external ID"]
@@ -9,7 +9,7 @@ flowchart LR
     LOADER["load task<br/>python -m pipeline.load run SOURCE<br/>signs in as LOADER,<br/>no password"]
   end
   subgraph SF["Snowflake: CDEBITE_RAW"]
-    direction TB
+    direction LR
     STAGE["Stage LANDING_FILES<br/>over the landing bucket"]
     COPY["COPY INTO<br/>match by column name,<br/>skip a bad file,<br/>never load a file twice"]
     BRONZE[("BRONZE.SOURCE__TABLE<br/>every row as it arrived<br/>+ _LANDING_FILE<br/>+ _LANDING_FILE_ROW<br/>+ _LOADED_AT")]

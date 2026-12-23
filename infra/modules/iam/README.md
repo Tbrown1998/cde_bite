@@ -4,8 +4,6 @@
 
 <p align="center"><img src="../../../docs/diagrams/png/aws_roles.png" alt="Every AWS role and who may use it" width="100%"></p>
 
-<sub>Still picture: [PNG](../../../docs/diagrams/png/aws_roles.png) · Source: [aws_roles.mmd](../../../docs/diagrams/src/aws_roles.mmd) · [How to read my diagrams](../../../docs/diagrams/README.md#how-to-read-my-diagrams)</sub>
-
 How to read it:
 
 - Left: who uses each role. Orange box: the two workload roles here, capped by `cdebite-workload-boundary`. Purple box: the CI roles from [infra/ci](../../ci/README.md).

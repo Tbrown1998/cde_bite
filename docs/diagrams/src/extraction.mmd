@@ -1,16 +1,16 @@
 %% How each source is extracted. dlt runs on the Airflow host, reads each source the way
 %% that source allows, and writes Parquet files into my landing bucket. Nothing is ever
 %% overwritten or deleted.
-flowchart LR
+flowchart TB
   subgraph SRC["Sources (outside my network)"]
-    direction TB
+    direction LR
     PG@{ icon: "logos:supabase-icon", label: "Supabase Postgres<br/>users, restaurants, orders,<br/>order_items, payments, couriers", pos: "b", h: 40 }
     BS3@{ icon: "logos:aws-s3", label: "Bootcamp S3 bucket<br/>app_events, driver_gps_pings<br/>(another AWS account)", pos: "b", h: 40 }
     GS@{ icon: "mdi:google-spreadsheet", label: "Google Sheets<br/>marketing, contracts,<br/>shifts, refunds", pos: "b", h: 40 }
   end
 
   subgraph HOST["Airflow host (private network)"]
-    direction TB
+    direction LR
     DLT["dlt pipelines<br/>python -m pipeline.extract run SOURCE<br/>one table per Airflow task"]
   end
 

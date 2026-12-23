@@ -66,7 +66,7 @@ repos:
         name: Diagram pictures match their sources (docs/diagrams)
         entry: python docs/diagrams/render/check_diagrams.py
         language: python
-        files: ^(docs/diagrams/|scripts/check_diagrams\.py$)
+        files: ^docs/diagrams/
         pass_filenames: false
 
   # ---- SQL (dbt models) ----
@@ -105,7 +105,7 @@ repos:
       - id: actionlint
 
   # ---- Infrastructure security (Terraform, Dockerfile, GitHub Actions) ----
-      # From PyPI instead of cloning Checkov's huge repo.
+  # From PyPI instead of cloning Checkov's huge repo.
   - repo: local
     hooks:
       - id: checkov

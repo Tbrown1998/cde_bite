@@ -4,8 +4,6 @@
 
 <p align="center"><img src="../../../docs/diagrams/png/cost_guardrails.png" alt="What costs money, when, and what stops it running away" width="100%"></p>
 
-<sub>Still picture: [PNG](../../../docs/diagrams/png/cost_guardrails.png) · Source: [cost_guardrails.mmd](../../../docs/diagrams/src/cost_guardrails.mmd) · [How to read my diagrams](../../../docs/diagrams/README.md#how-to-read-my-diagrams)</sub>
-
 How to read it:
 
 - Orange box: what only costs money while the runtime switch is on.

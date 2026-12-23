@@ -1,7 +1,7 @@
 {
-  "_renderer": "cec2f460f3c23edf9f5b61316e2dda9d60b579a3df7b4a31018934c985fe2b05",
+  "_renderer": "3f0cadf8fe359df540dfd94f0d23e428a5d1966b03334a45e92462dd354633d0",
   "allowlists": {
-    "sha256": "7dfc5941b8f7bd29657d05958863d0a7ef3c40af7f5175cf5d82eb1cc66d45cb",
+    "sha256": "7f883480c5850afea8a026dc450481bd7a1d51fc0cb85220693a9380e22c0002",
     "animated": true
   },
   "aws_roles": {
@@ -9,15 +9,15 @@
     "animated": false
   },
   "big_picture": {
-    "sha256": "6b6caa53f83ca9ae18d715dcfea540032bcf3f7a47aab715616ec319ba88eced",
+    "sha256": "011adc101956cc948f244bd3cc85043989e046e7b7486b2be7edd7d2cdaa0479",
     "animated": true
   },
   "bronze_load": {
-    "sha256": "9b8b829635005c29507827d3f5a2f1d3a33fd980d9663675b9d2aaa7475a1f4e",
+    "sha256": "9b68a4675ec83d47be60b51a53e4174a9f52950123b9fae866324422e3d6269a",
     "animated": true
   },
   "commit_to_production": {
-    "sha256": "83eba0e071627d3d400ad6ceae3ef8b451a1cabdfc0cdad85db7841623e57195",
+    "sha256": "493fb1e9d067cf3faeb3a4f93dc0a42d2d029d27593fa8615c1f57628e39876f",
     "animated": true
   },
   "cost_guardrails": {
@@ -41,7 +41,7 @@
     "animated": true
   },
   "extraction": {
-    "sha256": "2ab8f255bc7404b8f3785938673978bd938086f67af691a356cccd6de30ff9c8",
+    "sha256": "42742262a44106b051ce02a83e6217293cb1db9c64bebc984d31402e7ff5cf76",
     "animated": true
   },
   "gold_star_schema": {
@@ -49,11 +49,11 @@
     "animated": false
   },
   "hero": {
-    "sha256": "3c76b47a9b858cbe21beb03dad3e6c2e7cb1a64cf726dd0b71a7df03206ff166",
+    "sha256": "d286ed0fc8d9063a06561880c3771cc8f09cf767b7d451fa7b1a67b669ea638f",
     "animated": true
   },
   "host_lifecycle": {
-    "sha256": "233d01d3a4c0038c318376897e4d88231f85604b5d737b99fd79a5e14ade2298",
+    "sha256": "00b2a56b37bec7aee2e545b4a7db70efb06ba5e2b8257b93552a710944362730",
     "animated": true
   },
   "image_layout": {
@@ -77,7 +77,7 @@
     "animated": true
   },
   "retries_and_alerts": {
-    "sha256": "1e1bf55f2c0fd8f1bb47843bab503eebd20468e5d0d3416a49e8056b439fc897",
+    "sha256": "29163e2077071a25a910cf3e5d532ecb4d285372910c729b0080e4d903ae6f6f",
     "animated": true
   },
   "scaling_to_production": {
@@ -101,11 +101,11 @@
     "animated": false
   },
   "task_runner": {
-    "sha256": "8f6df4e24cf8817107d5529761c595be7d4af8cd0004637496a6a5073deee7ff",
+    "sha256": "1d3842b67c4fef939c03ed82c10243ee721211d2c976c2837320d062fa592d7c",
     "animated": true
   },
   "terraform_stacks": {
-    "sha256": "00e0650a0debf820800eac3ae62490c5573275377eaf6ab00f6740088bb4bb70",
+    "sha256": "2daa6a14d41d028901cf4d986691f6c82de6a9965db34c6cb073f5c7e59e2442",
     "animated": false
   },
   "troubleshooting_map": {

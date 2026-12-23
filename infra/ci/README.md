@@ -4,8 +4,6 @@
 
 <p align="center"><img src="../../docs/diagrams/png/aws_roles.png" alt="Every AWS role, who may use it, and the boundary that caps it" width="100%"></p>
 
-<sub>Still picture: [PNG](../../docs/diagrams/png/aws_roles.png) · Source: [aws_roles.mmd](../../docs/diagrams/src/aws_roles.mmd) · [How to read my diagrams](../../docs/diagrams/README.md#how-to-read-my-diagrams)</sub>
-
 How to read it:
 
 - Left: who signs in (me, GitHub Actions, the Airflow server, Snowflake).

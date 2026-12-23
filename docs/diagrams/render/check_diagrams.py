@@ -14,7 +14,10 @@ RENDERER_FILES = ("render.mjs", "theme.json")
 def main() -> int:
     manifest_path = DIAGRAMS / "manifest.json"
     manifest = json.loads(manifest_path.read_text()) if manifest_path.exists() else {}
-    sources = {p.stem: p for p in sorted((DIAGRAMS / "src").glob("*.mmd"))}
+    sources = {
+        p.stem: p
+        for p in sorted((DIAGRAMS / "src").glob("*.mmd")) + sorted((DIAGRAMS / "src").glob("*.svg"))
+    }
     problems: list[str] = []
 
     renderer = hashlib.sha256(
@@ -38,7 +41,7 @@ def main() -> int:
 
     for name in manifest:
         if name != "_renderer" and name not in sources:
-            problems.append(f"{name}: in manifest.json but src/{name}.mmd is gone")
+            problems.append(f"{name}: in manifest.json but its source in src/ is gone")
 
     if problems:
         print("Diagrams out of date. Run: bash docs/diagrams/render/render-diagrams.sh")

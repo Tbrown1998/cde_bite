@@ -4,8 +4,6 @@
 
 <p align="center"><img src="../docs/diagrams/gif/source_registry.gif" alt="sources.yml and the four parts of the repo that read it" width="100%"></p>
 
-<sub>Still picture: [PNG](../docs/diagrams/png/source_registry.png) · Source: [source_registry.mmd](../docs/diagrams/src/source_registry.mmd) · [How to read my diagrams](../docs/diagrams/README.md#how-to-read-my-diagrams)</sub>
-
 How to read it:
 
 - Moving blue arrows: who reads the file and what they get from it.

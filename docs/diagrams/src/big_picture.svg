@@ -1,0 +1,203 @@
+<!-- The whole platform as it runs in production, placed by hand so every AWS piece sits where it really is: the VPC, both private subnets, the NAT gateway, the Spot server and its disk, and the services around them. Icon tags are filled in by render.mjs. Colours and arrows follow docs/diagrams/README.md. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900">
+  <style>
+    @keyframes cdeflow { from { stroke-dashoffset: 160; } to { stroke-dashoffset: 0; } }
+    text { font-family: Liberation Sans, Arial, Helvetica, sans-serif; fill: #0f172a; }
+    .t-title { font-size: 28px; font-weight: bold; }
+    .t-sub { font-size: 16px; fill: #475569; }
+    .t-box { font-size: 17px; font-weight: bold; }
+    .t-name { font-size: 17.5px; font-weight: bold; }
+    .t-note { font-size: 15px; fill: #334155; }
+    .t-edge { font-size: 14.5px; font-weight: bold; }
+    .t-chip { font-size: 14px; font-weight: bold; }
+    .data { stroke: #2563eb; stroke-width: 3; fill: none; stroke-dasharray: 10 6; animation: cdeflow 4s linear infinite; }
+    .control { stroke: #64748b; stroke-width: 2.2; fill: none; stroke-dasharray: 10 6; animation: cdeflow 8s linear infinite; }
+    .access { stroke: #9333ea; stroke-width: 2.4; fill: none; stroke-dasharray: 10 6; animation: cdeflow 8s linear infinite; }
+    .alert { stroke: #16a34a; stroke-width: 2.6; fill: none; stroke-dasharray: 10 6; animation: cdeflow 8s linear infinite; }
+    .link { stroke: #94a3b8; stroke-width: 2; fill: none; }
+  </style>
+  <defs>
+    <marker id="arrow-data" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563eb"/></marker>
+    <marker id="arrow-control" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#64748b"/></marker>
+    <marker id="arrow-access" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#9333ea"/></marker>
+    <marker id="arrow-alert" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#16a34a"/></marker>
+    <filter id="shadow" x="-5%" y="-5%" width="110%" height="120%"><feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0f172a" flood-opacity="0.10"/></filter>
+  </defs>
+  <rect width="1600" height="900" fill="#ffffff"/>
+  <text x="24" y="46" class="t-title" text-anchor="start">CDEBite data platform, as it runs in production</text>
+  <text x="24" y="72" class="t-sub" text-anchor="start">Every night at 02:00 Lisbon time. Numbers follow the order of a run.</text>
+  <path d="M800,52 h40" class="data" marker-end="url(#arrow-data)"/>
+  <text x="848" y="57" class="t-note" text-anchor="start">data moves</text>
+  <path d="M1000,52 h40" class="control" marker-end="url(#arrow-control)"/>
+  <text x="1048" y="57" class="t-note" text-anchor="start">command or release</text>
+  <path d="M1200,52 h40" class="access" marker-end="url(#arrow-access)"/>
+  <text x="1248" y="57" class="t-note" text-anchor="start">sign-in or secret</text>
+  <path d="M1400,52 h40" class="alert" marker-end="url(#arrow-alert)"/>
+  <text x="1448" y="57" class="t-note" text-anchor="start">alert</text>
+  <!-- Sources: CDEBite's own systems -->
+  <rect x="24" y="110" width="250" height="600" rx="14" fill="#f8fafc" stroke="#64748b" stroke-width="2"/>
+  <text x="149" y="140" class="t-box" text-anchor="middle">Sources</text>
+  <text x="149" y="160" class="t-note" text-anchor="middle">CDEBite's systems, not mine</text>
+  <rect x="44" y="180" width="210" height="155" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5" filter="url(#shadow)"/>
+  <icon name="logos:supabase-icon" x="126.0" y="192" size="46"/>
+  <text x="149.0" y="260" class="t-name" text-anchor="middle">Supabase Postgres</text>
+  <text x="149.0" y="280" class="t-note" text-anchor="middle">6 app tables:</text>
+  <text x="149.0" y="297" class="t-note" text-anchor="middle">orders, users, payments...</text>
+  <rect x="44" y="350" width="210" height="155" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5" filter="url(#shadow)"/>
+  <icon name="logos:aws-s3" x="126.0" y="362" size="46"/>
+  <text x="149.0" y="430" class="t-name" text-anchor="middle">Bootcamp S3 bucket</text>
+  <text x="149.0" y="450" class="t-note" text-anchor="middle">app events and</text>
+  <text x="149.0" y="467" class="t-note" text-anchor="middle">courier GPS pings</text>
+  <rect x="44" y="520" width="210" height="155" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5" filter="url(#shadow)"/>
+  <icon name="mdi:google-spreadsheet" x="126.0" y="532" size="46" color="#0f9d58"/>
+  <text x="149.0" y="600" class="t-name" text-anchor="middle">Google Sheets</text>
+  <text x="149.0" y="620" class="t-note" text-anchor="middle">4 operations sheets:</text>
+  <text x="149.0" y="637" class="t-note" text-anchor="middle">contracts, promotions...</text>
+  <!-- My AWS account -->
+  <rect x="320" y="90" width="862" height="790" rx="16" fill="#fff7ed" stroke="#ea580c" stroke-width="2.5"/>
+  <icon name="logos:aws" x="338" y="100" size="40"/>
+  <text x="388" y="128" class="t-box" text-anchor="start">My AWS account, Frankfurt (eu-central-1)</text>
+  <!-- The private network -->
+  <rect x="345" y="175" width="812" height="457" rx="14" fill="#ffedd5" stroke="#ea580c" stroke-width="1.8" stroke-dasharray="8 5"/>
+  <icon name="logos:aws-vpc" x="520" y="183" size="30"/>
+  <text x="558" y="204" class="t-box" text-anchor="start">VPC 10.20.0.0/16: private only, nothing can connect in</text>
+  <rect x="370" y="220" width="470" height="70" rx="12" fill="#ffffff" stroke="#ea580c" stroke-width="1.5" filter="url(#shadow)"/>
+  <icon name="mdi:web" x="384" y="232" size="44" color="#ea580c"/>
+  <text x="440" y="248" class="t-name" text-anchor="start">Regional NAT gateway + Elastic IP</text>
+  <text x="440" y="268" class="t-note" text-anchor="start">the one fixed address for every connection out</text>
+  <text x="440" y="284" class="t-note" text-anchor="start">(and the only one Snowflake lets my pipeline in from)</text>
+  <rect x="370" y="305" width="470" height="305" rx="14" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.5" stroke-dasharray="5 4"/>
+  <text x="830" y="328" class="t-name" text-anchor="end">Private subnet A: 10.20.0.0/20, zone 1a</text>
+  <rect x="385" y="340" width="300" height="255" rx="12" fill="#ffffff" stroke="#ea580c" stroke-width="1.5" filter="url(#shadow)"/>
+  <text x="398" y="360" class="t-note" text-anchor="start">Auto Scaling group: Spot, 1 server or 0</text>
+  <icon name="logos:aws-ec2" x="398" y="372" size="50"/>
+  <text x="460" y="392" class="t-name" text-anchor="start">Graviton Spot EC2</text>
+  <text x="460" y="411" class="t-note" text-anchor="start">m7g, m6g or m8g.large</text>
+  <rect x="398" y="432" width="274" height="150" rx="10" fill="#eff6ff" stroke="#2496ed" stroke-width="1.2"/>
+  <icon name="logos:docker-icon" x="410" y="442" size="30"/>
+  <text x="448" y="462" class="t-name" text-anchor="start">Docker Compose</text>
+  <rect x="410" y="480" width="120" height="28" rx="14" fill="#ffffff" stroke="#017cee" stroke-width="1.2"/>
+  <text x="470.0" y="499" class="t-chip" text-anchor="middle">Airflow 3.4</text>
+  <rect x="540" y="480" width="120" height="28" rx="14" fill="#ffffff" stroke="#336791" stroke-width="1.2"/>
+  <text x="600.0" y="499" class="t-chip" text-anchor="middle">Postgres</text>
+  <rect x="410" y="516" width="120" height="28" rx="14" fill="#ffffff" stroke="#0f766e" stroke-width="1.2"/>
+  <text x="470.0" y="535" class="t-chip" text-anchor="middle">dlt</text>
+  <rect x="540" y="516" width="120" height="28" rx="14" fill="#ffffff" stroke="#ff694b" stroke-width="1.2"/>
+  <text x="600.0" y="535" class="t-chip" text-anchor="middle">dbt + Cosmos</text>
+  <text x="535" y="570" class="t-note" text-anchor="middle">a Spot notice stops it cleanly</text>
+  <rect x="705" y="372" width="120" height="150" rx="12" fill="#ffffff" stroke="#ea580c" stroke-width="1.5" filter="url(#shadow)"/>
+  <icon name="mdi:harddisk" x="742" y="384" size="46" color="#ea580c"/>
+  <text x="765" y="450" class="t-name" text-anchor="middle">EBS 10 GB</text>
+  <text x="765" y="470" class="t-note" text-anchor="middle">Airflow history,</text>
+  <text x="765" y="486" class="t-note" text-anchor="middle">reattached at</text>
+  <text x="765" y="502" class="t-note" text-anchor="middle">every boot</text>
+  <path d="M685,447 H705" class="link"/>
+  <rect x="860" y="220" width="275" height="150" rx="14" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.5" stroke-dasharray="5 4"/>
+  <text x="875" y="246" class="t-name" text-anchor="start">Private subnet B</text>
+  <text x="875" y="266" class="t-note" text-anchor="start">10.20.16.0/20, zone 1b</text>
+  <text x="875" y="296" class="t-note" text-anchor="start">Spare: ready for anything</text>
+  <text x="875" y="314" class="t-note" text-anchor="start">that needs a second zone.</text>
+  <text x="875" y="332" class="t-note" text-anchor="start">No public subnets at all.</text>
+  <rect x="860" y="505" width="275" height="105" rx="12" fill="#ffffff" stroke="#ea580c" stroke-width="1.5" filter="url(#shadow)"/>
+  <icon name="logos:aws-vpc" x="874" y="519" size="40"/>
+  <text x="926" y="535" class="t-name" text-anchor="start">S3 gateway endpoint</text>
+  <text x="926" y="555" class="t-note" text-anchor="start">S3 traffic never</text>
+  <text x="926" y="572" class="t-note" text-anchor="start">leaves AWS, and</text>
+  <text x="926" y="589" class="t-note" text-anchor="start">costs nothing</text>
+  <rect x="860" y="395" width="275" height="85" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+  <icon name="mdi:shield-lock" x="874" y="410" size="36" color="#ea580c"/>
+  <text x="920" y="422" class="t-note" text-anchor="start">Flow logs: every connection</text>
+  <text x="920" y="440" class="t-note" text-anchor="start">recorded, kept 30 days</text>
+  <!-- Services outside the network -->
+  <rect x="345" y="660" width="150" height="150" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5" filter="url(#shadow)"/>
+  <icon name="logos:aws-s3" x="398.0" y="672" size="44"/>
+  <text x="420.0" y="738" class="t-name" text-anchor="middle">Landing bucket</text>
+  <text x="420.0" y="758" class="t-note" text-anchor="middle">raw Parquet,</text>
+  <text x="420.0" y="775" class="t-note" text-anchor="middle">never changed</text>
+  <rect x="509" y="660" width="150" height="150" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5" filter="url(#shadow)"/>
+  <icon name="logos:aws-s3" x="562.0" y="672" size="44"/>
+  <text x="584.0" y="738" class="t-name" text-anchor="middle">Ops bucket</text>
+  <text x="584.0" y="758" class="t-note" text-anchor="middle">Airflow database</text>
+  <text x="584.0" y="775" class="t-note" text-anchor="middle">backups</text>
+  <rect x="673" y="660" width="150" height="150" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5" filter="url(#shadow)"/>
+  <icon name="logos:docker-icon" x="726.0" y="672" size="44"/>
+  <text x="748.0" y="738" class="t-name" text-anchor="middle">ECR</text>
+  <text x="748.0" y="758" class="t-note" text-anchor="middle">my image, pulled</text>
+  <text x="748.0" y="775" class="t-note" text-anchor="middle">at every boot</text>
+  <rect x="837" y="660" width="150" height="150" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5" filter="url(#shadow)"/>
+  <icon name="logos:aws-systems-manager" x="890.0" y="672" size="44"/>
+  <text x="912.0" y="738" class="t-name" text-anchor="middle">Parameter Store</text>
+  <text x="912.0" y="758" class="t-note" text-anchor="middle">source passwords,</text>
+  <text x="912.0" y="775" class="t-note" text-anchor="middle">Slack webhook</text>
+  <rect x="1001" y="660" width="150" height="150" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5" filter="url(#shadow)"/>
+  <icon name="logos:aws-kms" x="1054.0" y="672" size="44"/>
+  <text x="1076.0" y="738" class="t-name" text-anchor="middle">KMS key</text>
+  <text x="1076.0" y="758" class="t-note" text-anchor="middle">encrypts buckets,</text>
+  <text x="1076.0" y="775" class="t-note" text-anchor="middle">disk and secrets</text>
+  <!-- Snowflake -->
+  <rect x="1220" y="90" width="356" height="480" rx="16" fill="#ecfeff" stroke="#0891b2" stroke-width="2.5"/>
+  <icon name="logos:snowflake-icon" x="1236" y="100" size="38"/>
+  <text x="1284" y="126" class="t-box" text-anchor="start">Snowflake, Frankfurt</text>
+  <text x="1236" y="156" class="t-note" text-anchor="start">network policy: my pipeline only</text>
+  <text x="1236" y="173" class="t-note" text-anchor="start">from the Elastic IP</text>
+  <rect x="1240" y="190" width="316" height="140" rx="12" fill="#ffffff" stroke="#0891b2" stroke-width="1.5" filter="url(#shadow)"/>
+  <text x="1256" y="216" class="t-name" text-anchor="start">CDEBITE_RAW</text>
+  <text x="1256" y="240" class="t-note" text-anchor="start">LANDING: a stage on my bucket</text>
+  <text x="1256" y="260" class="t-note" text-anchor="start">BRONZE: 12 tables, exact copies</text>
+  <text x="1256" y="280" class="t-note" text-anchor="start">AUDIT: every run and every file</text>
+  <text x="1256" y="300" class="t-note" text-anchor="start">loaded once, ever</text>
+  <rect x="1240" y="375" width="316" height="125" rx="12" fill="#ffffff" stroke="#ca8a04" stroke-width="1.5" filter="url(#shadow)"/>
+  <text x="1256" y="401" class="t-name" text-anchor="start">CDEBITE_PROD</text>
+  <text x="1256" y="425" class="t-note" text-anchor="start">SILVER: 26 cleaned, joined tables</text>
+  <text x="1256" y="445" class="t-note" text-anchor="start">GOLD: star schema, 7 facts,</text>
+  <text x="1256" y="465" class="t-note" text-anchor="start">7 dimensions, 243 tests</text>
+  <text x="1236" y="525" class="t-note" text-anchor="start">Also CDEBITE_DEV (my dbt builds)</text>
+  <text x="1236" y="543" class="t-note" text-anchor="start">and CDEBITE_CI (per pull request)</text>
+  <rect x="1220" y="600" width="170" height="130" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5" filter="url(#shadow)"/>
+  <icon name="logos:slack-icon" x="1285.0" y="612" size="40"/>
+  <text x="1305.0" y="674" class="t-name" text-anchor="middle">Slack</text>
+  <text x="1305.0" y="694" class="t-note" text-anchor="middle">alerts and a summary</text>
+  <text x="1305.0" y="711" class="t-note" text-anchor="middle">of every run</text>
+  <rect x="1406" y="600" width="170" height="130" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5" filter="url(#shadow)"/>
+  <icon name="mdi:account-group" x="1471.0" y="612" size="40" color="#d97706"/>
+  <text x="1491.0" y="674" class="t-name" text-anchor="middle">Analysts</text>
+  <text x="1491.0" y="694" class="t-note" text-anchor="middle">read-only role,</text>
+  <text x="1491.0" y="711" class="t-note" text-anchor="middle">gold only</text>
+  <rect x="1220" y="760" width="356" height="120" rx="12" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.5" filter="url(#shadow)"/>
+  <icon name="logos:github-actions" x="1234" y="774" size="36"/>
+  <text x="1280" y="790" class="t-name" text-anchor="start">GitHub Actions</text>
+  <text x="1280" y="810" class="t-note" text-anchor="start">signs in with OIDC (no stored keys),</text>
+  <text x="1280" y="828" class="t-note" text-anchor="start">applies Terraform after my approval,</text>
+  <text x="1280" y="846" class="t-note" text-anchor="start">pushes the image to ECR</text>
+  <!-- Arrows -->
+  <path d="M274,255 H368" class="data" marker-end="url(#arrow-data)"/>
+  <rect x="274" y="228" width="95" height="22" rx="11" fill="#ffffff" stroke="#2563eb" stroke-width="1.2"/>
+  <text x="322" y="244" class="t-edge" text-anchor="middle" style="fill:#2563eb">1 extract</text>
+  <path d="M450,290 V338" class="data" marker-end="url(#arrow-data)"/>
+  <path d="M672,560 H850 V557 H858" class="data" marker-end="url(#arrow-data)"/>
+  <rect x="691" y="530" width="148" height="22" rx="11" fill="#ffffff" stroke="#2563eb" stroke-width="1.2"/>
+  <text x="765" y="546" class="t-edge" text-anchor="middle" style="fill:#2563eb">2 write Parquet</text>
+  <path d="M997,610 V645 H420 V658" class="data" marker-end="url(#arrow-data)"/>
+  <path d="M420,810 V860 H1210 V260 H1238" class="data" marker-end="url(#arrow-data)"/>
+  <rect x="553" y="845" width="174" height="22" rx="11" fill="#ffffff" stroke="#2563eb" stroke-width="1.2"/>
+  <text x="640" y="861" class="t-edge" text-anchor="middle" style="fill:#2563eb">3 COPY INTO bronze</text>
+  <path d="M1398,330 V373" class="data" marker-end="url(#arrow-data)"/>
+  <rect x="1408" y="341" width="60" height="22" rx="11" fill="#ffffff" stroke="#2563eb" stroke-width="1.2"/>
+  <text x="1438" y="357" class="t-edge" text-anchor="middle" style="fill:#2563eb">4 dbt</text>
+  <path d="M455,220 V150 H1218" class="control" marker-end="url(#arrow-control)"/>
+  <rect x="647" y="135" width="386" height="22" rx="11" fill="#ffffff" stroke="#64748b" stroke-width="1.2"/>
+  <text x="840" y="151" class="t-edge" text-anchor="middle" style="fill:#64748b">load and dbt commands, from the Elastic IP</text>
+  <path d="M480,220 V168 H1194 V665 H1218" class="alert" marker-end="url(#arrow-alert)"/>
+  <rect x="1151" y="605" width="86" height="22" rx="11" fill="#ffffff" stroke="#16a34a" stroke-width="1.2"/>
+  <text x="1194" y="621" class="t-edge" text-anchor="middle" style="fill:#16a34a">5 alerts</text>
+  <path d="M1545,600 V502" class="access" marker-end="url(#arrow-access)"/>
+  <rect x="1438" y="572" width="104" height="22" rx="11" fill="#ffffff" stroke="#9333ea" stroke-width="1.2"/>
+  <text x="1490" y="588" class="t-edge" text-anchor="middle" style="fill:#9333ea">query gold</text>
+  <path d="M755,660 V625 H560 V597" class="control" marker-end="url(#arrow-control)"/>
+  <rect x="660" y="610" width="60" height="22" rx="11" fill="#ffffff" stroke="#64748b" stroke-width="1.2"/>
+  <text x="690" y="626" class="t-edge" text-anchor="middle" style="fill:#64748b">image</text>
+  <path d="M919,660 V640 H650 V597" class="access" marker-end="url(#arrow-access)"/>
+  <path d="M1220,830 H755 V812" class="control" marker-end="url(#arrow-control)"/>
+  <rect x="1048" y="815" width="104" height="22" rx="11" fill="#ffffff" stroke="#64748b" stroke-width="1.2"/>
+  <text x="1100" y="831" class="t-edge" text-anchor="middle" style="fill:#64748b">push image</text>
+</svg>

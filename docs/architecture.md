@@ -38,7 +38,7 @@ Next: [pipeline/sources.md](../pipeline/sources.md).
 
 ## 2. Extraction
 
-<img src="diagrams/gif/extraction.gif" alt="How dlt reads each source" width="100%">
+<img src="diagrams/gif/extraction.gif" alt="How dlt reads each source" width="90%">
 
 [dlt](https://dlthub.com/docs/intro) is a Python library that copies data from a source into
 files. My three pipelines each read one source:
@@ -68,7 +68,7 @@ Next: [infra/modules/storage/README.md](../infra/modules/storage/README.md).
 
 ## 4. Bronze
 
-<img src="diagrams/gif/bronze_load.gif" alt="Landing file to bronze row" width="100%">
+<img src="diagrams/gif/bronze_load.gif" alt="Landing file to bronze row" width="80%">
 
 The loader asks Snowflake to run `COPY INTO` for one table. Snowflake reads the new files
 itself, through an AWS role it may assume only with my secret external ID, and appends the rows
@@ -112,12 +112,12 @@ check, then a task per dbt model and test drawn by
 [Cosmos](https://astronomer.github.io/astronomer-cosmos/). Airflow only orchestrates: every
 task starts a command in its own Python environment and keeps its one-line JSON result.
 
-<img src="diagrams/gif/task_runner.gif" alt="How a task runs a command" width="100%">
+<img src="diagrams/gif/task_runner.gif" alt="How a task runs a command" width="85%">
 
 When a task fails it retries; when the retries run out Slack hears about it, and the run's
 summary always goes out:
 
-<img src="diagrams/gif/retries_and_alerts.gif" alt="Retries and alerts" width="100%">
+<img src="diagrams/gif/retries_and_alerts.gif" alt="Retries and alerts" width="95%">
 
 Next: [airflow/README.md](../airflow/README.md), [orchestration/README.md](../pipeline/orchestration/README.md),
 [operations.md](operations.md).
@@ -168,7 +168,7 @@ Next: [security.md](security.md).
 
 ## 11. Delivery
 
-<img src="diagrams/gif/commit_to_production.gif" alt="From commit to production" width="100%">
+<img src="diagrams/gif/commit_to_production.gif" alt="From commit to production" width="55%">
 
 Nothing reaches `main` except a squash-merged pull request whose five required checks are
 green, and nothing reaches AWS until I approve the Terraform apply. Merges that change the
@@ -178,7 +178,7 @@ Next: [ci-cd.md](ci-cd.md), [.github/workflows/README.md](../.github/workflows/R
 
 ## 12. Infrastructure as code
 
-<img src="diagrams/png/terraform_stacks.png" alt="Terraform stacks" width="100%">
+<img src="diagrams/png/terraform_stacks.png" alt="Terraform stacks" width="80%">
 
 Every root folder under `infra/` has its own state file in one encrypted S3 bucket. `infra/aws`
 builds everything I run in AWS from five modules, and `infra/snowflake` reads its outputs, so CI

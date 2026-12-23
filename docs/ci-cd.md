@@ -4,9 +4,7 @@ Every change, code or infrastructure, takes the same road: a feature branch, loc
 pull request with five required checks, a squash merge, then my approval before anything
 touches AWS. Nobody, me included, can push to `main` directly.
 
-<img src="diagrams/gif/commit_to_production.gif" alt="From commit to production" width="100%">
-
-<sub>Source: [commit_to_production.mmd](diagrams/src/commit_to_production.mmd)</sub>
+<img src="diagrams/gif/commit_to_production.gif" alt="From commit to production" width="55%">
 
 ## Step by step
 
@@ -28,9 +26,9 @@ touches AWS. Nobody, me included, can push to `main` directly.
    (`dbt-pr-cleanup`) whether it merged or not.
 5. **After the merge,** two things can happen, each only when its files changed:
    - **Terraform:** CI plans again. Stacks in `APPLY_STACKS` with changes wait in the
-     `production` environment until I approve, then apply in order: account, network,
-     storage, iam, snowflake, host. If the plan changed between approval and apply, the apply
-     stops.
+     `production` environment until I approve, then apply in order: `aws` (account, network,
+     storage, iam and host modules), then `snowflake`. If the plan changed between approval and
+     apply, the apply stops.
    - **Image:** CI builds amd64 and arm64 on native runners, checks each, then tags one
      multi-platform image in ECR and Docker Hub with the same digest.
 6. **Every Monday 05:00 UTC** CI plans `main` and fails if AWS has drifted from the code.
@@ -38,8 +36,6 @@ touches AWS. Nobody, me included, can push to `main` directly.
 ## Releasing an image to production
 
 <img src="diagrams/gif/image_release.gif" alt="From a merged change to the image in production" width="60%">
-
-<sub>Source: [image_release.mmd](diagrams/src/image_release.mmd)</sub>
 
 The image tag is the first 12 characters of the merge commit. A second small pull request
 sets `image_tag` in `infra/aws/terraform.tfvars`; its apply writes a new launch template

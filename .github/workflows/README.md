@@ -4,9 +4,7 @@ This README lives in `workflows/` on purpose: GitHub shows a README in `.github/
 
 **In one sentence:** My GitHub Actions workflows and pull request template: the automatic checks every change must pass, and the jobs that ship a merged change to AWS, Snowflake, ECR and Docker Hub.
 
-<p align="center"><img src="../../docs/diagrams/gif/commit_to_production.gif" alt="How a change goes from a commit to production" width="100%"></p>
-
-<sub>Still picture: [PNG](../../docs/diagrams/png/commit_to_production.png) · Source: [commit_to_production.mmd](../../docs/diagrams/src/commit_to_production.mmd) · [How to read my diagrams](../../docs/diagrams/README.md#how-to-read-my-diagrams)</sub>
+<p align="center"><img src="../../docs/diagrams/gif/commit_to_production.gif" alt="How a change goes from a commit to production" width="55%"></p>
 
 How to read it:
 

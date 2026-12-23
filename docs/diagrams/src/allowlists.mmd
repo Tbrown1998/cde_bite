@@ -1,10 +1,10 @@
 %% Who trusts my fixed IP. Snowflake refuses the Airflow host's user from any other address,
 %% so a stolen identity is useless outside my network.
-flowchart LR
+flowchart TB
   HOST["Airflow host<br/>user AIRFLOW_HOST"]
   NAT["NAT gateway<br/>Elastic IP 63.189.158.88"]
   subgraph SF["Snowflake"]
-    direction TB
+    direction LR
     RULE["Network rule<br/>AIRFLOW_EGRESS_IP<br/>= my Elastic IP"]
     POL["Network policy<br/>AIRFLOW_HOST_ONLY"]
     U["User AIRFLOW_HOST<br/>LOADER and TRANSFORMER"]

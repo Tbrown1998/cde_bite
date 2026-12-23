@@ -6,8 +6,6 @@ detail; this page is the index to all of them.
 
 <img src="diagrams/png/troubleshooting_map.png" alt="Troubleshooting map" width="100%">
 
-<sub>Source: [troubleshooting_map.mmd](diagrams/src/troubleshooting_map.mmd)</sub>
-
 ## First three questions
 
 1. **Did the run happen at all?** Look in Slack for the 02:00 Lisbon summary. No summary means

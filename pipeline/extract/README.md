@@ -98,7 +98,7 @@ I save it once (the ID is the long part of a sheet's web address):
 
 ```bash
 aws ssm put-parameter --name /cdebite/shared/google/sheet_ids --type SecureString \
-  --key-id alias/cdebite-data --overwrite --value file://sheet_ids.json && rm sheet_ids.json
+  --overwrite --value file://sheet_ids.json && rm sheet_ids.json
 ```
 
 ## Files

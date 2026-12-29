@@ -3,11 +3,6 @@ variable "name" {
   type        = string
 }
 
-variable "kms_key_arn" {
-  description = "My KMS key. Every new object is encrypted with it by default."
-  type        = string
-}
-
 variable "vpc_endpoint_id" {
   description = "S3 gateway endpoint of my VPC. The host role can only reach the bucket through it."
   type        = string

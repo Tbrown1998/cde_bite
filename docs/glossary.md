@@ -95,7 +95,7 @@ official documentation.
 | Instance profile | How a server takes on its IAM role |
 | Permissions boundary | A cap on what a role can ever be given, whatever its own policy says |
 | External ID | A secret value another account must present to use my role (stops a "confused deputy") |
-| [KMS](https://docs.aws.amazon.com/kms/) key | An encryption key AWS holds for me; data can only be read by roles allowed to use it |
+| [KMS](https://docs.aws.amazon.com/kms/) key | An encryption key kept inside AWS. AWS's own keys protect my data, and one of mine protects Terraform's state |
 | SSM Parameter Store | Where my secrets live, encrypted |
 | Session Manager | Opens a shell or a port forward to a server without SSH or an open port |
 | Identity Center (SSO) | How I sign in to AWS: one login, short sessions |

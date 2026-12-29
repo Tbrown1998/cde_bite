@@ -39,7 +39,7 @@ Three sources, twelve tables. Every table has a key, the column that makes a row
 
 A Postgres table with a `cursor` brings only changed rows; without one it's copied whole. S3 tables have a `prefix` (their folder in the bucket). Full copies are kept next to the earlier ones, so nothing in landing is ever replaced.
 
-Secrets are only names here, for example `supabase/credentials`. The values live in AWS SSM Parameter Store under `/cdebite/shared/`, encrypted with my data key, and are read at run time.
+Secrets are only names here, for example `supabase/credentials`. The values live in AWS SSM Parameter Store under `/cdebite/shared/`, encrypted, and are read at run time.
 
 To add a table:
 

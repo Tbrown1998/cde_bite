@@ -37,7 +37,7 @@ My Snowflake account runs on AWS in eu-central-1, the same region as everything 
 | Databases | `CDEBITE_RAW`, `CDEBITE_PROD` | Permanent, 1 day of Time Travel, PUBLIC schema dropped |
 | Databases | `CDEBITE_DEV`, `CDEBITE_CI` | Transient (no Fail-safe, no Time Travel): dbt builds here are throwaway |
 | Database | `CDEBITE_ADMIN` | Holds the `NETWORK` schema with network rules |
-| Schemas | `RAW.LANDING`, `RAW.BRONZE`, `RAW.AUDIT` (holds the records of runs before I simplified the pipeline; nothing writes there now), `PROD.SILVER`, `PROD.GOLD`, `ADMIN.NETWORK` | Managed access: only `TERRAFORM` grants access to objects inside |
+| Schemas | `RAW.LANDING`, `RAW.BRONZE`, `RAW.AUDIT` (archived run records), `PROD.SILVER`, `PROD.GOLD`, `ADMIN.NETWORK` | Managed access: only `TERRAFORM` grants access to objects inside |
 | Roles | `LOADER`, `TRANSFORMER`, `CI_TRANSFORMER`, `REPORTER` | See below; all roll up to `SYSADMIN` |
 | Service user | `AIRFLOW_HOST` | Workload identity (AWS role `cdebite-airflow-host`), roles `LOADER` and `TRANSFORMER`, default `TRANSFORMER`, no secondary roles, network policy `AIRFLOW_HOST_ONLY` |
 | Service user | `CI_DBT` | Workload identity (AWS role `cdebite-github-dbt`, pull requests only), role `CI_TRANSFORMER`, no secondary roles, no network policy (GitHub's addresses change) |

@@ -70,19 +70,6 @@ data "aws_iam_policy_document" "airflow_host" {
     }
   }
 
-  # EBS needs a grant on the key to attach an encrypted volume.
-  statement {
-    sid       = "VolumeGrant"
-    actions   = ["kms:CreateGrant"]
-    resources = [var.data_key_arn]
-
-    condition {
-      test     = "Bool"
-      variable = "kms:GrantIsForAWSResource"
-      values   = ["true"]
-    }
-  }
-
   statement {
     sid       = "OwnOpsPrefix"
     actions   = ["s3:GetObject", "s3:PutObject", "s3:AbortMultipartUpload"]
@@ -105,26 +92,6 @@ data "aws_iam_policy_document" "airflow_host" {
     sid       = "ReadOwnSecrets"
     actions   = ["ssm:GetParameter", "ssm:GetParameters"]
     resources = local.secret_arns
-  }
-
-  # My key, only through these three services. What the host can read in each is limited above.
-  statement {
-    sid = "UseDataKey"
-    actions = [
-      "kms:DescribeKey",
-      "kms:Decrypt",
-      "kms:GenerateDataKey",
-      "kms:GenerateDataKeyWithoutPlaintext",
-      "kms:ReEncryptFrom",
-      "kms:ReEncryptTo",
-    ]
-    resources = [var.data_key_arn]
-
-    condition {
-      test     = "StringEquals"
-      variable = "kms:ViaService"
-      values   = [for service in ["ec2", "s3", "ssm"] : "${service}.${var.region}.amazonaws.com"]
-    }
   }
 }
 

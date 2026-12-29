@@ -5,7 +5,6 @@ module "landing_bucket" {
   source = "../private_bucket"
 
   name             = "cdebite-landing-${random_id.suffix.hex}"
-  kms_key_arn      = aws_kms_key.data.arn
   vpc_endpoint_id  = var.s3_gateway_endpoint_id
   host_role_arn    = local.host_role_arn
   admin_principals = local.admin_principals
@@ -17,7 +16,6 @@ module "ops_bucket" {
   source = "../private_bucket"
 
   name             = "cdebite-ops-${random_id.suffix.hex}"
-  kms_key_arn      = aws_kms_key.data.arn
   vpc_endpoint_id  = var.s3_gateway_endpoint_id
   host_role_arn    = local.host_role_arn
   admin_principals = local.admin_principals

@@ -18,10 +18,10 @@ How to read it:
 1. Open https://api.slack.com/apps, choose **Create New App**, then **From a manifest**.
 2. Pick my workspace and paste `manifest.json`.
 3. Under **Incoming Webhooks**, add a webhook to the alerts channel and copy its URL.
-4. Save the URL to SSM on my data key:
+4. Save the URL to SSM:
 
 ```bash
-aws ssm put-parameter --region eu-central-1 --type SecureString --key-id alias/cdebite-data \
+aws ssm put-parameter --region eu-central-1 --type SecureString \
   --name /cdebite/shared/slack/alerts_webhook_url --value '<webhook url>' --overwrite
 ```
 

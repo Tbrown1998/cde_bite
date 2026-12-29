@@ -5,7 +5,7 @@ data "aws_caller_identity" "current" {}
 locals {
   account_id = data.aws_caller_identity.current.account_id
 
-  # The only ones that may delete old versions or disable the key: my admin role and root.
+  # The only ones that may delete old file versions: my admin role and root.
   admin_principals = [
     "arn:aws:iam::${local.account_id}:role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_AdministratorAccess_*",
     "arn:aws:iam::${local.account_id}:root",

@@ -18,9 +18,9 @@ capstone (Cohort 3).
   <img src="https://img.shields.io/badge/Slack-4A154B?style=for-the-badge" alt="Slack">
 </p>
 
-| 3 sources, 12 tables | 132 Airflow tasks | about 4 min | 228 data tests | about 6 USD a month |
+| 3 sources, 12 tables | 132 Airflow tasks | about 2 min | 228 data tests | about 6 USD a month |
 |:---:|:---:|:---:|:---:|:---:|
-| Supabase, an S3 bucket, Google Sheets | one per table step and dbt model or test | a nightly run in production (about 8 min on my laptop) | plus 6 unit tests; every gold table has an enforced contract | with the server switched off; 15 USD budget with alerts |
+| Supabase, an S3 bucket, Google Sheets | one per table step and dbt model or test | a nightly run in production | plus 6 unit tests; every gold table has an enforced contract | with the server switched off; 15 USD budget with alerts |
 
 Every night, with nobody touching it, it copies CDEBite's data out of the three places it
 lives, checks it, cleans it, and turns it into a set of tables that answer business questions:
@@ -59,7 +59,7 @@ words, how I built it, how it connects to the others, and which folder to open f
    - [The production server](#the-production-server)
    - [The network: nothing gets in](#the-network-nothing-gets-in)
    - [Security: who can sign in to what](#security-who-can-sign-in-to-what)
-   - [Storage and encryption](#storage-and-encryption)
+   - [Storage](#storage)
    - [Snowflake: databases, roles and users](#snowflake-databases-roles-and-users)
    - [Infrastructure as code: Terraform](#infrastructure-as-code-terraform)
    - [CI/CD: how a change reaches production](#cicd-how-a-change-reaches-production)
@@ -147,7 +147,7 @@ a run):
   connection.
 - **Below the network** sit the services the server uses: the landing and ops buckets, ECR
   (where the server pulls my image from at every boot), Parameter Store (the source passwords,
-  read at run time and never written to disk) and the KMS key that encrypts all of them.
+  read at run time and never written to disk). AWS encrypts all of them with its own keys.
 - **GitHub Actions** signs in with OIDC, applies Terraform after my approval and pushes the
   image to ECR. No keys are stored anywhere.
 
@@ -174,21 +174,19 @@ I ran on purpose (see [failure tests](#how-i-proved-it-works-failure-tests)); ev
 is the platform doing its normal job.
 
 **The Airflow DAG,** one run with every group green: the three source groups, the freshness
-check, then dbt. I took these screenshots before I simplified the code, so they also show
-`start_run` and `finish_run`, two bookkeeping tasks that are gone now.
+check, then dbt.
 
-<p align="center"><img src="docs/screenshots/airflow_graph.png" alt="Airflow graph view of cdebite_daily: start_run, the supabase, sheets and bootcamp_s3 groups, check_freshness, dbt and finish_run, all green" width="100%"></p>
+<p align="center"><img src="docs/screenshots/airflow_graph.png" alt="Airflow graph view of cdebite_daily: the supabase, sheets and bootcamp_s3 groups, check_freshness and dbt, all green" width="100%"></p>
 
 **Every run at a glance:** scheduled at 02:00 every day. The red column is a
 failure test.
 
 <p align="center"><img src="docs/screenshots/airflow_runs.png" alt="Airflow run grid for cdebite_daily" width="100%"></p>
 
-**Slack:** a red alert names the exact task and error, and a green message says
-a normal run finished; the server saying it is stopping (database backed up) and starting again.
-I hid the server and disk ids.
+**Slack:** a red alert names the exact task that failed, and a green message says a run
+finished. I hid the server and disk ids.
 
-<p align="center"><img src="docs/screenshots/slack_alerts.png" alt="Slack channel with task failure alerts, red and green run summaries and server notices" width="90%"></p>
+<p align="center"><img src="docs/screenshots/slack_alerts.png" alt="Slack channel with red failure alerts and green messages for finished runs" width="90%"></p>
 
 **Gold in Snowflake:** the 14 star-schema tables, each with its description from dbt, all
 owned by the TRANSFORMER role.
@@ -267,7 +265,7 @@ a "When it breaks" table.
 5. **`report_success`** posts a green message to Slack. If any task failed, Slack already has a
    red one naming it, and this task doesn't run.
 
-A full run on the production server takes about 3 minutes. Running it twice on the same day
+A full run on the production server takes about 2 minutes. Running it twice on the same day
 changes nothing in gold: every step is safe to repeat.
 
 ---
@@ -334,7 +332,7 @@ Files sit in folders by source, table and the date they arrived (UTC):
 **How I built it.** Terraform in [`infra/modules/storage`](infra/modules/storage/README.md).
 The pipeline may add files but has no permission to delete or change one, and the bucket itself
 refuses deletes from anyone but my admin role. Versioning keeps any overwritten file for 90 days.
-Everything is encrypted with my own key.
+S3 encrypts every file by itself.
 
 **Connects to.** Written by extraction; read by Snowflake for bronze. If anything downstream
 goes wrong, I can rebuild everything from landing.
@@ -543,7 +541,7 @@ GitHub, not on the server.
 - Snowflake trusts all three through workload identity: it checks an AWS-signed request
   instead of a password.
 - Only the outside services' secrets (Supabase, the S3 source key, Google, Slack) exist, and they
-  sit in Parameter Store, encrypted with my own key.
+  sit encrypted in Parameter Store.
 
 <p align="center"><img src="docs/diagrams/png/aws_roles.png" alt="Every AWS role and the boundary that caps it" width="70%"></p>
 
@@ -556,9 +554,9 @@ every disk encrypted, a scanner for anything shared outside the account) are in
 
 **More:** [docs/security.md](docs/security.md).
 
-### Storage and encryption
+### Storage
 
-<p align="center"><img src="docs/diagrams/png/storage_and_keys.png" alt="Buckets, disk, registry, secrets and the one key" width="55%"></p>
+<p align="center"><img src="docs/diagrams/png/storage.png" alt="Buckets, disk, registry, secrets, and who may touch them" width="55%"></p>
 
 | What | Holds | Kept |
 |---|---|---|
@@ -569,9 +567,8 @@ every disk encrypted, a scanner for anything shared outside the account) are in
 | Data disk (10 GiB) | Airflow's database while the server runs | Survives the server |
 | Parameter Store | The outside services' secrets | Until I change them |
 
-All of it is encrypted with one key of my own (`alias/cdebite-data`), which rotates every year
-and which only my admin role can disable or delete. Switching the runtime off leaves all of it
-in place.
+AWS encrypts all of it with its own keys, for free. Who can open what is decided by each role's
+permissions. Switching the runtime off leaves all of it in place.
 
 **More:** [infra/modules/storage/README.md](infra/modules/storage/README.md).
 
@@ -581,7 +578,7 @@ in place.
 
 | Database | Schemas | What it's for |
 |---|---|---|
-| `CDEBITE_RAW` | `LANDING`, `BRONZE`, `AUDIT` | The link to the landing bucket and the bronze copies. `AUDIT` holds old run records; nothing writes there now |
+| `CDEBITE_RAW` | `LANDING`, `BRONZE`, `AUDIT` | The link to the landing bucket and the bronze copies. `AUDIT` keeps archived run records |
 | `CDEBITE_PROD` | `SILVER`, `GOLD` | What the nightly run builds |
 | `CDEBITE_DEV` | `DBT_<name>_*` | My own builds while I develop (throwaway) |
 | `CDEBITE_CI` | `PR_<number>_*` | Builds for each pull request, dropped when it closes |
@@ -657,7 +654,7 @@ job fails if anyone changed AWS by hand. The rules themselves live in
 
 | What | Cost |
 |---|---|
-| Always on: fixed IP, encryption key, the server's data disk, S3 and ECR storage | About 5.75 USD a month |
+| Always on: fixed IP, the key for Terraform's state, the server's data disk, S3 and ECR storage | About 5.75 USD a month |
 | Only while the runtime is on: NAT gateway, the Spot server and its root disk | About 0.10 USD an hour |
 | Snowflake | Per second while the warehouse runs; capped at 30 credits a month |
 
@@ -750,7 +747,7 @@ production server, and checked the reaction. All six passed.
 | Bad credential | One extract signed in with a broken key | S3 refused it 3 times, then an alert; every other table still extracted and loaded |
 | Failing dbt test | A test on silver returned rows | Only the two facts that depend on it kept yesterday's version; the rest of gold built; the failing rows were saved |
 | Backfill | Nothing: I rebuilt a day the server never ran | Every gold table was identical, row for row (count and hash) |
-| Server terminated | I killed the server, as a Spot interruption would | It backed up as it stopped, a new server attached the same disk, every past run was still there, Slack heard both |
+| Server terminated | I killed the server, as a Spot interruption would | It backed up as it stopped, a new server attached the same disk, every past run was still there |
 | Backup restore | Nothing: I restored the newest backup | It restored into a throwaway database and matched the live one |
 
 The details, and the recovery runbook for each kind of failure, are in
@@ -787,8 +784,8 @@ I built it from the bottom up, so each layer stood on something already tested.
 4. **CI sign-in.** GitHub's short-lived sign-in to AWS, the CI roles and their boundaries, the
    approval gate.
 5. **Private network.** VPC, private subnets, the NAT gateway with its fixed IP, flow logs.
-6. **Storage, keys and roles.** My encryption key, landing and ops buckets, ECR, the data disk,
-   the server's and Snowflake's roles.
+6. **Storage and roles.** Landing and ops buckets, ECR, the data disk, the server's and
+   Snowflake's roles.
 7. **Snowflake.** Warehouse, databases, roles, users, network policy, the link to landing.
 8. **Profiling the sources.** Notebooks against every source to choose load types, keys and
    history from real numbers ([docs/source-profile.md](docs/source-profile.md)).
@@ -801,10 +798,6 @@ I built it from the bottom up, so each layer stood on something already tested.
 15. **Production.** The private Spot server, its boot script, backups, the runtime switch.
 16. **Failure tests.** The six tests above, Spot notices, the budget.
 17. **Docs and diagrams.** This page, every folder README, and 29 diagrams drawn from code.
-18. **Slimming down.** Folding the build-time scripts away, one `pipeline/` folder, one
-    Terraform root for AWS built from modules, then a fresh release run to prove nothing broke.
-19. **Simplifying.** I replaced code Snowflake, Airflow and dbt already do for me: the loader went
-    from four files to one, Airflow runs plain commands, and the facts are plain tables.
 
 ## Run it and test it
 
@@ -924,8 +917,7 @@ after it (see the end of this section).
    of the four sheets with the `service_account_email` it prints, as Viewer. In the Google
    console, make a JSON key for that account.
 5. **AWS.** `infra/aws`: apply (with `image_tag = ""` and `infra/runtime.json` off, no server or
-   NAT gateway is built yet). This makes the network, the key, the buckets, ECR, the disk and the
-   roles. `terraform output` shows the landing bucket.
+   NAT gateway is built yet). This makes the network, the buckets, ECR, the disk and the roles. `terraform output` shows the landing bucket.
 6. **Snowflake, once by hand.** `bash infra/snowflake/bootstrap/render-bootstrap.sh` prints the
    setup SQL with the new role ARNs filled in. Paste it into a Snowsight worksheet as
    `ACCOUNTADMIN` and run all.
@@ -933,8 +925,8 @@ after it (see the end of this section).
    Then `terraform output -raw storage_aws_iam_user_arn`, put it into
    `snowflake_iam_user_arn` in `infra/aws/terraform.tfvars`, and apply `infra/aws` again, so
    Snowflake's AWS user may read landing.
-8. **Secrets.** Save each one in Parameter Store as a `SecureString` with
-   `--key-id alias/cdebite-data` (the full command is in [infra/slack](infra/slack/README.md)):
+8. **Secrets.** Save each one in Parameter Store as a `SecureString`
+   (the full command is in [infra/slack](infra/slack/README.md)):
 
    | Name | Value |
    |---|---|

@@ -30,7 +30,7 @@ The modules `aws/` calls:
 |---|---|
 | [`modules/account`](modules/account/README.md) | S3 public access block, EBS encryption by default, IAM Access Analyzer, cost allocation tags, the `cdebite-monthly` budget (15 USD) with its alert topic |
 | [`modules/network`](modules/network/README.md) | Private VPC: private subnets only, regional NAT gateway with a fixed Elastic IP, S3 gateway endpoint, host security groups, VPC flow logs to S3 |
-| [`modules/storage`](modules/storage/README.md) | Data key `alias/cdebite-data`, landing (append-only) and ops buckets, ECR repository, the Airflow host's data volume |
+| [`modules/storage`](modules/storage/README.md) | Landing (append-only) and ops buckets, ECR repository, the Airflow host's data volume |
 | [`modules/iam`](modules/iam/README.md) | Workload roles: the Airflow host role with its instance profile and Snowflake's landing role, all under `/cdebite/` with the workload boundary |
 | [`modules/host`](modules/host/README.md) | The Airflow host: launch template and Auto Scaling group of one Spot instance, private, SSM access only, running the release image with Docker Compose |
 | [`modules/private_bucket`](modules/private_bucket/README.md) | One private, encrypted, versioned bucket (storage uses it for landing and ops) |
@@ -66,7 +66,7 @@ Terraform reads all the `.tf` files in a folder as one, so the split is only for
 
 ## What's in state
 
-Six state files hold 180 resources while the runtime is off, and 183 while it's on.
+Six state files hold 178 resources while the runtime is off, and 181 while it's on.
 
 | Root | Resources | What they are | Full list |
 |---|---|---|---|
@@ -74,7 +74,7 @@ Six state files hold 180 resources while the runtime is off, and 183 while it's 
 | `ci` | 20 | The GitHub sign-in provider, 4 roles, 2 permission boundaries, and the policies that say what each role may do | [ci](ci/README.md#everything-in-state) |
 | `github` | 11 | The repository, its default branch, the `main` ruleset, the `production` environment, 4 role secrets, 1 variable, Dependabot alerts | [github](github/README.md#everything-in-state) |
 | `google` | 6 | The project, 3 APIs, the service account, the random suffix | [google](google/README.md#everything-in-state) |
-| `aws` | 60 (63 with the runtime on) | `account` 9, `network` 21 (24), `storage` 20, `iam` 8, `host` 2 | [aws](aws/README.md#everything-in-state) |
+| `aws` | 58 (61 with the runtime on) | `account` 9, `network` 21 (24), `storage` 18, `iam` 8, `host` 2 | [aws](aws/README.md#everything-in-state) |
 | `snowflake` | 73 | 5 databases, 6 schemas, 4 roles, 50 grants, 2 users, the warehouse, and the link to landing | [snowflake](snowflake/README.md#everything-in-state) |
 
 To see it for real:
@@ -138,7 +138,7 @@ Every CI role carries the `cdebite-ci-boundary` permissions boundary: Frankfurt 
 - Encryption: the bucket's default encryption is my KMS key `alias/cdebite-tfstate`; the bucket policy refuses plain HTTP and uploads that ask for another key.
 - Deletion: `prevent_destroy` on the bucket and on the GitHub repo.
 
-Not in Terraform on purpose: the `DOCKERHUB_TOKEN` Actions secret and the SSM secrets (their values would be stored in state; I save them by hand, with `--key-id alias/cdebite-data`), and the "who can create pull requests" setting (not supported by the GitHub provider yet).
+Not in Terraform on purpose: the `DOCKERHUB_TOKEN` Actions secret and the SSM secrets (their values would be stored in state; I save them by hand), and the "who can create pull requests" setting (not supported by the GitHub provider yet).
 
 ## Budget alerts
 

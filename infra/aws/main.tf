@@ -32,7 +32,6 @@ module "iam" {
 
   region                 = var.region
   snowflake_iam_user_arn = var.snowflake_iam_user_arn
-  data_key_arn           = module.storage.data_key_arn
   landing_bucket_arn     = module.storage.landing_bucket_arn
   ops_bucket_arn         = module.storage.ops_bucket_arn
   ecr_repository_arn     = module.storage.ecr_repository_arn

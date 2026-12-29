@@ -49,18 +49,6 @@ data "aws_iam_policy_document" "snowflake" {
     actions   = ["s3:ListBucket", "s3:GetBucketLocation"]
     resources = [var.landing_bucket_arn]
   }
-
-  statement {
-    sid       = "DecryptLandingFiles"
-    actions   = ["kms:Decrypt"]
-    resources = [var.data_key_arn]
-
-    condition {
-      test     = "StringEquals"
-      variable = "kms:ViaService"
-      values   = ["s3.${var.region}.amazonaws.com"]
-    }
-  }
 }
 
 resource "aws_iam_role_policy" "snowflake" {

@@ -2,12 +2,12 @@
 
 **In one sentence:** One S3 bucket with every guard I want on all of them, so landing and ops can't end up protected differently.
 
-<p align="center"><img src="../../../docs/diagrams/png/storage_and_keys.png" alt="Buckets, disk, registry, secrets and the one key" width="100%"></p>
+<p align="center"><img src="../../../docs/diagrams/png/storage.png" alt="Buckets, disk, registry, secrets, and who may touch them" width="55%"></p>
 
 How to read it:
 
 - The landing and ops buckets in the picture are both made by this module.
-- Solid arrows: my key encrypts each one. Dashed arrows: what each role may do there.
+- Arrows: what each role may do there.
 
 [`storage`](../storage/README.md) calls it twice. It has no picture, state or provider of its own.
 
@@ -30,7 +30,7 @@ How to read it:
 | `aws_s3_bucket_ownership_controls.this` | Switches off ACLs | One way to give access (policies), not two |
 | `aws_s3_bucket_public_access_block.this` | All four blocks on | It can't be made public, even by mistake |
 | `aws_s3_bucket_versioning.this` | Keeps old versions | An overwrite or a delete can be undone |
-| `aws_s3_bucket_server_side_encryption_configuration.this` | Encrypts with my key by default | Reading a file takes permission on the file and on the key. A bucket key keeps the KMS calls few |
+| `aws_s3_bucket_server_side_encryption_configuration.this` | Encrypts every new file with S3's own key | It's free and needs no permissions of its own |
 | `aws_s3_bucket_lifecycle_configuration.this` | Deletes what's past its time | Current files only if `expiration_days` is set, old versions always, unfinished uploads after 7 days |
 | `aws_s3_bucket_policy.this` | Refuses four things | Below |
 
@@ -45,7 +45,7 @@ It only refuses. Access is given in each role's own policy, and a refusal here w
 | `OnlyAdminRemovesHistory` | Deleting an old version or pausing versioning, except by my admin role or root | A mistake, or a break-in, that wipes the undo history |
 | `AppendOnly` (landing only) | Deleting a file, except by my admin role or root | Losing what a source sent |
 
-Encryption isn't in this list because it doesn't need a rule: S3 encrypts every new file with the bucket's default, which is my key.
+Encryption isn't in this list because it doesn't need a rule: S3 encrypts every new file by itself.
 
 ## A landing file, deleted by mistake
 
@@ -61,7 +61,6 @@ Encryption isn't in this list because it doesn't need a rule: S3 encrypts every 
 | `append_only` | `false` | `true` | `false` |
 | `expiration_days` | None: files stay forever | None | `30` |
 | `noncurrent_days` | None | `90` | `7` |
-| `kms_key_arn` | None | My data key | The same |
 | `vpc_endpoint_id` | None | My S3 endpoint | The same |
 | `host_role_arn` | None | The server's role | The same |
 | `admin_principals` | None | My admin role and root | The same |

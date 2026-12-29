@@ -130,10 +130,10 @@
   <text x="1001.5" y="886" class="t-note" text-anchor="middle">source passwords,</text>
   <text x="1001.5" y="904.5" class="t-note" text-anchor="middle">Slack webhook</text>
   <rect x="1104" y="790" width="158" height="128" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5" filter="url(#shadow)"/>
-  <icon name="logos:aws-kms" x="1163" y="802" size="40"/>
-  <text x="1183" y="865" class="t-name" text-anchor="middle">KMS key</text>
-  <text x="1183" y="886" class="t-note" text-anchor="middle">encrypts buckets,</text>
-  <text x="1183" y="904.5" class="t-note" text-anchor="middle">disk and secrets</text>
+  <icon name="mdi:lock" x="1163" y="802" size="40" color="#ea580c"/>
+  <text x="1183" y="865" class="t-name" text-anchor="middle">Encryption</text>
+  <text x="1183" y="886" class="t-note" text-anchor="middle">on by default, with</text>
+  <text x="1183" y="904.5" class="t-note" text-anchor="middle">AWS's own free keys</text>
   <!-- Snowflake -->
   <rect x="1380" y="92" width="372" height="548" rx="16" fill="#ecfeff" stroke="#0891b2" stroke-width="2.5"/>
   <icon name="logos:snowflake-icon" x="1398" y="104" size="40"/>

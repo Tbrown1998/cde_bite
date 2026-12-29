@@ -6,7 +6,7 @@ extract or dbt code. This page keeps what I found; the notebooks stay in the rep
 The short version: the data is small (about 30 MB, one month), static, and clean at the key
 level. The grime sits in phone formats, promo code casing, sheet timestamps and refund order IDs,
 plus a batch of repeated GPS pings. That shapes four decisions at the end of this page: no Spark,
-the fact grains, which dimensions keep history (SCD2), and the incremental strategy.
+the fact grains, which dimensions keep history (SCD2), and how the tables are loaded.
 
 ## At a glance
 
@@ -52,8 +52,8 @@ Cursor fitness:
 | orders | 0 | 0 | 15,063 of 15,500 | 2026-11-01 |
 | payments | 0 | 0 | 3,654 of 17,327 | 2026-10-31 |
 
-`updated_at` is a usable cursor on all four. Most rows change after they're created, so these
-tables need `merge` downstream, not plain append. `order_items` has only `created_at` and its
+`updated_at` is a usable cursor on all four. Most rows change after they're created, so silver
+keeps the latest version of each. `order_items` has only `created_at` and its
 rows never change. `couriers` has no change column at all, so it's a full refresh.
 
 Grime to clean in silver:
@@ -173,26 +173,15 @@ History (SCD2):
 - Users, couriers and promos: current state only (SCD1). Nothing in the questions the brief asks
   depends on a user's or courier's past city.
 
-### Incremental strategy
+### How the tables are loaded
 
-This was my plan at the time. I built it, and later replaced it with a full rebuild of every table,
-which takes a few minutes at this size ([data-model.md](data-model.md#how-the-tables-are-built)).
-
-The rule I wrote before profiling said microbatch for late-arriving events. The data changed
-that: lateness here comes as whole files landing weeks after their day (55 days in this batch),
-not as rows a few minutes late. A microbatch model filtered on event time would need a lookback
-of months to catch such a file.
-
-- Facts from Supabase (orders, payments): `merge` on the key, picking up rows whose `_loaded_at`
-  is newer than the latest in the target. That handles updates and reruns.
-- Event facts (app_events, deliveries): `merge` on event_id or order_id, filtered on bronze
-  `_loaded_at`, not on event time. A file that lands late is still new to bronze, so it gets picked
-  up, and the merge keeps reruns from making duplicates.
-- Insert-only facts (order_items, shifts, refunds): `merge` on the key as well. It costs nothing
-  at this size and keeps every run idempotent.
-- Dimensions: rebuilt as tables each run (they're under 3,000 rows).
-- microbatch, delete+insert and insert_overwrite stay unused. Snowflake's insert_overwrite
-  replaces the whole table, and delete+insert brings no benefit over merge at this size.
+- Extraction brings only what's new: rows past the last `updated_at` or `created_at` from Supabase,
+  and new files from S3. Couriers and the sheets have no change column, so they're full copies.
+- Late data comes as whole files landing weeks after their day (55 days in this batch), not as rows
+  a few minutes late. So new files are found by when they arrived, not by their date.
+- Silver and gold are rebuilt from bronze every run. At this size that takes a few minutes, and a late
+  file or a corrected row comes out right without extra code
+  ([data-model.md](data-model.md#how-the-tables-are-built)).
 
 ## What this changes downstream
 

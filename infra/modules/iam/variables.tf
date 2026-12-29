@@ -3,11 +3,6 @@ variable "region" {
   type        = string
 }
 
-variable "data_key_arn" {
-  description = "My KMS key, which encrypts the buckets, the volume and the SSM secrets."
-  type        = string
-}
-
 variable "landing_bucket_arn" {
   description = "The host adds files here, and Snowflake reads them."
   type        = string

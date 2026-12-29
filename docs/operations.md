@@ -37,17 +37,15 @@ How to read it:
 ## Failure tests
 
 Before I called production done (13 Dec 2026), I broke it on purpose, one thing at a time, in
-the place it would really break, and checked the reaction. All six passed. The switches I used
-for them are out of the code now, and I've simplified the pipeline since, so the "red summary" below
-is now one red message per failed task.
+the place it would really break, and checked the reaction. All six passed.
 
 | Test | What I broke | What had to happen (and did) |
 |---|---|---|
-| `stale_data` | Every load skipped, and dbt's freshness limits drop from 26 h / 50 h to 1 minute | `check_freshness` fails (2 tries), dbt never builds gold on stale inputs, alert + red summary |
+| `stale_data` | Every load skipped, and dbt's freshness limits drop from 26 h / 50 h to 1 minute | `check_freshness` fails (2 tries), dbt never builds gold on stale inputs, alert |
 | `bad_credential` | The `bootcamp_s3.app_events` extract signed in with a broken secret key | S3 refuses it, 3 tries (2 and 4 minutes apart), alert; every other table still extracts and loads; dbt waits |
 | `failing_test` | A dbt test on silver refunds returned rows | The test task fails, dbt skips `fct_refunds` and `fct_orders` (they keep their last good version), the rest of gold builds, failing rows stored, alert |
 | `backfill` | Nothing: I backfilled a day the host never ran | The backfill run is green and every gold table is byte for byte the same (count and `HASH_AGG`) |
-| `terminate` | I terminated the host instance, as a Spot interruption would | The old host backs up as it stops, Auto Scaling launches a new one, it attaches the same volume without formatting it, every run is still there, Slack hears both |
+| `terminate` | I terminated the host instance, as a Spot interruption would | The old host backs up as it stops, Auto Scaling launches a new one, it attaches the same volume without formatting it, every run is still there |
 | `restore` | Nothing: I restored the newest backup | The dump restores into a throwaway Postgres and matches the live database |
 
 ## Recovery runbook
@@ -58,7 +56,7 @@ Airflow reruns it and everything after it. Every step is safe to run again: dlt 
 what is new, COPY never loads a file twice, dbt rebuilds its tables.
 
 **A credential stopped working.** Put the new value in SSM (same name under
-`/cdebite/shared/`, SecureString, key `alias/cdebite-data`), then clear the failed extract.
+`/cdebite/shared/`, SecureString), then clear the failed extract.
 The pipeline reads secrets at run time, so nothing needs a restart.
 
 **Stale sources.** `check_freshness` names the tables. Usually a load failed earlier: its files

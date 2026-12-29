@@ -65,13 +65,13 @@ aws ecr describe-images --region eu-central-1 --repository-name cdebite-airflow 
 
 ## Everything in state
 
-60 resources with the runtime off, 63 with it on. Every address starts with its module, and each module's README explains its own:
+58 resources with the runtime off, 61 with it on. Every address starts with its module, and each module's README explains its own:
 
 | Address starts with | How many | What they are |
 |---|---|---|
 | `module.account` | 9 | [Guardrails, cost tags, budget](../modules/account/README.md#everything-in-state) |
 | `module.network` | 21, or 24 with the runtime on | [VPC, subnets, routes, firewall rules, Elastic IP, flow logs](../modules/network/README.md#everything-in-state) |
-| `module.storage` | 6 | [Key, registry, data disk](../modules/storage/README.md#everything-in-state) |
+| `module.storage` | 4 | [Registry, data disk, name suffix](../modules/storage/README.md#everything-in-state) |
 | `module.storage.module.landing_bucket` | 7 | [One private bucket](../modules/private_bucket/README.md#everything-in-state) |
 | `module.storage.module.ops_bucket` | 7 | [The same module again](../modules/private_bucket/README.md#everything-in-state) |
 | `module.iam` | 8 | [The two workload roles](../modules/iam/README.md#everything-in-state) |

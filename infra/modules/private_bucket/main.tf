@@ -1,7 +1,8 @@
-# Private bucket: my KMS key, versioned, TLS only, host role only from my VPC.
+# Private bucket: encrypted, versioned, TLS only, host role only from my VPC.
 
 resource "aws_s3_bucket" "this" {
   # checkov:skip=CKV_AWS_18:Server access logs need yet another bucket; CloudTrail already records who touched this bucket
+  # checkov:skip=CKV_AWS_145:S3 encrypts every file with its own key for free, and access is limited by the policies
   # checkov:skip=CKV_AWS_144:Cross-region replication would copy data out of Frankfurt; versioning covers recovery
   # checkov:skip=CKV2_AWS_62:Nothing consumes event notifications yet
   bucket = var.name
@@ -44,10 +45,8 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "this" {
 
   rule {
     apply_server_side_encryption_by_default {
-      sse_algorithm     = "aws:kms"
-      kms_master_key_id = var.kms_key_arn
+      sse_algorithm = "AES256"
     }
-    bucket_key_enabled = true
   }
 }
 

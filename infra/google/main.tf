@@ -1,19 +1,6 @@
 # Google project for the Sheets source. The service account has no project roles; its JSON
 # key is made by hand and kept in SSM, never in state.
 
-provider "google" {
-  region = var.region
-
-  default_labels = {
-    project     = "cdebite"
-    environment = "shared"
-    owner       = "tbrown1998"
-    managed_by  = "terraform"
-    component   = "extract"
-    repo        = "cde_bite"
-  }
-}
-
 # Project IDs can't be reused for 30 days, hence the suffix.
 resource "random_id" "suffix" {
   byte_length = 3

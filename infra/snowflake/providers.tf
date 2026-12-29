@@ -7,11 +7,6 @@ terraform {
       version = "~> 2.24.0"
     }
   }
-
-  # terraform init -backend-config=../backend.hcl
-  backend "s3" {
-    key = "snowflake/terraform.tfstate"
-  }
 }
 
 # Signs in with workload identity: Snowflake maps the active AWS role to a user.

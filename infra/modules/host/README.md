@@ -14,6 +14,30 @@ How to read it:
 My production Airflow host: one private EC2 instance in Frankfurt that runs the published
 pipeline image with Docker Compose, built as an Auto Scaling group of one on Spot.
 
+## Files
+
+| File | What's in it |
+|---|---|
+| `main.tf` | Works out whether the server should exist, and checks the release is in ECR |
+| `launch_template.tf` | What a new server looks like, and the files it's given at first boot |
+| `asg.tf` | The Auto Scaling group: how many servers, which types, Spot only |
+| `variables.tf`, `outputs.tf`, `versions.tf` | Eighteen inputs, five outputs, provider versions |
+| `files/cdebite-host.sh` | The script that does all the work on the server |
+| `files/cdebite.service` | Starts it at boot and stops it cleanly at shutdown |
+| `files/cdebite-spot-watch.service` | Watches for a Spot interruption |
+| `files/cdebite-backup.service`, `files/cdebite-backup.timer` | The daily database backup |
+
+## Everything in state
+
+2 resources. In state each address starts with `module.host.`
+
+| Address | Real name | Why it exists |
+|---|---|---|
+| `aws_launch_template.airflow` | `cdebite-airflow-host` | The recipe for a server: image, disk, role, firewall and first-boot files. A change makes a new version of it |
+| `aws_autoscaling_group.airflow` | `cdebite-airflow-host` | Keeps the number of servers at 1 or 0, from that recipe |
+
+The server itself isn't in state. The Auto Scaling group makes it and replaces it, so Terraform never sees a server disappear as a change to fix.
+
 ## What it is
 
 | Piece | Setting | Why |
@@ -63,6 +87,28 @@ with the instance role) when Airflow is up, when it stops, when a boot attempt f
 when Spot gives notice. A replaced instance shows up as "stopping" from the old one and
 "up and running" from the new one.
 
+## The boot script, command by command
+
+`cdebite-host.sh` is installed as `/usr/local/sbin/cdebite-host`. The services call it, and so does [`scripts/airflow-host.sh`](../../../scripts/README.md) from my laptop.
+
+| Command | Called by | What it does |
+|---|---|---|
+| `install` | `cdebite.service`, before each start | Docker, the Compose plugin (checksum checked), log rotation, swap. Skips what's already there |
+| `start` | `cdebite.service` | Attach and mount the disk, pull and unpack the release, start Airflow, tell Slack |
+| `stop` | `cdebite.service`, at shutdown | Back up the database, tell Slack, stop Airflow, unmount the disk |
+| `backup` | `stop`, the daily timer, or me | `pg_dump` straight into the ops bucket |
+| `restore-test` | Me | Restores a backup into a throwaway Postgres and compares its row counts with the live one |
+| `watch-spot` | `cdebite-spot-watch.service` | Asks AWS every 5 seconds whether the server is about to be taken back |
+| `status` | Me | The release, the disk, the service and the containers |
+
+What happens when a step goes wrong:
+
+- A failed `start` is tried again after 30 seconds, and Slack hears about each failed try. After 5 tries within 2 hours it stops trying and waits for me.
+- If the old server still holds the disk, `start` waits up to 15 minutes for it.
+- A disk is formatted only if it has no file system at all. That's true once in its life.
+- If swap can't be added, the boot carries on without it.
+- If the backup at shutdown fails, the shutdown carries on, and Slack says so. The disk still has everything.
+
 ## Switching it on and off
 
 `infra/runtime.json` drives both the NAT gateway (infra/modules/network) and this group. Both
@@ -109,6 +155,29 @@ curl -fsSL -o /tmp/session-manager-plugin.deb \
 sudo dpkg -i /tmp/session-manager-plugin.deb
 session-manager-plugin --version
 ```
+
+## Inputs and outputs
+
+The ones that change what runs:
+
+| Input | Default | What it sets |
+|---|---|---|
+| `runtime_enabled` | From `infra/runtime.json` | Whether there's a server |
+| `image_tag` | From `infra/aws/terraform.tfvars` | The release. Must be 12 characters of a commit, or empty |
+| `instance_types` | `m7g.large`, `m6g.large`, `m8g.large` | What Spot may choose from. All Graviton, 2 vCPUs, 8 GiB |
+| `root_volume_gb`, `swap_gb` | `30`, `4` | The throwaway disk and the swap file on it |
+| `slack_alerts` | `on` | `off` only writes messages to the log |
+| `compose_version`, `compose_sha256` | `v5.8.1` and its checksum | They change together, or the boot refuses the download |
+| `ami_parameter` | Newest Amazon Linux 2023, arm64 | The operating system, looked up at each launch |
+
+The rest are names passed on: `name`, `region`, `ssm_prefix`, `snowflake_account`, `snowflake_user` and `snowflake_warehouse`, plus the `network`, `storage` and `iam` outputs.
+
+| Output | Used for |
+|---|---|
+| `autoscaling_group` | Finding the current server |
+| `launch_template_id` | Looking at its versions |
+| `image`, `image_digest` | Which release runs. The digest matches the one on Docker Hub |
+| `host_running` | Whether the group wants a server right now |
 
 ## What it costs
 

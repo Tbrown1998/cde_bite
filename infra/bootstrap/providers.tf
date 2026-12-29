@@ -11,11 +11,6 @@ terraform {
       version = "~> 3.6"
     }
   }
-
-  # First apply runs with this block commented out: the bucket doesn't exist yet.
-  backend "s3" {
-    key = "bootstrap/terraform.tfstate"
-  }
 }
 
 provider "aws" {

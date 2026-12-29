@@ -628,7 +628,7 @@ Each root keeps its record of what it built (its "state") in one encrypted, vers
 | [`infra/ci`](infra/ci/README.md) | GitHub's sign-in to AWS, the CI roles and their boundaries | Me, from my laptop only |
 | [`infra/github`](infra/github/README.md) | The repo's settings, its protection rules and secrets | Me, from my laptop only |
 | [`infra/google`](infra/google/README.md) | The Google Cloud project and the Sheets reader account | Me, from my laptop only |
-| [`infra/aws`](infra/aws/terraform.tf) | Everything I run in AWS, from five modules: account guardrails, network, storage, roles, the server | GitHub Actions, after my approval |
+| [`infra/aws`](infra/aws/README.md) | Everything I run in AWS, from five modules: account guardrails, network, storage, roles, the server | GitHub Actions, after my approval |
 | [`infra/snowflake`](infra/snowflake/README.md) | Snowflake's warehouse, databases, roles, users, network policy and the link to landing | GitHub Actions, after my approval |
 
 The four laptop-only roots hold the state store, CI's own permissions, or credentials CI must
@@ -927,7 +927,7 @@ after it (see the end of this section).
 `terraform init -backend-config=../backend.hcl`, then `terraform apply`.
 
 1. **Sign in.** `aws sso login` (with that profile set as `AWS_PROFILE` in `.env`).
-2. **State bucket.** In `infra/bootstrap/terraform.tf`, comment out the `backend "s3"` block,
+2. **State bucket.** In `infra/bootstrap/backend.tf`, comment out the `backend "s3"` block,
    then `cd infra/bootstrap && terraform init && terraform apply`. Put the bucket name it prints
    into `infra/backend.hcl` (and the defaults listed above), un-comment the block, and run
    `terraform init -backend-config=../backend.hcl -migrate-state` so the bucket holds its own state.

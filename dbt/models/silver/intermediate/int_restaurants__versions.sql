@@ -54,6 +54,5 @@ select
         lead(valid_from) over (partition by restaurant_id order by valid_from),
         {{ end_of_time() }}
     ) as valid_to,
-    valid_to = {{ end_of_time() }} as is_current,
-    _loaded_at as _changed_at
+    valid_to = {{ end_of_time() }} as is_current
 from windowed

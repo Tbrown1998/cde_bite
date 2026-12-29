@@ -9,11 +9,11 @@ data facts behind every rule are in [source-profile.md](source-profile.md).
 
 | Layer | Where (prod) | Prefix | Materialized | Job |
 |---|---|---|---|---|
-| Bronze | `CDEBITE_RAW.BRONZE` | none | tables, append-only | every landing file as loaded, plus `_LANDING_FILE`, `_LANDING_FILE_ROW`, `_LOADED_AT` |
+| Bronze | `CDEBITE_RAW.BRONZE` | none | tables, append-only | every landing file as loaded, plus `_LANDING_FILE` and `_LOADED_AT` |
 | Silver staging | `CDEBITE_PROD.SILVER` | `stg_<source>__<table>` | tables | rename, cast, clean; every version kept |
 | Silver intermediate | `CDEBITE_PROD.SILVER` | `int_<entity>__<verb>` | tables | current version, dedup, SCD2, courier pay |
 | Gold dimensions | `CDEBITE_PROD.GOLD` | `dim_` | tables | conformed entities with surrogate keys |
-| Gold facts | `CDEBITE_PROD.GOLD` | `fct_` | incremental merge | one declared grain each |
+| Gold facts | `CDEBITE_PROD.GOLD` | `fct_` | tables | one declared grain each |
 
 Silver is always tables: the cleaned data is stored once, so gold and anyone reading
 silver get exactly the same rows, and building gold never repeats the cleaning. If gold
@@ -175,7 +175,7 @@ How the sources map onto each other, and the test that proves each link:
 
 ## Facts
 
-| Fact | Type | Merge key | Main measures |
+| Fact | Type | Key | Main measures |
 |---|---|---|---|
 | `fct_orders` | accumulating snapshot | `order_id` | amounts, status times, minutes to accept / prepare / deliver, prep minutes over the restaurant's promise, payment attempts, commission, courier cost, approved refund, net contribution margin |
 | `fct_order_items` | transaction | `order_item_id` | quantity, unit price, line total |
@@ -229,25 +229,20 @@ Cancelled orders get minus the approved refund; open orders have no margin yet.
 ## Keys, time zones, personal data
 
 - Surrogate keys are MD5 hashes of the natural key (`dbt_utils.generate_surrogate_key`),
-  plus `valid_from` for SCD2 rows. A hash is the same on every run, so an incremental fact
-  never points at a key that moved.
+  plus `valid_from` for SCD2 rows. A hash is the same on every run, so a
+  report that saved a key still finds its row.
 - Each dimension has an unknown row with key `-1`. Facts point there instead of NULL
   (orders not yet assigned a courier, orders without a promo code).
 - Timestamps are stored in UTC. Date keys and hour-of-day columns use Lisbon time. Sheet
   times are typed in Lisbon time and converted to UTC in staging.
 - Names, emails and phone numbers stay in silver. The read-only `REPORTER` role reads gold only.
 
-## Incremental loads
+## How the tables are built
 
-Every intermediate model carries `_changed_at`, the time its current content first
-reached bronze. Each fact merges only rows past the newest `_changed_at` it holds.
-Couriers and the sheets land a full copy every day, so bronze `_LOADED_AT` would make
-every row look new every run; `_changed_at` moves only when a value changes. Files that
-land weeks after the day they describe are still picked up, because the filter is load
-time, never event time.
-
-`fct_orders` rebuilds every order touched since the last run by its order row, payments,
-items, refund, pings, courier shift or restaurant contract.
+Every silver and gold table is rebuilt from bronze in each run. Bronze keeps every version of every
+row, so a late file, a correction or a row deleted from a full-copy source comes out right without
+extra code. At about 30 MB that takes a few minutes; [dbt/](../dbt/README.md#why-every-table-is-rebuilt)
+says when I'd change it.
 
 ## Contracts
 
@@ -257,7 +252,7 @@ model whose SQL returns a missing, extra, renamed or retyped column.
 
 - The last select of each gold model is `contract_columns('final')`, a macro that casts
   every column to the type in the YAML. The types live in one place.
-- `not_null` constraints on every key and on `_changed_at`. Snowflake enforces them
+- `not_null` constraints on every key. Snowflake enforces them
   while it writes the table, so a NULL key stops the build instead of reaching a report.
 - `primary_key` on each table's grain. Snowflake records it (BI tools and catalogs can
   read it) but doesn't enforce it, so the `unique` test stays.
@@ -283,16 +278,10 @@ model whose SQL returns a missing, extra, renamed or retyped column.
   km/h) only warn.
 - Unit tests for phone cleaning, sheet time parsing, GPS dedup, restaurant history,
   courier pay, and the order margin with the restaurant version an order picks.
-- Elementary watches bronze: a column added, removed or retyped by schema evolution
-  shows up as a warning, and `fct_orders` gets a volume anomaly check.
-- Landing files whose last COPY failed (`AUDIT.FILE_LOADS`) show up as a warning.
 
 Failing rows are stored in a `TEST_FAILURES` schema, one table per test, so I can query
 exactly which rows broke. Row rules use `dbt_utils` tests because they store the whole
-row; table rules use `dbt_expectations`.
-
-Elementary records every dbt run and test result in the `ELEMENTARY` schema, and
-`edr report` turns that history into one HTML page.
+row.
 
 ## Choices I made
 
@@ -302,10 +291,9 @@ Elementary records every dbt run and test result in the `ELEMENTARY` schema, and
 | Restaurant history | SCD2 model over bronze | `dbt snapshot` | bronze keeps every extract, so history can be rebuilt any time; a snapshot can't |
 | Contract history | the sheet's own dates | snapshot | the sheet already holds the history |
 | Courier cost per order | time on the order x hourly rate | shift pay split over the orders in the shift | shifts and deliveries barely line up in the data; time-based cost works for every order |
-| Fact loads | merge on `_changed_at` | full rebuild; microbatch | idempotent, and catches files that land 55 days late; microbatch filters on event time and would miss them |
+| Fact loads | full rebuild | incremental merge; microbatch | a few minutes at 30 MB, always right, and far less SQL; microbatch filters on event time and would miss files that land 55 days late |
 | Time of day | columns on the fact | a time dimension | only hour and a peak flag are needed |
 | City | conformed `dim_city` | city text on each table | one spelling for every fact |
 | Personal data | kept out of gold | masking policies | schema grants already separate the roles |
 | Gold shape | enforced contracts | tests only | a wrong type or a missing column stops the build instead of breaking a report |
-| Data observability | Elementary (dbt package + `edr`) | Great Expectations, Soda | runs inside the dbt build I already have, results land in Snowflake |
 | dbt version | dbt Core 1.12 | dbt v2 | v2 can't sign in to Snowflake with workload identity yet |

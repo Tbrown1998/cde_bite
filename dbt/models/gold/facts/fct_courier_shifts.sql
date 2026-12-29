@@ -1,10 +1,3 @@
-{{ config(
-    materialized='incremental',
-    unique_key='shift_id',
-    incremental_strategy='merge',
-    on_schema_change='append_new_columns'
-) }}
-
 with shifts as (
     select * from {{ ref('int_courier_shifts__current') }}
 ),
@@ -15,8 +8,7 @@ orders_in_shift as (
         count(*) as orders_delivered,
         count_if(is_peak_delivery) as peak_orders,
         sum(peak_bonus) as bonus_pay,
-        sum(courier_cost) as pay_charged_to_orders,
-        max(_changed_at) as _changed_at
+        sum(courier_cost) as pay_charged_to_orders
     from {{ ref('int_orders__courier_cost') }}
     where shift_id is not null
     group by shift_id
@@ -28,8 +20,7 @@ joined as (
         coalesce(orders_in_shift.orders_delivered, 0) as orders_delivered,
         coalesce(orders_in_shift.peak_orders, 0) as peak_orders,
         coalesce(orders_in_shift.bonus_pay, 0) as bonus_pay,
-        coalesce(orders_in_shift.pay_charged_to_orders, 0) as pay_charged_to_orders,
-        greatest_ignore_nulls(shifts._changed_at, orders_in_shift._changed_at) as shift_changed_at
+        coalesce(orders_in_shift.pay_charged_to_orders, 0) as pay_charged_to_orders
     from shifts
     left join orders_in_shift
         on shifts.shift_id = orders_in_shift.shift_id
@@ -54,10 +45,8 @@ final as (
         base_pay + bonus_pay as total_pay,
         -- the rest is idle time
         pay_charged_to_orders,
-        total_pay - pay_charged_to_orders as pay_not_charged_to_orders,
-        shift_changed_at as _changed_at
+        total_pay - pay_charged_to_orders as pay_not_charged_to_orders
     from joined
-    where shift_changed_at > {{ last_changed_at() }}
 )
 
 {{ contract_columns('final') }}

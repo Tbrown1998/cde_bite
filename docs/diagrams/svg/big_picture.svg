@@ -144,20 +144,20 @@
   <text x="1418" y="240" class="t-name" text-anchor="start">CDEBITE_RAW</text>
   <text x="1418" y="265" class="t-note" text-anchor="start">LANDING: stage on the landing bucket</text>
   <text x="1418" y="286" class="t-note" text-anchor="start">BRONZE: 12 tables, exact copies</text>
-  <text x="1418" y="307" class="t-note" text-anchor="start">AUDIT: every run and every file</text>
+  <text x="1418" y="307" class="t-note" text-anchor="start">and which file each row came from</text>
   <text x="1418" y="328" class="t-note" text-anchor="start">loaded once, ever</text>
   <rect x="1402" y="424" width="328" height="124" rx="12" fill="#ffffff" stroke="#ca8a04" stroke-width="1.5" filter="url(#shadow)"></rect>
   <text x="1418" y="452" class="t-name" text-anchor="start">CDEBITE_PROD</text>
   <text x="1418" y="477" class="t-note" text-anchor="start">SILVER: 26 cleaned, joined tables</text>
   <text x="1418" y="498" class="t-note" text-anchor="start">GOLD: star schema, 7 facts,</text>
-  <text x="1418" y="519" class="t-note" text-anchor="start">7 dimensions, 243 tests</text>
+  <text x="1418" y="519" class="t-note" text-anchor="start">7 dimensions, 228 tests</text>
   <text x="1398" y="588" class="t-note" text-anchor="start">Also CDEBITE_DEV (development builds)</text>
   <text x="1398" y="609" class="t-note" text-anchor="start">and CDEBITE_CI (per pull request)</text>
   <rect x="1380" y="708" width="176" height="128" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5" filter="url(#shadow)"></rect>
   <svg x="1448" y="720" width="40" height="40" viewBox="0 0 256 256"><path fill="#e01e5a" d="M53.841 161.32c0 14.832-11.987 26.82-26.819 26.82S.203 176.152.203 161.32c0-14.831 11.987-26.818 26.82-26.818H53.84zm13.41 0c0-14.831 11.987-26.818 26.819-26.818s26.819 11.987 26.819 26.819v67.047c0 14.832-11.987 26.82-26.82 26.82c-14.83 0-26.818-11.988-26.818-26.82z"></path><path fill="#36c5f0" d="M94.07 53.638c-14.832 0-26.82-11.987-26.82-26.819S79.239 0 94.07 0s26.819 11.987 26.819 26.819v26.82zm0 13.613c14.832 0 26.819 11.987 26.819 26.819s-11.987 26.819-26.82 26.819H26.82C11.987 120.889 0 108.902 0 94.069c0-14.83 11.987-26.818 26.819-26.818z"></path><path fill="#2eb67d" d="M201.55 94.07c0-14.832 11.987-26.82 26.818-26.82s26.82 11.988 26.82 26.82s-11.988 26.819-26.82 26.819H201.55zm-13.41 0c0 14.832-11.988 26.819-26.82 26.819c-14.831 0-26.818-11.987-26.818-26.82V26.82C134.502 11.987 146.489 0 161.32 0s26.819 11.987 26.819 26.819z"></path><path fill="#ecb22e" d="M161.32 201.55c14.832 0 26.82 11.987 26.82 26.818s-11.988 26.82-26.82 26.82c-14.831 0-26.818-11.988-26.818-26.82V201.55zm0-13.41c-14.831 0-26.818-11.988-26.818-26.82c0-14.831 11.987-26.818 26.819-26.818h67.25c14.832 0 26.82 11.987 26.82 26.819s-11.988 26.819-26.82 26.819z"></path></svg>
   <text x="1468" y="783" class="t-name" text-anchor="middle">Slack</text>
-  <text x="1468" y="804" class="t-note" text-anchor="middle">alerts and a summary</text>
-  <text x="1468" y="822.5" class="t-note" text-anchor="middle">of every run</text>
+  <text x="1468" y="804" class="t-note" text-anchor="middle">red for a failed task,</text>
+  <text x="1468" y="822.5" class="t-note" text-anchor="middle">green for a good run</text>
   <rect x="1576" y="708" width="176" height="128" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5" filter="url(#shadow)"></rect>
   <svg x="1644" y="720" width="40" height="40" viewBox="0 0 24 24" color="#d97706"><path fill="currentColor" d="M12 5.5A3.5 3.5 0 0 1 15.5 9a3.5 3.5 0 0 1-3.5 3.5A3.5 3.5 0 0 1 8.5 9A3.5 3.5 0 0 1 12 5.5M5 8c.56 0 1.08.15 1.53.42c-.15 1.43.27 2.85 1.13 3.96C7.16 13.34 6.16 14 5 14a3 3 0 0 1-3-3a3 3 0 0 1 3-3m14 0a3 3 0 0 1 3 3a3 3 0 0 1-3 3c-1.16 0-2.16-.66-2.66-1.62a5.54 5.54 0 0 0 1.13-3.96c.45-.27.97-.42 1.53-.42M5.5 18.25c0-2.07 2.91-3.75 6.5-3.75s6.5 1.68 6.5 3.75V20h-13zM0 20v-1.5c0-1.39 1.89-2.56 4.45-2.9c-.59.68-.95 1.62-.95 2.65V20zm24 0h-3.5v-1.75c0-1.03-.36-1.97-.95-2.65c2.56.34 4.45 1.51 4.45 2.9z"></path></svg>
   <text x="1664" y="783" class="t-name" text-anchor="middle">Analysts</text>

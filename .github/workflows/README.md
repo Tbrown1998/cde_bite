@@ -20,7 +20,7 @@ The full story, with every rule and role, is in [docs/ci-cd.md](../../docs/ci-cd
 | `workflows/quality.yml` | Every pull request, every push to `main` | `quality-gates`, `secret-scan` | Runs every pre-commit hook on every file, the Python tests, the Cosmos fit check and a `dbt parse`; scans the whole Git history for secrets with gitleaks |
 | `workflows/terraform.yml` | Pull requests, pushes to `main`, Mondays 05:00 UTC, by hand | `plan (<stack>)`, `terraform-plan`, `select stacks to apply`, `apply (<stack>)` | Plans every stack and posts each plan on the PR. After a merge, stacks with changes wait for my approval in the `production` environment, then apply in the order of `APPLY_STACKS`. The Monday run fails if AWS has drifted from the code |
 | `workflows/image.yml` | Pull requests; pushes to `main` that touch the image; by hand | `image-build`, `version`, `build`, `publish` | On a PR: builds the image and checks it. On `main`: builds amd64 and arm64, pushes both to ECR and Docker Hub, and checks both registries serve the same digest. The tag is the commit's first 12 characters |
-| `workflows/dbt.yml` | Pull requests (opened, pushed, closed) | `dbt-pr-build`, `dbt-pr-cleanup` | Builds and tests only the dbt models the PR changed, plus everything downstream, on real data in `CDEBITE_CI.PR_<number>_*`. Drops those schemas when the PR closes |
+| `workflows/dbt.yml` | Pull requests (opened, pushed, closed) | `dbt-pr-build`, `dbt-pr-cleanup` | If `dbt/` changed, builds and tests all of it on real data in `CDEBITE_CI.PR_<number>_*`. Drops those schemas when the PR closes |
 | `pull_request_template.md` | Every new PR | | What, why, and how I tested it |
 
 ## Each workflow, step by step
@@ -60,10 +60,9 @@ If a build or a check fails, no tag is made, so nothing can run a half-finished 
 
 ### `dbt.yml`
 
-1. Checks out `main` next to the pull request and parses both.
-2. Lists what's different, plus everything that depends on it.
-3. If the list is empty, it stops there and passes, without signing in. If not, it builds and tests the list in the pull request's own schemas. Everything else is read from production.
-4. When the pull request closes, drops those schemas.
+1. Looks at whether anything in `dbt/` changed. If not, it passes without signing in.
+2. If it did, signs in and runs `dbt build` in the pull request's own schemas, on the real bronze.
+3. When the pull request closes, drops those schemas.
 
 ## Settings they share
 
@@ -80,7 +79,7 @@ If a build or a check fails, no tag is made, so nothing can run a half-finished 
 I fix a typo in a staging model:
 
 1. I push a branch and open a pull request. All four workflows start.
-2. `quality.yml` lints the SQL. `terraform.yml` says "No changes" four times. `image.yml` builds, because the dbt project is inside the image. `dbt.yml` builds that model and what depends on it.
+2. `quality.yml` lints the SQL. `terraform.yml` says "No changes" four times. `image.yml` builds, because the dbt project is inside the image. `dbt.yml` builds the whole dbt project in the pull request's own schemas.
 3. All five checks are green, so I merge. The pull request's schemas are dropped.
 4. `image.yml` publishes a new release. Production doesn't use it yet.
 5. A second pull request sets `image_tag` to that release. Its plan shows a new launch template version. I merge, approve, and the next server runs it.
@@ -95,7 +94,7 @@ The `protect-main` ruleset (in [infra/github](../../infra/github/README.md)) won
 | `secret-scan` | `quality.yml` | gitleaks finds a key, token or password anywhere in history |
 | `terraform-plan` | `terraform.yml` | Any stack fails to plan |
 | `image-build` | `image.yml` | The image doesn't build or fails `.github/scripts/check-image.sh` |
-| `dbt-pr-build` | `dbt.yml` | A changed model or anything downstream fails to build or fails a test |
+| `dbt-pr-build` | `dbt.yml` | `dbt/` changed, and a model fails to build or fails a test |
 
 ## How CI signs in
 

@@ -39,12 +39,13 @@ step below uses managed AWS services or what's already here.
   services, each scaled on its own. Or hand Airflow itself to **Amazon MWAA** and keep only
   the DAG and image.
 - My tasks are already separate commands in their own environments, so moving each one to its
-  own container (ECS task per extract, for example) changes the runner, not the pipeline.
+  own container (ECS task per extract, for example) changes the DAG, not the pipeline.
 
 ### 3. Handle more data
 
 - Replace polling on `updated_at` with **change data capture** from Postgres (logical
   replication, or AWS DMS into landing), so deletes are captured too and nothing is re-read.
+- Make the big facts incremental: process only new rows and merge them in, instead of rebuilding.
 - Partition the facts and add clustering keys in Snowflake once tables pass a few hundred GB.
 - Use **Snowpipe** for files that arrive through the day instead of one nightly COPY.
 

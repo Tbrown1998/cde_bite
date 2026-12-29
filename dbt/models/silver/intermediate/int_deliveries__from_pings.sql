@@ -35,8 +35,7 @@ per_order as (
         ) as distance_km,
         avg(speed_kmh) as avg_speed_kmh,
         min(battery_pct) as min_battery_pct,
-        max(accuracy_m) as worst_accuracy_m,
-        max(_changed_at) as _changed_at
+        max(accuracy_m) as worst_accuracy_m
     from steps
     group by order_id
 )
@@ -52,8 +51,7 @@ select
     round(per_order.distance_km, 3) as distance_km,
     round(per_order.avg_speed_kmh, 2) as avg_speed_kmh,
     per_order.min_battery_pct,
-    per_order.worst_accuracy_m,
-    per_order._changed_at
+    per_order.worst_accuracy_m
 from per_order
 inner join received
     on per_order.order_id = received.order_id

@@ -1,8 +1,4 @@
--- Guards against a re-sent file doubling events.
-{{ current_version(
-    ref('stg_bootcamp_s3__app_events'),
-    'event_id',
-    ['session_id', 'user_id', 'order_id', 'restaurant_id', 'event_name', 'event_at',
-     'promo_code', 'device_platform', 'app_version', 'city', 'cart_value', 'item_count'],
-    order_by='ingested_at, _loaded_at'
-) }}
+-- One row per event, even if a file is sent twice.
+select *
+from {{ ref('stg_bootcamp_s3__app_events') }}
+qualify row_number() over (partition by event_id order by ingested_at, _loaded_at) = 1

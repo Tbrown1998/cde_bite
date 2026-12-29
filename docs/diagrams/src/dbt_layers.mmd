@@ -1,7 +1,7 @@
 %% The three layers inside Snowflake. dbt builds silver and gold from bronze in one run,
 %% tests every step, and only moves on when the tests pass.
 flowchart TB
-  subgraph RAW["CDEBITE_RAW.BRONZE (loaded by load/)"]
+  subgraph RAW["CDEBITE_RAW.BRONZE"]
     direction LR
     B1[("12 bronze tables<br/>exact copies,<br/>append only")]
   end
@@ -14,10 +14,10 @@ flowchart TB
   subgraph GOLD["CDEBITE_PROD.GOLD (star schema)"]
     direction LR
     DIM["7 dimensions dim_*<br/>date, city, users, restaurants,<br/>contracts, couriers, promotions"]
-    FCT["7 facts fct_*<br/>orders, items, payments,<br/>events, deliveries, shifts, refunds<br/>(incremental merge)"]
+    FCT["7 facts fct_*<br/>orders, items, payments,<br/>events, deliveries, shifts, refunds"]
     DIM e5@-.->|"keys"| FCT
   end
-  TESTS["Tests at every hop<br/>243 tests + contracts<br/>failing rows saved to<br/>TEST_FAILURES"]
+  TESTS["Tests at every hop<br/>228 tests + contracts<br/>failing rows saved to<br/>TEST_FAILURES"]
   BI["Analysts<br/>read gold only (REPORTER)"]
 
   RAW e1@--> SIL

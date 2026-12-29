@@ -1,13 +1,5 @@
-{{ config(
-    materialized='incremental',
-    unique_key='order_item_id',
-    incremental_strategy='merge',
-    on_schema_change='append_new_columns'
-) }}
-
 with items as (
     select * from {{ ref('int_order_items__current') }}
-    where _changed_at > {{ last_changed_at() }}
 ),
 
 orders as (
@@ -31,8 +23,7 @@ final as (
         items.quantity,
         items.unit_price,
         items.line_total,
-        items.created_at,
-        items._changed_at
+        items.created_at
     from items
     left join orders
         on items.order_id = orders.order_id

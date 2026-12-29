@@ -20,14 +20,14 @@ was made for this project's size: one daily batch, about 30 MB, one person, a ti
 | Extraction | dlt, inside my image | Airbyte (self-hosted or Cloud), custom scripts | One Python library instead of a second platform to host; anyone can run it; data stays in my network |
 | Raw storage | An append-only landing bucket in S3, Parquet | Loading straight into Snowflake | I can always rebuild from exactly what the sources sent |
 | Loading | `COPY INTO` through a storage integration | Snowpipe, a dbt macro | Runs once a night in the DAG; Snowflake tracks every loaded file; no extra service |
-| Bad files | Skip the file, record it in `AUDIT.FILE_LOADS`, retry next run | Moving files to a quarantine folder | Landing stays untouched; one query shows what's still out |
+| Bad files | The table's load fails and Slack tells me | Skipping the file and keeping my own record of it | A red task is harder to miss than a row in a table, and it takes no extra code |
 | Processing engine | SQL in Snowflake | Spark | 30 MB fits in memory a thousand times over; Spark would add a cluster for nothing |
 | Layers | Landing, bronze, silver, gold | Fewer layers | Each layer has one job, and a failure shows which one |
 | Silver | Always tables | Views | Cleaning happens once; gold and anyone reading silver see the same rows |
 | Gold | Star schema with enforced contracts | Wide flat tables | Reporting tools and analysts work best with stars; contracts stop a column changing silently |
 | History | SCD2 for restaurants and contracts, built from bronze in dbt | dbt snapshots | Bronze keeps every version already, so history can be rebuilt any time |
-| Incremental facts | Merge on `_changed_at` | Merge on load time | Full-copy sources would look new every day by load time |
-| Metadata | One registry file (`sources.yml`), an audit table, dbt docs | A governance database | Enough for 12 tables; nothing extra to run |
+| Building facts | Rebuild them every run | Incremental merge | A few minutes at 30 MB; the merge needed code in every model to work out what changed |
+| Metadata | One list of sources (`sources.yml`), Airflow's run history, two load columns in bronze, dbt docs | A governance database | Enough for 12 tables; nothing extra to run |
 
 ## Orchestration
 
@@ -38,7 +38,7 @@ was made for this project's size: one daily batch, about 30 MB, one person, a ti
 | dbt in Airflow | Cosmos, watcher mode | One BashOperator for all of dbt | A task per model and test, but dbt starts once |
 | Task granularity | A task per table, a pool per source | A task per source | A failure names one table and the rest carry on |
 | Schedule | 02:00 Lisbon, one run at a time, no catchup | Catchup | The next run picks up everything since the last; no races on dlt state |
-| Alerts | Slack webhook from SSM, plus a summary per run | Email | Where I already look |
+| Alerts | Slack webhook from SSM: red per failed task, green per finished run | Email | Where I already look |
 
 ## Security and network
 

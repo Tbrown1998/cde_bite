@@ -7,8 +7,7 @@ with delivered as (
         order_id,
         courier_id,
         picked_up_at,
-        delivered_at,
-        _changed_at
+        delivered_at
     from {{ ref('int_orders__current') }}
     where delivered_at is not null and courier_id is not null
 ),
@@ -21,8 +20,7 @@ courier_rates as (
     select
         courier_id,
         avg(base_hourly_rate) as avg_hourly_rate,
-        avg(peak_bonus_per_order) as avg_peak_bonus,
-        max(_changed_at) as _changed_at
+        avg(peak_bonus_per_order) as avg_peak_bonus
     from shifts
     group by courier_id
 ),
@@ -72,9 +70,7 @@ rated as (
         ) as hourly_rate,
         coalesce(
             covering_shift.peak_bonus_per_order, same_day_shift.peak_bonus_per_order, courier_rates.avg_peak_bonus
-        ) as peak_bonus_per_order,
-        -- a rate change in any shift can change this cost
-        greatest_ignore_nulls(delivered._changed_at, courier_rates._changed_at) as _changed_at
+        ) as peak_bonus_per_order
     from delivered
     left join covering_shift
         on delivered.order_id = covering_shift.order_id
@@ -95,6 +91,5 @@ select
     {{ is_peak('delivered_at') }} as is_peak_delivery,
     coalesce(round(datediff('second', picked_up_at, delivered_at) / 3600 * hourly_rate, 2), 0) as time_pay,
     iff({{ is_peak('delivered_at') }}, coalesce(peak_bonus_per_order, 0), 0) as peak_bonus,
-    time_pay + peak_bonus as courier_cost,
-    _changed_at
+    time_pay + peak_bonus as courier_cost
 from rated

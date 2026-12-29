@@ -1,14 +1,6 @@
-{{ config(
-    materialized='incremental',
-    unique_key='payment_id',
-    incremental_strategy='merge',
-    on_schema_change='append_new_columns'
-) }}
-
 -- One row per payment attempt.
 with payments as (
     select * from {{ ref('int_payments__current') }}
-    where _changed_at > {{ last_changed_at() }}
 ),
 
 orders as (
@@ -35,8 +27,7 @@ final as (
         payments.amount,
         payments.currency,
         payments.created_at,
-        payments.updated_at,
-        payments._changed_at
+        payments.updated_at
     from payments
     left join orders
         on payments.order_id = orders.order_id

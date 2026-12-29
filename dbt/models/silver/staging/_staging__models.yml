@@ -101,18 +101,16 @@ models:
                 values: ["delivering", "delivered"]
       - name: latitude
         data_tests:
-          - dbt_expectations.expect_column_values_to_be_between:
+          - dbt_utils.accepted_range:
               arguments:
                 min_value: 36
                 max_value: 43
-                row_condition: "latitude is not null"
       - name: longitude
         data_tests:
-          - dbt_expectations.expect_column_values_to_be_between:
+          - dbt_utils.accepted_range:
               arguments:
                 min_value: -10
                 max_value: -6
-                row_condition: "longitude is not null"
 
   - name: stg_sheets__courier_shifts_incentives
     description: Courier shifts. Lisbon text times converted to UTC.
@@ -144,7 +142,7 @@ models:
       - name: commission_rate
         data_tests:
           - not_null
-          - dbt_expectations.expect_column_values_to_be_between:
+          - dbt_utils.accepted_range:
               arguments:
                 min_value: 0
                 max_value: 0.5

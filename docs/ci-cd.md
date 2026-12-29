@@ -9,8 +9,8 @@ touches AWS. Nobody, me included, can push to `main` directly.
 ## Step by step
 
 1. **Branch.** `git switch -c feature/<what_it_does>`. Pre-commit refuses commits on `main`.
-2. **Commit.** Pre-commit runs on the changed files: file hygiene, gitleaks, ruff, the source
-   registry rules, sqlfluff, shellcheck, terraform fmt and validate, tflint, actionlint,
+2. **Commit.** Pre-commit runs on the changed files: file hygiene, gitleaks, ruff,
+   sqlfluff, shellcheck, terraform fmt and validate, tflint, actionlint,
    Checkov, hadolint, and the diagram check. A failure stops the commit and says why.
 3. **Pull request.** GitHub Actions runs the five required checks:
 
@@ -75,5 +75,4 @@ shows up the next time I run `terraform plan` there from my laptop.
 
 - GitHub rulesets: https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets
 - Environments and required reviewers: https://docs.github.com/en/actions/managing-workflow-runs-and-deployments/managing-deployments/managing-environments-for-deployment
-- dbt slim CI with state and defer: https://docs.getdbt.com/best-practices/best-practice-workflows#run-only-modified-models-to-test-changes-slim-ci
 - Docker multi-platform builds: https://docs.docker.com/build/building/multi-platform/

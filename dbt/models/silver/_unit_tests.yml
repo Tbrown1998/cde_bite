@@ -61,16 +61,16 @@ unit_tests:
       - input: ref('int_orders__current')
         rows:
           # October is UTC+1 in Lisbon: 10:30 UTC is 11:30 (off-peak), 11:30 UTC is 12:30 (peak)
-          - {order_id: o1, courier_id: c1, picked_up_at: "2026-10-01 10:10:00 +0000", delivered_at: "2026-10-01 10:30:00 +0000", _changed_at: "2026-12-12 02:00:00 +0000"}
-          - {order_id: o2, courier_id: c1, picked_up_at: "2026-10-01 11:00:00 +0000", delivered_at: "2026-10-01 11:30:00 +0000", _changed_at: "2026-12-12 02:00:00 +0000"}
+          - {order_id: o1, courier_id: c1, picked_up_at: "2026-10-01 10:10:00 +0000", delivered_at: "2026-10-01 10:30:00 +0000"}
+          - {order_id: o2, courier_id: c1, picked_up_at: "2026-10-01 11:00:00 +0000", delivered_at: "2026-10-01 11:30:00 +0000"}
           # outside both shifts, same Lisbon day: rate of the day's first shift
-          - {order_id: o3, courier_id: c1, picked_up_at: "2026-10-01 20:00:00 +0000", delivered_at: "2026-10-01 20:30:00 +0000", _changed_at: "2026-12-12 02:00:00 +0000"}
+          - {order_id: o3, courier_id: c1, picked_up_at: "2026-10-01 20:00:00 +0000", delivered_at: "2026-10-01 20:30:00 +0000"}
           # no shift that day: the courier's average rate (12 and 15 -> 13.5, bonus 2.5)
-          - {order_id: o4, courier_id: c1, picked_up_at: "2026-10-05 11:00:00 +0000", delivered_at: "2026-10-05 11:20:00 +0000", _changed_at: "2026-12-12 02:00:00 +0000"}
+          - {order_id: o4, courier_id: c1, picked_up_at: "2026-10-05 11:00:00 +0000", delivered_at: "2026-10-05 11:20:00 +0000"}
       - input: ref('int_courier_shifts__current')
         rows:
-          - {shift_id: s1, courier_id: c1, shift_start_at: "2026-10-01 10:00:00 +0000", shift_end_at: "2026-10-01 12:00:00 +0000", base_hourly_rate: 12, peak_bonus_per_order: 2, _changed_at: "2026-12-12 02:00:00 +0000"}
-          - {shift_id: s2, courier_id: c1, shift_start_at: "2026-10-01 17:00:00 +0000", shift_end_at: "2026-10-01 19:00:00 +0000", base_hourly_rate: 15, peak_bonus_per_order: 3, _changed_at: "2026-12-12 02:00:00 +0000"}
+          - {shift_id: s1, courier_id: c1, shift_start_at: "2026-10-01 10:00:00 +0000", shift_end_at: "2026-10-01 12:00:00 +0000", base_hourly_rate: 12, peak_bonus_per_order: 2}
+          - {shift_id: s2, courier_id: c1, shift_start_at: "2026-10-01 17:00:00 +0000", shift_end_at: "2026-10-01 19:00:00 +0000", base_hourly_rate: 15, peak_bonus_per_order: 3}
     expect:
       rows:
         - {order_id: o1, shift_id: s1, rate_source: shift, minutes_on_order: 20, is_peak_delivery: false, time_pay: 4, peak_bonus: 0, courier_cost: 4}

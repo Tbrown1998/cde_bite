@@ -1,13 +1,4 @@
-{{ config(
-    materialized='incremental',
-    unique_key='order_id',
-    incremental_strategy='merge',
-    on_schema_change='append_new_columns'
-) }}
-
--- Accumulating snapshot, one row per order. Rebuilds orders where the order or any of its
--- payments, items, refund, pings, shift or contract changed since the last _changed_at.
-
+-- One row per order, with everything that happened to it.
 with orders as (
     select * from {{ ref('int_orders__current') }}
 ),
@@ -22,8 +13,7 @@ payments as (
         count(*) as payment_attempts,
         count_if(payment_status = 'failed') as failed_payment_attempts,
         count_if(payment_status != 'failed') > 0 as is_paid,
-        sum(iff(payment_status != 'failed', amount, 0)) as paid_amount,
-        max(_changed_at) as _changed_at
+        sum(iff(payment_status != 'failed', amount, 0)) as paid_amount
     from {{ ref('int_payments__current') }}
     group by order_id
 ),
@@ -32,8 +22,7 @@ items as (
     select
         order_id,
         count(*) as item_lines,
-        sum(quantity) as item_quantity,
-        max(_changed_at) as _changed_at
+        sum(quantity) as item_quantity
     from {{ ref('int_order_items__current') }}
     group by order_id
 ),
@@ -42,8 +31,7 @@ refunds as (
     select
         order_id,
         sum(iff(status = 'approved', refund_amount, 0)) as approved_refund_amount,
-        count_if(status = 'pending') > 0 as has_pending_refund,
-        max(_changed_at) as _changed_at
+        count_if(status = 'pending') > 0 as has_pending_refund
     from {{ ref('int_refunds__current') }}
     group by order_id
 ),
@@ -54,32 +42,6 @@ deliveries as (
 
 courier_cost as (
     select * from {{ ref('int_orders__courier_cost') }}
-),
-
-changed_orders as (
-    select order_id from orders
-    where _changed_at > {{ last_changed_at() }}
-    union distinct
-    select order_id from payments
-    where _changed_at > {{ last_changed_at() }}
-    union distinct
-    select order_id from items
-    where _changed_at > {{ last_changed_at() }}
-    union distinct
-    select order_id from refunds
-    where _changed_at > {{ last_changed_at() }}
-    union distinct
-    select order_id from deliveries
-    where _changed_at > {{ last_changed_at() }}
-    union distinct
-    select order_id from courier_cost
-    where _changed_at > {{ last_changed_at() }}
-    union distinct
-    select orders.order_id
-    from orders
-    inner join contracts
-        on orders.restaurant_id = contracts.restaurant_id
-    where contracts._changed_at > {{ last_changed_at() }}
 ),
 
 joined as (
@@ -102,14 +64,8 @@ joined as (
         coalesce(courier_cost.courier_cost, 0) as courier_cost,
         courier_cost.is_peak_delivery,
         courier_cost.has_shift as courier_had_shift,
-        courier_cost.rate_source as courier_rate_source,
-        greatest_ignore_nulls(
-            orders._changed_at, payments._changed_at, items._changed_at, refunds._changed_at,
-            deliveries._changed_at, courier_cost._changed_at, contracts._changed_at
-        ) as order_changed_at
+        courier_cost.rate_source as courier_rate_source
     from orders
-    inner join changed_orders
-        on orders.order_id = changed_orders.order_id
     left join {{ ref('int_restaurants__versions') }} as restaurants
         on
             orders.restaurant_id = restaurants.restaurant_id
@@ -182,9 +138,7 @@ final as (
                 then commission_amount + delivery_fee - discount_amount - courier_cost - approved_refund_amount
             when order_status = 'cancelled'
                 then -approved_refund_amount
-        end as net_contribution_margin,
-
-        order_changed_at as _changed_at
+        end as net_contribution_margin
     from joined
 )
 

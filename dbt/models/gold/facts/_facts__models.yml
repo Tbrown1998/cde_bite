@@ -1,8 +1,6 @@
 version: 2
 
-# Incremental, merged on the key, watermark _changed_at. Severity error for business rules,
-# warn for plausibility ranges I picked. Row rules use dbt_utils so the whole failing row
-# is stored in TEST_FAILURES (dbt_expectations stores only a flag).
+# Business rules fail the build. Ranges I picked myself (plausible speed, distance and so on) only warn.
 
 models:
   - name: fct_orders
@@ -12,8 +10,6 @@ models:
       approved refund for delivered orders; minus the approved refund for cancelled
       orders; NULL while an order is still open.
     data_tests:
-      - dbt_expectations.expect_table_row_count_to_be_between: &never_empty
-          arguments: {min_value: 1}
       - dbt_utils.expression_is_true:
           name: fct_orders_total_is_subtotal_plus_fee_minus_discount
           arguments:
@@ -48,14 +44,12 @@ models:
       - dbt_utils.equal_rowcount:
           arguments:
             compare_model: ref('int_orders__current')
-      - elementary.volume_anomalies:
-          config: {severity: warn, store_failures: false}
     columns:
       - name: order_id
-        description: The order's ID in the app database. Grain and merge key.
+        description: The order's ID in the app database. Primary key.
         data_type: varchar
         constraints: [{type: not_null}, {type: primary_key}]
-        data_tests: [unique]
+        data_tests: [unique, dbt_utils.at_least_one]
       - name: date_key
         description: Lisbon date the order was placed.
         data_type: number(8, 0)
@@ -238,15 +232,10 @@ models:
       - name: net_contribution_margin
         description: EUR. CDEBite's take minus what the order cost CDEBite. NULL while open.
         data_type: number(12, 2)
-      - name: _changed_at
-        description: Newest time any input of this order changed in bronze. The next run starts after the largest one.
-        data_type: timestamp_tz
-        constraints: [{type: not_null}]
 
   - name: fct_order_items
     description: One row per order item line.
     data_tests:
-      - dbt_expectations.expect_table_row_count_to_be_between: *never_empty
       - dbt_utils.expression_is_true:
           name: fct_order_items_line_total_is_quantity_times_price
           arguments:
@@ -256,10 +245,10 @@ models:
             compare_model: ref('int_order_items__current')
     columns:
       - name: order_item_id
-        description: The item line's ID in the app database. Grain and merge key.
+        description: The item line's ID in the app database. Primary key.
         data_type: varchar
         constraints: [{type: not_null}, {type: primary_key}]
-        data_tests: [unique]
+        data_tests: [unique, dbt_utils.at_least_one]
       - name: order_id
         description: The order the line belongs to.
         data_type: varchar
@@ -311,24 +300,19 @@ models:
       - name: created_at
         description: When the line was added (UTC).
         data_type: timestamp_tz
-      - name: _changed_at
-        description: When this line's current content first reached bronze.
-        data_type: timestamp_tz
-        constraints: [{type: not_null}]
 
   - name: fct_payments
     description: One row per payment attempt. A failed attempt followed by a retry is two rows.
     data_tests:
-      - dbt_expectations.expect_table_row_count_to_be_between: *never_empty
       - dbt_utils.equal_rowcount:
           arguments:
             compare_model: ref('int_payments__current')
     columns:
       - name: payment_id
-        description: The attempt's ID in the app database. Grain and merge key.
+        description: The attempt's ID in the app database. Primary key.
         data_type: varchar
         constraints: [{type: not_null}, {type: primary_key}]
-        data_tests: [unique]
+        data_tests: [unique, dbt_utils.at_least_one]
       - name: order_id
         description: The order being paid.
         data_type: varchar
@@ -399,24 +383,19 @@ models:
       - name: updated_at
         description: Last change to the attempt in the app database (UTC).
         data_type: timestamp_tz
-      - name: _changed_at
-        description: When this attempt's current content first reached bronze.
-        data_type: timestamp_tz
-        constraints: [{type: not_null}]
 
   - name: fct_app_events
     description: One row per app event with its funnel step (1 app_opened to 5 order_placed).
     data_tests:
-      - dbt_expectations.expect_table_row_count_to_be_between: *never_empty
       - dbt_utils.equal_rowcount:
           arguments:
             compare_model: ref('int_app_events__deduped')
     columns:
       - name: event_id
-        description: The event's ID from the app. Grain and merge key.
+        description: The event's ID from the app. Primary key.
         data_type: varchar
         constraints: [{type: not_null}, {type: primary_key}]
-        data_tests: [unique]
+        data_tests: [unique, dbt_utils.at_least_one]
       - name: session_id
         description: App session the event belongs to.
         data_type: varchar
@@ -502,15 +481,10 @@ models:
       - name: item_count
         description: Items in the cart, on cart events.
         data_type: number(10, 0)
-      - name: _changed_at
-        description: When this event first reached bronze.
-        data_type: timestamp_tz
-        constraints: [{type: not_null}]
 
   - name: fct_deliveries
     description: One row per order with GPS pings (distance, timing, battery).
     data_tests:
-      - dbt_expectations.expect_table_row_count_to_be_between: *never_empty
       - dbt_utils.expression_is_true:
           name: fct_deliveries_last_ping_after_first
           arguments:
@@ -520,10 +494,11 @@ models:
             compare_model: ref('int_deliveries__from_pings')
     columns:
       - name: order_id
-        description: The order the courier was delivering. Grain and merge key.
+        description: The order the courier was delivering. Primary key.
         data_type: varchar
         constraints: [{type: not_null}, {type: primary_key}]
         data_tests:
+          - dbt_utils.at_least_one
           - unique
           - relationships:
               arguments: {to: ref('fct_orders'), field: order_id}
@@ -598,15 +573,10 @@ models:
       - name: worst_accuracy_m
         description: Worst GPS accuracy reported, metres.
         data_type: number(10, 2)
-      - name: _changed_at
-        description: When the newest of the order's pings first reached bronze.
-        data_type: timestamp_tz
-        constraints: [{type: not_null}]
 
   - name: fct_courier_shifts
     description: One row per courier shift with orders delivered and pay.
     data_tests:
-      - dbt_expectations.expect_table_row_count_to_be_between: *never_empty
       - dbt_utils.expression_is_true:
           name: fct_courier_shifts_end_after_start
           arguments:
@@ -624,10 +594,10 @@ models:
             compare_model: ref('int_courier_shifts__current')
     columns:
       - name: shift_id
-        description: The shift's ID in the shifts sheet. Grain and merge key.
+        description: The shift's ID in the shifts sheet. Primary key.
         data_type: varchar
         constraints: [{type: not_null}, {type: primary_key}]
-        data_tests: [unique]
+        data_tests: [unique, dbt_utils.at_least_one]
       - name: date_key
         description: Lisbon date the shift started.
         data_type: number(8, 0)
@@ -696,15 +666,10 @@ models:
       - name: pay_not_charged_to_orders
         description: EUR of the shift's pay no order carries (idle or waiting time). Negative when orders took longer than the shift.
         data_type: number(12, 2)
-      - name: _changed_at
-        description: Newest change to the shift or to an order delivered in it.
-        data_type: timestamp_tz
-        constraints: [{type: not_null}]
 
   - name: fct_refunds
     description: One row per support ticket.
     data_tests:
-      - dbt_expectations.expect_table_row_count_to_be_between: *never_empty
       - dbt_utils.expression_is_true:
           name: fct_refunds_is_approved_matches_status
           arguments:
@@ -714,10 +679,10 @@ models:
             compare_model: ref('int_refunds__current')
     columns:
       - name: ticket_id
-        description: The ticket's ID in the support sheet. Grain and merge key.
+        description: The ticket's ID in the support sheet. Primary key.
         data_type: varchar
         constraints: [{type: not_null}, {type: primary_key}]
-        data_tests: [unique]
+        data_tests: [unique, dbt_utils.at_least_one]
       - name: order_id
         description: The order the ticket is about.
         data_type: varchar
@@ -782,7 +747,3 @@ models:
           - dbt_utils.accepted_range:
               arguments: {min_value: 0}
               config: {severity: warn}
-      - name: _changed_at
-        description: When this ticket's current content first reached bronze.
-        data_type: timestamp_tz
-        constraints: [{type: not_null}]

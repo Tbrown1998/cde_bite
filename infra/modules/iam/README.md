@@ -143,6 +143,6 @@ CI plans `infra/aws` on every pull request and every Monday. A plan with no chan
 
 | Symptom | Likely cause | Confirm | Fix |
 |---|---|---|---|
-| Task: `AccessDenied` reading a secret | Secret not in the host role's list, or not on my data key | `aws iam get-role-policy --role-name cdebite-airflow-host --policy-name airflow-host` | Add it here; re-save it with `scripts/encrypt-secrets-with-data-key.sh` |
+| Task: `AccessDenied` reading a secret | Secret not in the host role's list, or not on my data key | `aws iam get-role-policy --role-name cdebite-airflow-host --policy-name airflow-host` | Add it here; save it again with `aws ssm put-parameter --overwrite --type SecureString --key-id alias/cdebite-data` |
 | Snowflake can't read landing | Trust policy has the wrong Snowflake user or external ID | `terraform output`, then `DESC INTEGRATION` in Snowflake | Update `snowflake_iam_user_arn` and apply |
 | IAM policy simulator says `explicitDeny` for everything | The simulator doesn't know the region, and the boundary refuses any region but Frankfurt | Add `aws:RequestedRegion` = `eu-central-1` to its context | Read the result again with that value set |

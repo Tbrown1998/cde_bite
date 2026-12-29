@@ -8,20 +8,19 @@ detail; this page is the index to all of them.
 
 ## First three questions
 
-1. **Did the run happen at all?** Look in Slack for the 02:00 Lisbon summary. No summary means
+1. **Did the run happen at all?** Look in Slack for last night's message, green or red. Nothing means
    the server isn't running or Airflow isn't scheduling: go to [the server](#the-server).
 2. **Which task failed?** The Slack alert names it, for example `supabase.orders.extract`. The
    first word is the source, the second the table, the third the step. Go to that step's
    section below.
-3. **What does the audit say?**
+3. **What did it load?** In the Airflow UI, the log of each `load` task ends with its files and rows.
+   In Snowflake:
 
    ```sql
-   -- the last 10 runs, newest first
-   select run_id, status, started_at, duration_seconds, failed_tasks,
-          rows_extracted, files_loaded, files_skipped, image_version
-   from cdebite_raw.audit.pipeline_runs
-   order by started_at desc
-   limit 10;
+   select _landing_file, min(_loaded_at) as loaded_at, count(*) as row_count
+   from cdebite_raw.bronze.supabase__orders
+   group by all
+   order by loaded_at desc;
    ```
 
 ## Where things run, and how to look
@@ -40,8 +39,8 @@ detail; this page is the index to all of them.
 
 | Symptom | Likely cause | Confirm | Fix |
 |---|---|---|---|
-| No Slack summary after 02:00 Lisbon | Runtime is off | `cat infra/runtime.json` | Switch it on through a pull request (it runs the missed day as soon as it starts) |
-| No summary, runtime on | Server failed to boot | `bash scripts/airflow-host.sh status`, then `boot-log` | Read the failing step; `bash scripts/airflow-host.sh roll` starts a fresh server |
+| No Slack message after 02:00 Lisbon | Runtime is off | `cat infra/runtime.json` | Switch it on through a pull request (it runs the missed day as soon as it starts) |
+| No message, runtime on | Server failed to boot | `bash scripts/airflow-host.sh status`, then `boot-log` | Read the failing step; `bash scripts/airflow-host.sh roll` starts a fresh server |
 | Slack: "boot attempt failed" | A boot step failed (Docker install, volume attach, image pull) | `boot-log` names the step | Fix its cause, then `roll` |
 | Slack: "Spot gave notice" | AWS took the Spot capacity back | Nothing to do | The group starts a replacement; it re-attaches the disk and carries on |
 | Server keeps waiting for the volume | The old server still holds it | `status` shows the attachment | It waits until AWS detaches it; if stuck, stop the old instance |
@@ -64,19 +63,10 @@ More: [pipeline/extract/](../pipeline/extract/README.md#when-it-breaks).
 | Symptom | Likely cause | Confirm | Fix |
 |---|---|---|---|
 | Snowflake refuses the login | IP not allowed, or workload identity mismatch | Task log | [networking.md](networking.md#allowlists-who-trusts-my-fixed-ip), [security.md](security.md#when-it-breaks) |
-| Task green, but `files_skipped` > 0 | A file couldn't be read | Query below | Fix the cause; the file retries by itself next run |
+| One table's load fails, the others are green | Snowflake couldn't read a file | The task log names the file and the error | Fix the cause, then clear the task |
 | Stage error: access denied to S3 | Snowflake's role trust or external ID changed | `DESC INTEGRATION CDEBITE_LANDING_S3` in Snowsight | Re-apply `infra/aws` with the right `snowflake_iam_user_arn` |
 
-```sql
--- files still out of bronze
-select run_id, bronze_table, file_name, first_error, recorded_at
-from cdebite_raw.audit.file_loads
-where status <> 'LOADED'
-qualify row_number() over (partition by bronze_table, file_name order by recorded_at desc) = 1
-order by recorded_at desc;
-```
-
-More: [pipeline/load/](../pipeline/load/README.md#when-it-breaks).
+More: [pipeline/](../pipeline/README.md#when-it-breaks).
 
 ### Freshness (`check_freshness`)
 
@@ -96,9 +86,9 @@ More: [dbt/](../dbt/README.md#when-it-breaks).
 
 ### Gold shows odd numbers
 
-1. Was last night's run green? (audit query above)
+1. Was last night's run green? (Slack, or the Airflow UI)
 2. Did a dbt test fail? Then the facts after it kept yesterday's version.
-3. Did every source bring new rows? (`AUDIT.FILE_LOADS` for last night)
+3. Did every source bring new rows? (the query at the top of this page)
 
 ### Delivery and infrastructure
 
@@ -110,6 +100,5 @@ More: [dbt/](../dbt/README.md#when-it-breaks).
 
 ## After any fix
 
-- Clear the failed task in Airflow: it reruns with everything after it, and the audit row is
-  updated in place. Every step is safe to repeat.
+- Clear the failed task in Airflow: it reruns with everything after it. Every step is safe to repeat.
 - Or wait for the next 02:00 run: dlt picks up everything since the last good run.

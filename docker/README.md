@@ -26,8 +26,8 @@ runs on the Airflow EC2 host.
 
 ```text
 /home/airflow/.local   Airflow 3.4.1 and Cosmos only (orchestration)
-/opt/pipeline-venv     dlt, snowflake-connector-python, boto3 + my extract/, load/ and
-                       orchestration/ commands, exactly as uv.lock says (groups extract, load)
+/opt/pipeline-venv     dlt, snowflake-connector-python, boto3 + my pipeline/
+                       commands, exactly as uv.lock says (groups extract, load)
 /opt/dbt-venv          dbt-core 1.12 and dbt-snowflake, exactly as dbt/uv.lock says
 ```
 
@@ -70,7 +70,7 @@ Docker keeps the result of each step and reuses it until something that step rea
 
 A code change only redoes the last two, so a rebuild is much shorter than the first build.
 
-`IMAGE_VERSION` is baked in as `CDEBITE_IMAGE_VERSION`. Every run saves it in `PIPELINE_RUNS`, so I can tell which release made any night's data.
+`IMAGE_VERSION` is baked in as `CDEBITE_IMAGE_VERSION`. `docker compose exec airflow-scheduler printenv CDEBITE_IMAGE_VERSION` tells me which release is running.
 
 ## What Compose starts
 
@@ -159,7 +159,7 @@ The UI listens on `127.0.0.1:8080` only.
 
 | Direction | Folder or system | What passes |
 |---|---|---|
-| Packs | [pipeline/](../pipeline/extract/README.md), [dbt/](../dbt/README.md), [airflow/dags](../airflow/README.md), [pipeline/sources.yml](../pipeline/sources.md) | Code and lock files |
+| Packs | [pipeline/](../pipeline/README.md), [dbt/](../dbt/README.md), [airflow/dags](../airflow/README.md) | Code and lock files |
 | Built by | [.github/workflows/image.yml](../.github/workflows/README.md) | On pull requests (check only) and merges (publish) |
 | Pushed to | ECR `cdebite-airflow` ([infra/modules/storage](../infra/modules/storage/README.md)), Docker Hub `tbrown98/cde_bite` | Same digest |
 | Pulled by | [infra/modules/host](../infra/modules/host/README.md) | The release in `image_tag` |

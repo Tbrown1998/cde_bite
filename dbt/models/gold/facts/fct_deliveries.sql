@@ -1,14 +1,6 @@
-{{ config(
-    materialized='incremental',
-    unique_key='order_id',
-    incremental_strategy='merge',
-    on_schema_change='append_new_columns'
-) }}
-
 -- One row per order with GPS pings.
 with deliveries as (
     select * from {{ ref('int_deliveries__from_pings') }}
-    where _changed_at > {{ last_changed_at() }}
 ),
 
 orders as (
@@ -35,8 +27,7 @@ final as (
         deliveries.distance_km,
         deliveries.avg_speed_kmh,
         deliveries.min_battery_pct,
-        deliveries.worst_accuracy_m,
-        deliveries._changed_at
+        deliveries.worst_accuracy_m
     from deliveries
     left join orders
         on deliveries.order_id = orders.order_id

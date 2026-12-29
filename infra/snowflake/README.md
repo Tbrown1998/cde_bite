@@ -37,13 +37,13 @@ My Snowflake account runs on AWS in eu-central-1, the same region as everything 
 | Databases | `CDEBITE_RAW`, `CDEBITE_PROD` | Permanent, 1 day of Time Travel, PUBLIC schema dropped |
 | Databases | `CDEBITE_DEV`, `CDEBITE_CI` | Transient (no Fail-safe, no Time Travel): dbt builds here are throwaway |
 | Database | `CDEBITE_ADMIN` | Holds the `NETWORK` schema with network rules |
-| Schemas | `RAW.LANDING`, `RAW.BRONZE`, `RAW.AUDIT`, `PROD.SILVER`, `PROD.GOLD`, `ADMIN.NETWORK` | Managed access: only `TERRAFORM` grants access to objects inside |
+| Schemas | `RAW.LANDING`, `RAW.BRONZE`, `RAW.AUDIT` (holds the records of runs before I simplified the pipeline; nothing writes there now), `PROD.SILVER`, `PROD.GOLD`, `ADMIN.NETWORK` | Managed access: only `TERRAFORM` grants access to objects inside |
 | Roles | `LOADER`, `TRANSFORMER`, `CI_TRANSFORMER`, `REPORTER` | See below; all roll up to `SYSADMIN` |
 | Service user | `AIRFLOW_HOST` | Workload identity (AWS role `cdebite-airflow-host`), roles `LOADER` and `TRANSFORMER`, default `TRANSFORMER`, no secondary roles, network policy `AIRFLOW_HOST_ONLY` |
 | Service user | `CI_DBT` | Workload identity (AWS role `cdebite-github-dbt`, pull requests only), role `CI_TRANSFORMER`, no secondary roles, no network policy (GitHub's addresses change) |
 | Network policy | `AIRFLOW_HOST_ONLY` | Allows only rule `CDEBITE_ADMIN.NETWORK.AIRFLOW_EGRESS_IP` (my NAT gateway's Elastic IP, read from the `aws` root) |
 | Storage integration | `CDEBITE_LANDING_S3` | Role `cdebite-snowflake-landing`, my external ID from the `iam` module, allowed location: the landing bucket only |
-| File format | `CDEBITE_RAW.LANDING.PARQUET_FILES` | Parquet with logical types on, used by the bronze loader (`pipeline/load/`) for INFER_SCHEMA and COPY INTO; only `LOADER` may use it |
+| File format | `CDEBITE_RAW.LANDING.PARQUET_FILES` | Parquet with logical types on, used by the bronze loader (`pipeline/load.py`) for INFER_SCHEMA and COPY INTO; only `LOADER` may use it |
 
 ## Everything in state
 
@@ -69,7 +69,7 @@ My Snowflake account runs on AWS in eu-central-1, the same region as everything 
 | `snowflake_service_user.airflow_host`, `snowflake_service_user.ci_dbt` | 2 | `AIRFLOW_HOST` and `CI_DBT` |
 | `snowflake_grant_account_role.airflow_host["LOADER"]` and `["TRANSFORMER"]`, `snowflake_grant_account_role.ci_dbt` | 3 | Which roles those users may take on |
 
-The bronze, audit, silver and gold tables aren't here. The pipeline and dbt make them. Terraform makes the places they go and decides who may look.
+The bronze, silver and gold tables aren't here. The pipeline and dbt make them. Terraform makes the places they go and decides who may look.
 
 ## Who can do what
 
@@ -176,7 +176,7 @@ CI plans this root on every pull request and every Monday. A plan with no change
 |---|---|---|
 | Reads | [infra/modules/network](../modules/network/README.md) | The Elastic IP for the network rule |
 | Reads | [infra/modules/storage](../modules/storage/README.md), [infra/modules/iam](../modules/iam/README.md) | Landing bucket, landing role, external ID |
-| Used by | [pipeline/load/](../../pipeline/load/README.md) | `LOADER`, the stage, the file format |
+| Used by | [pipeline/load.py](../../pipeline/README.md#loadpy) | `LOADER`, the stage, the file format |
 | Used by | [dbt/](../../dbt/README.md) | `TRANSFORMER`, `CI_TRANSFORMER` |
 | Used by | Analysts and reporting tools | `REPORTER` |
 

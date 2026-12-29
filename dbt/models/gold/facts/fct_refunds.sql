@@ -1,13 +1,5 @@
-{{ config(
-    materialized='incremental',
-    unique_key='ticket_id',
-    incremental_strategy='merge',
-    on_schema_change='append_new_columns'
-) }}
-
 with refunds as (
     select * from {{ ref('int_refunds__current') }}
-    where _changed_at > {{ last_changed_at() }}
 ),
 
 orders as (
@@ -32,8 +24,7 @@ final as (
         refunds.status = 'approved' as is_approved,
         refunds.refund_amount,
         refunds.created_at,
-        round(datediff('minute', orders.delivered_at, refunds.created_at) / 60, 2) as hours_from_delivery,
-        refunds._changed_at
+        round(datediff('minute', orders.delivered_at, refunds.created_at) / 60, 2) as hours_from_delivery
     from refunds
     left join orders
         on refunds.order_id = orders.order_id

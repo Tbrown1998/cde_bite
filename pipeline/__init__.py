@@ -1,1 +1,1 @@
-"""My pipeline code: extract (dlt), load (bronze COPY INTO) and orchestration helpers."""
+"""Extract (dlt), load (Snowflake COPY INTO) and Slack messages."""

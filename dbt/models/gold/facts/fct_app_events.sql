@@ -1,14 +1,5 @@
-{{ config(
-    materialized='incremental',
-    unique_key='event_id',
-    incremental_strategy='merge',
-    on_schema_change='append_new_columns'
-) }}
-
--- Filtered on bronze arrival, not event time: S3 files land up to 55 days late.
 with events as (
     select * from {{ ref('int_app_events__deduped') }}
-    where _changed_at > {{ last_changed_at() }}
 ),
 
 restaurants as (
@@ -40,8 +31,7 @@ final as (
         datediff('second', events.event_at, events.ingested_at) as ingest_lag_seconds,
         {{ business_hour('events.event_at') }} as event_hour_lisbon,
         events.cart_value,
-        events.item_count,
-        events._changed_at
+        events.item_count
     from events
     left join restaurants
         on

@@ -10,12 +10,12 @@ explaining are in the [glossary](glossary.md); colours and arrows are explained 
 
 | # | Layer | Lives in | One line |
 |---|---|---|---|
-| 1 | [Source registry](#1-source-registry) | `pipeline/sources.yml` | One list of every source table |
+| 1 | [Sources](#1-sources) | `pipeline/sources.yml` | One list of every source table |
 | 2 | [Extraction](#2-extraction) | `pipeline/extract/` | Copy what's new from each source into landing |
 | 3 | [Landing](#3-landing) | S3, `infra/modules/storage` | Raw files, kept forever, never changed |
 | 4 | [Bronze](#4-bronze) | `pipeline/load/`, Snowflake | Each file copied into Snowflake once |
 | 5 | [Silver and gold](#5-silver-and-gold) | `dbt/` | Cleaned, joined, shaped for reporting, tested |
-| 6 | [Orchestration](#6-orchestration) | `airflow/`, `pipeline/orchestration/` | Runs it all in order, retries, alerts, audit |
+| 6 | [Orchestration](#6-orchestration) | `airflow/` | Runs it all in order, retries, alerts |
 | 7 | [The image](#7-the-image) | `docker/` | One image holds all of it |
 | 8 | [The production server](#8-the-production-server) | `infra/modules/host` | One private Spot server that replaces itself |
 | 9 | [Network](#9-network) | `infra/modules/network` | Nothing gets in; everything leaves from one IP |
@@ -24,17 +24,16 @@ explaining are in the [glossary](glossary.md); colours and arrows are explained 
 | 12 | [Infrastructure as code](#12-infrastructure-as-code) | `infra/` | Every cloud resource in Terraform |
 | 13 | [Cost and guardrails](#13-cost-and-guardrails) | `infra/modules/account`, `infra/runtime.json` | A switch, a budget, cost tags |
 
-## 1. Source registry
+## 1. Sources
 
 <img src="diagrams/gif/source_registry.gif" alt="sources.yml and everything that reads it" width="100%">
 
-`pipeline/sources.yml` lists every source table once: its name, its key, and how it loads
-(only new rows by a timestamp, a full copy every run, or only new files). The extract
-pipelines, the bronze loader, the Airflow DAG and dbt's source list all read it, so adding a
-table there adds its extract, load and Airflow tasks with no other change. A rules file checks
-it on every commit, so a typo fails the pull request instead of the 02:00 run.
+`pipeline/sources.yml` lists every source table once: its name, its key, and what makes a row new
+(a timestamp column, a new file, or nothing, in which case it's copied whole). The extract and the
+Airflow DAG read it, so adding a table there adds its extract, load and Airflow tasks with no other
+change. A mistyped field name fails the pull request instead of the 02:00 run.
 
-Next: [pipeline/sources.md](../pipeline/sources.md).
+Next: [pipeline/README.md](../pipeline/README.md#sourcesyml).
 
 ## 2. Extraction
 
@@ -72,11 +71,11 @@ Next: [infra/modules/storage/README.md](../infra/modules/storage/README.md).
 
 The loader asks Snowflake to run `COPY INTO` for one table. Snowflake reads the new files
 itself, through an AWS role it may assume only with my secret external ID, and appends the rows
-to `CDEBITE_RAW.BRONZE.<SOURCE>__<TABLE>`, adding the file name, row number and load time to
-each row. Snowflake remembers every file it loaded, so a retry never duplicates rows. A file it
-can't read is skipped, recorded as `LOAD_FAILED` in `AUDIT.FILE_LOADS`, and tried again next run.
+to `CDEBITE_RAW.BRONZE.<SOURCE>__<TABLE>`, adding the file name and load time to each
+row. Snowflake remembers every file it loaded, so a retry never duplicates rows. A file it
+can't read stops that table's load, and Slack tells me.
 
-Next: [load/README.md](../pipeline/load/README.md).
+Next: [pipeline/README.md](../pipeline/README.md#loadpy).
 
 ## 5. Silver and gold
 
@@ -91,8 +90,8 @@ order, and tests them.
   contracts) and work out each courier's cost per order.
 - **Gold** (`CDEBITE_PROD.GOLD`): a star schema. 7 fact tables, one per business event (order,
   order item, payment, app event, delivery, courier shift, refund), and 7 dimensions that
-  describe them (date, city, user, restaurant, contract, courier, promotion). Facts only process
-  what changed since the last run.
+  describe them (date, city, user, restaurant, contract, courier, promotion). Every table is
+  rebuilt in each run.
 
 <img src="diagrams/png/gold_star_schema.png" alt="Gold star schema" width="100%">
 
@@ -107,20 +106,19 @@ Next: [dbt/README.md](../dbt/README.md) and [data-model.md](data-model.md).
 <img src="diagrams/gif/daily_dag.gif" alt="The daily DAG" width="100%">
 
 [Airflow](https://airflow.apache.org/docs/apache-airflow/stable/index.html) runs the DAG
-`cdebite_daily` at 02:00 Lisbon: 163 tasks, an extract, branch and load per table, a freshness
+`cdebite_daily` at 02:00 Lisbon: 132 tasks, an extract, branch and load per table, a freshness
 check, then a task per dbt model and test drawn by
 [Cosmos](https://astronomer.github.io/astronomer-cosmos/). Airflow only orchestrates: every
-task starts a command in its own Python environment and keeps its one-line JSON result.
+task runs a command in its own Python environment and keeps its one-line JSON result.
 
 <img src="diagrams/gif/task_runner.gif" alt="How a task runs a command" width="85%">
 
-When a task fails it retries; when the retries run out Slack hears about it, and the run's
-summary always goes out:
+When a task fails it retries; when the retries run out Slack hears about it. A run that
+finishes posts a green message:
 
 <img src="diagrams/gif/retries_and_alerts.gif" alt="Retries and alerts" width="95%">
 
-Next: [airflow/README.md](../airflow/README.md), [orchestration/README.md](../pipeline/orchestration/README.md),
-[operations.md](operations.md).
+Next: [airflow/README.md](../airflow/README.md), [operations.md](operations.md).
 
 ## 7. The image
 

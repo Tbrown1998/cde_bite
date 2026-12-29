@@ -3,7 +3,8 @@
 dialect = snowflake
 templater = jinja
 max_line_length = 120
-exclude_rules = LT05, ST06
+# AM04 dislikes `select *`, which is what a model that only picks rows should say.
+exclude_rules = LT05, ST06, AM04
 
 [sqlfluff:templater:jinja]
 apply_dbt_builtins = True

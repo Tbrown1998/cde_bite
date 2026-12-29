@@ -99,7 +99,7 @@ parameters, so a role that can read one secret can't decrypt another.
 |---|---|---|---|
 | `aws` commands: "token has expired" | SSO session ended (4 hours) | `aws sts get-caller-identity` | `aws sso login`; also `unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN` if old keys are exported |
 | Snowflake 394725 "Unable to find an associated Snowflake user" | The user's workload identity names a role ARN with a path | `SHOW USER WORKLOAD IDENTITY AUTHENTICATION METHODS FOR USER ...` | Register the role ARN without its `/cdebite/` path |
-| A task fails with "AccessDenied" on SSM | The secret isn't in the role's list, or wasn't encrypted with my key | The `AccessDenied` message names the parameter | Re-save it with `scripts/encrypt-secrets-with-data-key.sh` |
+| A task fails with "AccessDenied" on SSM | The secret isn't in the role's list, or wasn't encrypted with my key | The `AccessDenied` message names the parameter | Save it again with `aws ssm put-parameter --overwrite --type SecureString --key-id alias/cdebite-data` |
 | CI apply: "AccessDenied" creating a resource | The stack's CI policy doesn't cover it | The failing action in the apply log | Add it to that stack's policy in `infra/ci` and apply from my laptop first |
 
 ## Docs

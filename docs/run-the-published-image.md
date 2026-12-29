@@ -11,8 +11,8 @@ to be built locally to run it.
 
 `<commit>` is the first 12 characters of the Git commit the image was built from. Both
 registries serve the same digest, for `linux/amd64` and `linux/arm64` (Apple Silicon runs it
-natively). The tag is also inside the image as `CDEBITE_IMAGE_VERSION`, and every pipeline run
-records it in `AUDIT.PIPELINE_RUNS`, so each run traces back to the exact code it ran.
+natively). The tag is also inside the image as `CDEBITE_IMAGE_VERSION`, so a running
+container can always tell me the exact code it runs.
 
 ## Start it on any machine
 
@@ -41,7 +41,7 @@ of them are healthy. Then:
 
 - open http://localhost:8080, user `admin`, password from `bash scripts/airflow-local.sh password`
 - the `cdebite_daily` DAG shows every task: extract, branch and load per source table, the
-  freshness check, a task per dbt model and test, and the run audit
+  freshness check, a task per dbt model and test, and the Slack message
 - `bash scripts/airflow-local.sh down` stops it, `bash scripts/airflow-local.sh reset` also
   deletes its run history
 

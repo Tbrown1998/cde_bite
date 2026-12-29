@@ -83,7 +83,7 @@ The Airflow host runs as an Auto Scaling group of one on a Spot instance, so the
 
 ## Secrets
 
-The secret values are not in Terraform (state would hold them in plain text). I set them by hand as SSM SecureStrings and keep them on this key with `scripts/encrypt-secrets-with-data-key.sh`. Which role reads which parameter is in `infra/modules/iam`.
+The secret values are not in Terraform (state would hold them in plain text). I set them by hand as SSM SecureStrings on this key: `aws ssm put-parameter --overwrite --type SecureString --key-id alias/cdebite-data`. Which role reads which parameter is in `infra/modules/iam`.
 
 ## Cost (Frankfurt list prices)
 

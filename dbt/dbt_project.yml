@@ -37,8 +37,6 @@ models:
       +materialized: table
       +contract:
         enforced: true
-  elementary:
-    +schema: elementary
 
 data_tests:
   cde_bite:

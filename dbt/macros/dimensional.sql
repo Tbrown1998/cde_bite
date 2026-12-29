@@ -23,15 +23,6 @@
     ({{ business_hour(column) }} in ({{ var("peak_hours") | join(", ") }}))
 {%- endmacro %}
 
-{#- Incremental watermark on _changed_at. -#}
-{% macro last_changed_at() -%}
-    {%- if is_incremental() -%}
-        (select coalesce(max(_changed_at), {{ beginning_of_time() }}) from {{ this }})
-    {%- else -%}
-        {{ beginning_of_time() }}
-    {%- endif -%}
-{%- endmacro %}
-
 {#- Pinned to UTC: a bare ::timestamp_tz literal takes the session time zone. -#}
 {% macro beginning_of_time() -%}
     to_timestamp_tz('1900-01-01 00:00:00 +00:00', 'YYYY-MM-DD HH24:MI:SS TZH:TZM')

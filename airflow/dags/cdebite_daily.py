@@ -1,209 +1,134 @@
 """
 ### CDEBite daily pipeline
 
-Daily at 02:00 Lisbon time. Airflow only orchestrates: each task runs a command and keeps
-its JSON result.
+Every day at 02:00 Lisbon time. Airflow only starts commands, in this order:
 
-1. **start_run**: audit row as RUNNING.
-2. Per table in `pipeline/sources.yml`: **extract** (dlt to landing), **new_rows** branch,
-   **load** (COPY INTO bronze).
-3. **check_freshness**: `dbt source freshness`, fails before gold is built on stale data.
-4. **dbt** (Cosmos): one `dbt build`, a task per model and test.
-5. **finish_run** (teardown): final audit row and Slack summary.
+1. For each table in `pipeline/sources.yml`: **extract** what's new to S3, then **load** it into
+   Snowflake bronze. With no new rows the load is skipped.
+2. **check_freshness**: stop here if a source has gone stale.
+3. **dbt**: build and test silver and gold.
+4. **report_success**: a green Slack message. Any failed task sends a red one.
 
-Every step is safe to rerun. Alert drill: trigger with
-`{"fail_extract_of": "sheets.marketing_campaigns_promos"}`.
+Every step is safe to run again.
 """
 
-from __future__ import annotations
-
+import json
 import os
-from datetime import UTC, datetime, timedelta
-from typing import Any
+import subprocess
+from datetime import timedelta
+from pathlib import Path
 
 import pendulum
+import yaml
+from airflow.providers.standard.operators.bash import BashOperator
 from airflow.providers.standard.operators.empty import EmptyOperator
-from airflow.sdk import Param, TaskGroup, dag, get_current_context, setup, task, teardown
-from airflow.sdk.exceptions import AirflowFailException
+from airflow.sdk import TaskGroup, dag, task
 from airflow.timetables.trigger import CronTriggerTimetable
 from cosmos import DbtTaskGroup, ExecutionConfig, ProfileConfig, ProjectConfig, RenderConfig
 from cosmos.constants import ExecutionMode, InvocationMode, LoadMode, TestBehavior
 
-from pipeline.orchestration import runner
+# Set in docker/Dockerfile. The pipeline and dbt each have their own Python environment.
+HOME = Path(os.environ["CDEBITE_HOME"])
+PYTHON = f"{os.environ['PIPELINE_VENV']}/bin/python"
+DBT = f"{os.environ['DBT_VENV']}/bin/dbt"
+DBT_PROJECT = HOME / "dbt"
 
-DAG_ID = "cdebite_daily"
-TIMEZONE = "Europe/Lisbon"
-DBT_DIR = runner.dbt_project_dir()
-DBT_TARGET = os.environ.get("DBT_TARGET", "prod")
-# Read at parse time so the graph shows every table.
-SOURCES = runner.registry_tables()
-TABLES = [f"{s}.{t.name}" for s, tables in SOURCES.items() for t in tables]
+SOURCES = yaml.safe_load((HOME / "pipeline/sources.yml").read_text())["sources"]
 
 
-def pool_for(source: str) -> str:
-    """One slot per source: its tables share one dlt state file."""
-    return f"dlt_{source}"
+def tell_slack(context) -> None:
+    ti = context["ti"]
+    text = f":red_circle: *{ti.task_id}* failed in `{ti.run_id}`\n<{ti.log_url}|Open the log>"
+    subprocess.run([PYTHON, "-m", "pipeline.slack", text], cwd=HOME, check=False)  # noqa: S603
+
+
+@task.branch
+def new_rows(extracted: dict, table_group: str) -> str:
+    return f"{table_group}.load" if extracted["rows"] else f"{table_group}.nothing_new"
 
 
 @dag(
-    dag_id=DAG_ID,
-    schedule=CronTriggerTimetable("0 2 * * *", timezone=TIMEZONE),
-    start_date=pendulum.datetime(2026, 12, 1, tz=TIMEZONE),
+    schedule=CronTriggerTimetable("0 2 * * *", timezone="Europe/Lisbon"),
+    start_date=pendulum.datetime(2026, 12, 1, tz="Europe/Lisbon"),
     catchup=False,
-    max_active_runs=1,  # runs would race on landing state and facts
+    max_active_runs=1,  # two runs at once would fight over dlt's bookmarks
     dagrun_timeout=timedelta(hours=3),
     default_args={
-        "owner": "cdebite",
         "retries": 2,
         "retry_delay": timedelta(minutes=2),
         "retry_exponential_backoff": True,
-        "max_retry_delay": timedelta(minutes=15),
-        "execution_timeout": timedelta(minutes=60),
-        "on_failure_callback": runner.on_task_failure,
-    },
-    params={
-        "fail_extract_of": Param(
-            "",
-            type="string",
-            enum=["", *TABLES],
-            description="Drill: fail this table's extract on purpose to test the alerts.",
-        ),
+        "execution_timeout": timedelta(minutes=45),
+        "on_failure_callback": tell_slack,
     },
     tags=["cdebite", "daily"],
     doc_md=__doc__,
 )
-def cdebite_daily() -> None:
-    @setup
-    @task
-    def start_run() -> str:
-        context = get_current_context()
-        dag_run = context["dag_run"]
-        started_at = getattr(dag_run, "start_date", None) or datetime.now(UTC)
-        logical_date = getattr(dag_run, "logical_date", None)
-        runner.run_pipeline(
-            ["-m", "pipeline.orchestration", "audit-start"],
-            stdin={
-                "run_id": dag_run.run_id,
-                "dag_id": dag_run.dag_id,
-                "run_type": getattr(dag_run.run_type, "value", str(dag_run.run_type)),
-                "logical_date": logical_date.isoformat() if logical_date else None,
-                "started_at": started_at.isoformat(),
-                "dbt_target": DBT_TARGET,
-                "image_version": os.environ.get("CDEBITE_IMAGE_VERSION"),
-            },
-        )
-        return started_at.isoformat()
+def cdebite_daily():
+    check_freshness = BashOperator(
+        task_id="check_freshness",
+        # Its own target folder, because Cosmos reads the one in the project.
+        bash_command=f"{DBT} source freshness --target-path /tmp/freshness",
+        cwd=str(DBT_PROJECT),
+        trigger_rule="none_failed",  # a skipped load is fine, a failed one isn't
+    )
 
-    @task(execution_timeout=timedelta(minutes=45))
-    def extract(source: str, table: str) -> dict[str, Any]:
-        context = get_current_context()
-        if context["params"].get("fail_extract_of") == f"{source}.{table}":
-            raise AirflowFailException(f"forced failure drill on the {source}.{table} extract")
-        return runner.extract_table(source, table)
-
-    @task.branch
-    def new_rows(extracted: dict[str, Any], source: str, table: str, full_copy: bool) -> str:
-        rows = runner.landed_rows(extracted)
-        print(f"{source}.{table}: {rows} rows landed (full copy: {full_copy})")
-        if rows > 0 or full_copy:
-            return f"{source}.{table}.load"
-        return f"{source}.{table}.nothing_new"
-
-    @task(execution_timeout=timedelta(minutes=30))
-    def load(source: str, table: str) -> dict[str, Any]:
-        run_id = get_current_context()["run_id"]
-        return {"source": source, "table": table, **runner.load_table(source, table, run_id)}
-
-    @task(retries=1, execution_timeout=timedelta(minutes=15), trigger_rule="none_failed")
-    def check_freshness() -> dict[str, Any]:
-        return runner.check_freshness()
-
-    started = start_run()
-    freshness = check_freshness()
-    extract_ids: list[str] = []
-    load_ids: list[str] = []
-
-    for source, tables in SOURCES.items():
-        with TaskGroup(group_id=source, tooltip=f"{source}: extract and load each table"):
-            for spec in tables:
-                with TaskGroup(group_id=spec.name):
-                    extracted = extract.override(task_id="extract", pool=pool_for(source))(
-                        source, spec.name
+    for source in SOURCES:
+        with TaskGroup(source["name"]):
+            for table in source["tables"]:
+                name = f"{source['name']} {table['name']}"
+                with TaskGroup(table["name"]) as group:
+                    # Each command prints its result as JSON, which becomes the task's output.
+                    extract = BashOperator(
+                        task_id="extract",
+                        bash_command=f"{PYTHON} -m pipeline.extract {name}",
+                        cwd=str(HOME),
+                        output_processor=json.loads,
+                        pool=f"dlt_{source['name']}",  # one at a time: they share a bookmark file
                     )
-                    branch = new_rows.override(task_id="new_rows")(
-                        extracted, source, spec.name, spec.full_copy
+                    load = BashOperator(
+                        task_id="load",
+                        bash_command=f"{PYTHON} -m pipeline.load {name}",
+                        cwd=str(HOME),
+                        output_processor=json.loads,
                     )
-                    loaded = load.override(task_id="load")(source, spec.name)
-                    skipped = EmptyOperator(task_id="nothing_new")
-                    started >> extracted
-                    branch >> [loaded, skipped]
-                    [loaded, skipped] >> freshness
-                    extract_ids.append(f"{source}.{spec.name}.extract")
-                    load_ids.append(f"{source}.{spec.name}.load")
+                    nothing_new = EmptyOperator(task_id="nothing_new")
+                    new_rows(extract.output, group.group_id) >> [load, nothing_new]
+                    [load, nothing_new] >> check_freshness
 
     dbt = DbtTaskGroup(
         group_id="dbt",
         project_config=ProjectConfig(
-            dbt_project_path=DBT_DIR,
-            manifest_path=DBT_DIR / "target" / "manifest.json",
-            install_dbt_deps=False,  # baked into the image
+            dbt_project_path=DBT_PROJECT,
+            manifest_path=DBT_PROJECT / "target/manifest.json",  # made when the image is built
+            install_dbt_deps=False,
         ),
         profile_config=ProfileConfig(
             profile_name="cde_bite",
-            target_name=DBT_TARGET,
-            profiles_yml_filepath=DBT_DIR / "profiles.yml",
+            target_name=os.environ.get("DBT_TARGET", "prod"),
+            profiles_yml_filepath=DBT_PROJECT / "profiles.yml",
         ),
         execution_config=ExecutionConfig(
-            # One dbt build; model/test tasks watch its results, so Elementary's hooks run once.
+            # One `dbt build` does the work, and a task per model and test shows its result.
             execution_mode=ExecutionMode.WATCHER,
             invocation_mode=InvocationMode.SUBPROCESS,
-            dbt_executable_path=runner.dbt_executable(),
-            # Cosmos skips producer retries; failed models retry in their own task.
+            dbt_executable_path=DBT,
             setup_operator_args={"retries": 0, "execution_timeout": timedelta(minutes=90)},
         ),
         render_config=RenderConfig(
-            load_method=LoadMode.DBT_MANIFEST,
-            test_behavior=TestBehavior.AFTER_EACH,
+            load_method=LoadMode.DBT_MANIFEST, test_behavior=TestBehavior.AFTER_EACH
         ),
-        operator_args={
-            "install_deps": False,
-            "retries": 1,
-        },
+        operator_args={"install_deps": False, "retries": 1},
     )
 
-    @teardown
-    @task(retries=2)
-    def finish_run(started_at: str) -> dict[str, Any]:
-        context = get_current_context()
-        ti, dag_run = context["ti"], context["dag_run"]
-        states = ti.get_task_states(dag_id=dag_run.dag_id, run_ids=[dag_run.run_id])
-        return runner.run_pipeline(
-            ["-m", "pipeline.orchestration", "audit-finish"],
-            stdin={
-                "run_id": dag_run.run_id,
-                "dag_id": dag_run.dag_id,
-                "started_at": started_at,
-                "finished_at": datetime.now(UTC).isoformat(),
-                "task_states": states.get(dag_run.run_id, {}),
-                "extracts": _pulled(ti, extract_ids),
-                "loads": _pulled(ti, load_ids),
-                "freshness": ti.xcom_pull(task_ids="check_freshness", default=None),
-                "dbt_target": DBT_TARGET,
-                "image_version": os.environ.get("CDEBITE_IMAGE_VERSION"),
-                "skip_tasks": [ti.task_id],
-            },
-        )
+    report_success = BashOperator(
+        task_id="report_success",
+        bash_command=f'{PYTHON} -m pipeline.slack "$TEXT"',
+        env={"TEXT": ":large_green_circle: *cdebite_daily* finished: `{{ run_id }}`"},
+        append_env=True,
+        cwd=str(HOME),
+    )
 
-    freshness >> dbt >> finish_run(started)
-
-
-def _pulled(ti: Any, task_ids: list[str]) -> list[dict[str, Any]]:
-    pulled = ti.xcom_pull(task_ids=task_ids, default=None)
-    if pulled is None:
-        return []
-    if isinstance(pulled, dict):
-        return [pulled]
-    return [p for p in pulled if isinstance(p, dict)]
+    check_freshness >> dbt >> report_success
 
 
 cdebite_daily()

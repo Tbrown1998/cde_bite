@@ -75,7 +75,7 @@ Laptop only: CI has no Google credentials.
 |---|---|---|
 | Used by | [pipeline/extract/](../../pipeline/extract/README.md) Sheets pipeline | The service account's key (from SSM) |
 | Key stored in | AWS SSM `/cdebite/shared/google/` | The key and the sheet IDs |
-| Listed in | [pipeline/sources.yml](../../pipeline/sources.md) | Source `sheets`, four tables |
+| Listed in | [pipeline/sources.yml](../../pipeline/README.md#sourcesyml) | Source `sheets`, four tables |
 
 ## When it breaks
 

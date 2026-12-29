@@ -4,18 +4,18 @@ flowchart LR
   Q0{"What do I see?"}
   A1["Slack: a task failed"]
   A2["No Slack message at all<br/>after 02:00 Lisbon"]
-  A3["Slack: red summary,<br/>check_freshness failed"]
+  A3["Slack: check_freshness failed"]
   A4["Numbers in gold<br/>look wrong or old"]
   A5["Pull request can't merge"]
   A6["Budget email"]
 
   Q1{"Which task?"}
   E["*.extract: source down,<br/>secret expired, network<br/>-> pipeline/extract and networking"]
-  L["*.load: Snowflake sign-in,<br/>bad file, stage<br/>-> pipeline/load and infra/snowflake"]
+  L["*.load: Snowflake sign-in,<br/>bad file, stage<br/>-> pipeline/ and infra/snowflake"]
   D["dbt.*: a test or model<br/>-> dbt/ and TEST_FAILURES"]
   H["Is the host running?<br/>airflow-host.sh status<br/>-> infra/modules/host"]
-  F["A load failed earlier, or<br/>the source stopped updating<br/>-> load/ then extract/"]
-  G["Gold kept yesterday's version<br/>after a failed test<br/>-> dbt/, PIPELINE_RUNS"]
+  F["A load failed earlier, or<br/>the source stopped updating<br/>-> pipeline/"]
+  G["Gold kept yesterday's version<br/>after a failed test<br/>-> dbt/"]
   C["Which check is red?<br/>-> .github/ and ci-cd.md"]
   R["Runtime left on?<br/>-> infra/modules/account, runtime.json"]
 

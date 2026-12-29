@@ -39,9 +39,8 @@ select = ["E", "W", "F", "I", "B", "UP", "S", "SIM"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101"]
-# Identifiers are checked against a strict pattern; values are binds.
-"pipeline/load/bronze.py" = ["S608"]
-"pipeline/orchestration/run_audit.py" = ["S608"]
+# Table names can't be bind parameters. They come from pipeline/sources.yml.
+"pipeline/load.py" = ["S608"]
 "dbt/sqlfluff_libs/**" = ["S608"]
 
 [tool.pytest.ini_options]

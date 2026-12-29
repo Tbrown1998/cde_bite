@@ -1,5 +1,5 @@
-# Slim CI: build changed models and their children into CDEBITE_CI.PR_<n>_*, deferring
-# to prod for the rest. Closing the PR drops those schemas. Signs in as CI_DBT via OIDC.
+# A pull request that touches dbt/ builds and tests every model in its own schemas,
+# CDEBITE_CI.PR_<n>_*. Closing it drops them. Signs in as CI_DBT via OIDC.
 name: dbt
 
 on:
@@ -49,81 +49,29 @@ jobs:
           enable-cache: true
           cache-dependency-glob: dbt/uv.lock
 
-      # Main's prod manifest drives state:modified and --defer.
-      - name: Production manifest from main
+      # The check is required, so it runs on every pull request and passes when dbt/ is untouched.
+      - name: Did dbt change?
+        id: dbt
         run: |
-          git worktree add --quiet "$RUNNER_TEMP/main" HEAD^1
-          cd "$RUNNER_TEMP/main/dbt"
-          uv sync --locked --quiet
-          uv run --no-sync dbt deps --quiet
-          DBT_TARGET=prod uv run --no-sync dbt parse --no-partial-parse --quiet
-          mkdir -p "$GITHUB_WORKSPACE/dbt/prod-state"
-          cp target/manifest.json "$GITHUB_WORKSPACE/dbt/prod-state/"
-
-      - name: Pick what to build
-        id: select
-        run: |
-          uv sync --locked --quiet
-          uv run --no-sync dbt deps --quiet
-          uv run --no-sync dbt --quiet ls --select state:modified+ --state prod-state \
-            --resource-type model seed snapshot test unit_test > "$RUNNER_TEMP/selected.txt"
-          n=$(grep -c . "$RUNNER_TEMP/selected.txt" || true)
-          echo "count=$n" >> "$GITHUB_OUTPUT"
-          if [[ "$n" == "0" ]]; then
-            echo "No model, test, seed or macro a model uses changed. Nothing to build in Snowflake."
+          if git diff --quiet HEAD^1 -- . ; then
+            echo "Nothing in dbt/ changed, so there's nothing to build."
           else
-            echo "$n nodes to build (changed, and everything downstream):"
-            cat "$RUNNER_TEMP/selected.txt"
+            echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Sign in to AWS (OIDC)
-        if: steps.select.outputs.count != '0'
+        if: steps.dbt.outputs.changed
         uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
           role-to-assume: ${{ secrets.AWS_DBT_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
 
-      # Elementary's tables must exist before its on-run-end hooks write to them.
-      - name: Build Elementary's tables
-        if: steps.select.outputs.count != '0'
-        run: uv run --no-sync dbt run --select package:elementary
-
-      - name: Build and test the changes in CDEBITE_CI.PR_${{ env.PR_NUMBER }}_*
-        if: steps.select.outputs.count != '0'
-        run: uv run --no-sync dbt build --select state:modified+ --state prod-state --defer
-
-      - name: Summary
-        if: always() && steps.select.outputs.count != '0'
+      - name: Build and test everything in CDEBITE_CI.PR_${{ env.PR_NUMBER }}_*
+        if: steps.dbt.outputs.changed
         run: |
-          [[ -f target/run_results.json ]] || exit 0
-          {
-            echo "### dbt build for PR $PR_NUMBER"
-            echo
-            echo "Schemas: \`CDEBITE_CI.PR_${PR_NUMBER}_*\` (dropped when the PR closes)"
-            echo
-            echo "| Status | Count |"
-            echo "|---|---|"
-            jq -r '[.results[] | select(.unique_id | startswith("model.elementary") or startswith("operation.") | not) | .status]
-              | group_by(.) | .[] | "| \(.[0]) | \(length) |"' target/run_results.json
-            echo
-            failed=$(jq -r '.results[] | select(.status == "error" or .status == "fail") | "- `\(.unique_id)`: \(.message // "" | gsub("\n"; " ") | .[0:200])"' target/run_results.json)
-            # An if, not &&: a false test as the last command would fail the step.
-            if [[ -n "$failed" ]]; then
-              echo "Failures:"
-              echo "$failed"
-            fi
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Keep the run results
-        if: always() && steps.select.outputs.count != '0'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: dbt-pr-${{ env.PR_NUMBER }}
-          path: |
-            dbt/target/run_results.json
-            dbt/logs/dbt.log
-          if-no-files-found: ignore
-          retention-days: 7
+          uv sync --locked --quiet
+          uv run --no-sync dbt deps --quiet
+          uv run --no-sync dbt build
 
   dbt-pr-cleanup:
     name: dbt-pr-cleanup

@@ -48,13 +48,11 @@ official documentation.
 | [dbt](https://docs.getdbt.com/docs/introduction) | A tool that builds tables from SQL files in dependency order and tests them |
 | Model (dbt) | One SQL file that becomes one table or view |
 | Test (dbt) | A query that must return no rows; if it does, the data broke a rule |
-| [Elementary](https://docs.elementary-data.com/) | A dbt package that records every run and test result, and makes a report from them |
 | [Airflow](https://airflow.apache.org/docs/apache-airflow/stable/index.html) | A scheduler that runs tasks in order, with retries, and shows every run in a web UI |
 | DAG | Airflow's word for a pipeline: tasks and the arrows between them |
 | Task | One step in a DAG, like "extract the orders table" |
 | Branch | A task that decides which way the run goes next |
 | Pool | An Airflow limit on how many tasks of one kind run at once |
-| Setup and teardown | Tasks that run first and last; teardown runs even after a failure |
 | XCom | The small result a task hands to later tasks |
 | [Cosmos](https://astronomer.github.io/astronomer-cosmos/) | A library that turns a dbt project into Airflow tasks, one per model and test |
 

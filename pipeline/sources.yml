@@ -1,63 +1,46 @@
-# Every source table the pipeline extracts. Read by the dlt pipelines, the DAG and dbt;
-# `python -m pipeline.extract.registry` validates it in pre-commit and CI.
-# Secrets are SSM parameter names under SSM_PREFIX.
-
-version: 1
-
-landing:
-  # Date folders are the UTC load date.
-  layout: "{table_name}/{YYYY}/{MM}/{DD}/{load_id}.{file_id}.{ext}"
-  file_format: parquet
+# Every table the pipeline pulls. The extract, the DAG and the tests read this file.
+# Secrets are SSM parameter names, never values.
 
 sources:
   - name: supabase
     kind: postgres
     description: CDEBite app database on Supabase, read through the session pooler
-    schema: cde_capstone_project
+    db_schema: cde_capstone_project
     secrets:
       credentials: supabase/credentials
     tables:
       - name: users
         primary_key: [user_id]
-        load: incremental
         cursor: updated_at
       - name: restaurants
         primary_key: [restaurant_id]
-        load: incremental
         cursor: updated_at
       - name: orders
         primary_key: [order_id]
-        load: incremental
         cursor: updated_at
       - name: order_items
         primary_key: [order_item_id]
-        load: incremental
         cursor: created_at
       - name: payments
         primary_key: [payment_id]
-        load: incremental
         cursor: updated_at
       - name: couriers
-        primary_key: [courier_id]
-        load: full_refresh_append # no change column
+        primary_key: [courier_id] # no change column, so a full copy every run
 
   - name: bootcamp_s3
     kind: s3_parquet
     description: App events and GPS pings in an S3 bucket in another AWS account
-    bucket: cde-capstone-project
+    bucket_url: s3://cde-capstone-project
     secrets:
       access_key_id: bootcamp/aws_access_key_id
       secret_access_key: bootcamp/aws_secret_access_key
     tables:
-      # Files land up to 55 days late, so go by modification time, not the path date.
       - name: app_events
         prefix: cdebite/app_events/
         primary_key: [event_id]
-        load: new_files
       - name: driver_gps_pings
         prefix: cdebite/driver_gps_pings/
         primary_key: [ping_id] # repeats; silver keeps the earliest
-        load: new_files
 
   - name: sheets
     kind: google_sheets
@@ -68,13 +51,9 @@ sources:
     tables:
       - name: courier_shifts_incentives
         primary_key: [shift_id]
-        load: full_refresh_append
       - name: marketing_campaigns_promos
         primary_key: [campaign_promo_id]
-        load: full_refresh_append
       - name: restuarant_commission_contracts # the sheet's own spelling
         primary_key: [contract_id]
-        load: full_refresh_append
       - name: support_refunds_disputes
         primary_key: [ticket_id]
-        load: full_refresh_append

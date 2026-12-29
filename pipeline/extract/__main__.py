@@ -1,100 +1,50 @@
-"""Command line for my extract pipelines.
+"""Copy what's new in one table into the landing bucket, as Parquet.
 
-uv run python -m pipeline.extract list
-uv run python -m pipeline.extract run supabase
-uv run python -m pipeline.extract run sheets --tables marketing_campaigns_promos
-
+python -m pipeline.extract supabase orders
 """
 
-from __future__ import annotations
-
-import argparse
 import json
 import os
 import sys
-from collections.abc import Iterable
 
-from dlt.extract.resource import DltResource
+import dlt
 
-from pipeline.extract.pipeline import landing_destination, run_source
-from pipeline.extract.registry import Registry, Source, load_registry
-from pipeline.extract.secrets import secret_json
+from pipeline.extract import google_sheets, postgres, s3_parquet
+from pipeline.sources import Source, Table, find
 
+READERS = {
+    "postgres": postgres.read,
+    "s3_parquet": s3_parquet.read,
+    "google_sheets": google_sheets.read,
+}
 
-def build_resources(source: Source, tables: list[str] | None) -> Iterable[DltResource]:
-    """The live resources for one source, signed in with its secrets from SSM."""
-    if source.kind == "postgres":
-        from pipeline.extract.sources.postgres import postgres_resources, supabase_engine
-
-        return list(postgres_resources(source, supabase_engine(source), tables))
-    if source.kind == "s3_parquet":
-        from pipeline.extract.sources.s3_parquet import bootcamp_credentials, s3_parquet_resources
-
-        return list(s3_parquet_resources(source, bootcamp_credentials(source), tables))
-    if source.kind == "google_sheets":
-        from pipeline.extract.sources.google_sheets import google_sheets_resources, gspread_reader
-
-        ids = secret_json(source.secrets["sheet_ids"])
-        return list(google_sheets_resources(source, gspread_reader(source), ids, tables))
-    raise ValueError(f"unknown source kind {source.kind}")
+# dlt settings: stamp every row with its load, and send no usage pings.
+os.environ["NORMALIZE__PARQUET_NORMALIZER__ADD_DLT_ID"] = "true"
+os.environ["NORMALIZE__PARQUET_NORMALIZER__ADD_DLT_LOAD_ID"] = "true"
+os.environ["RUNTIME__DLTHUB_TELEMETRY"] = "false"
 
 
-def cmd_list(registry: Registry) -> int:
-    for s in registry.sources:
-        print(f"{s.name} ({s.kind})")
-        for t in s.tables:
-            how = f"{t.load} on {t.cursor}" if t.cursor else t.load
-            print(f"  {t.name:<34} key {','.join(t.primary_key):<18} {how}")
-    return 0
-
-
-def cmd_run(
-    registry: Registry,
-    name: str,
-    tables: list[str] | None,
-    pipelines_dir: str | None,
-    as_json: bool,
-) -> int:
-    source = registry.source(name)
-    for t in tables or []:
-        source.table(t)  # fail fast on unknown tables
-    result = run_source(
-        registry,
-        source,
-        build_resources(source, tables),
-        landing_destination(registry),
-        pipelines_dir=pipelines_dir,
+def extract(source: Source, table: Table) -> dict[str, int]:
+    pipeline = dlt.pipeline(
+        # dlt finds its bookmarks by these names, so renaming one means a full reload.
+        pipeline_name=f"cdebite_{source.name}",
+        dataset_name=source.name,
+        pipelines_dir=os.environ.get("EXTRACT_PIPELINES_DIR"),
+        destination=dlt.destinations.filesystem(
+            bucket_url=os.environ["LANDING_BUCKET_URL"],
+            layout="{table_name}/{YYYY}/{MM}/{DD}/{load_id}.{file_id}.{ext}",
+            max_state_files=0,  # keep every state file: landing refuses deletes
+        ),
     )
-    if as_json:
-        print(json.dumps({"source": result.source, "load_id": result.load_id, "rows": result.rows}))
-    else:
-        print(result.summary())
-    return 0
 
+    @dlt.source(name=source.name, max_table_nesting=0)
+    def one_table():
+        return READERS[source.kind](source, table)
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
-        prog="python -m pipeline.extract", description=__doc__.split("\n")[0]
-    )
-    sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("list", help="show every source and table in the registry")
-    run = sub.add_parser("run", help="extract one source into landing")
-    run.add_argument("source")
-    run.add_argument("--tables", help="comma separated subset of the source's tables")
-    run.add_argument(
-        "--pipelines-dir",
-        default=os.environ.get("EXTRACT_PIPELINES_DIR"),
-        help="dlt's working folder (default ~/.dlt/pipelines); a new one acts like a new host",
-    )
-    run.add_argument("--json", action="store_true", help="print the row counts as JSON")
-    args = parser.parse_args(argv)
-
-    registry = load_registry()
-    if args.command == "list":
-        return cmd_list(registry)
-    tables = [t.strip() for t in args.tables.split(",")] if args.tables else None
-    return cmd_run(registry, args.source, tables, args.pipelines_dir, args.json)
+    pipeline.run(one_table(), loader_file_format="parquet").raise_on_failed_jobs()
+    counts = pipeline.last_trace.last_normalize_info.row_counts
+    return {"rows": counts.get(table.name, 0)}
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    print(json.dumps(extract(*find(*sys.argv[1:3]))))

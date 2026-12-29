@@ -1,6 +1,4 @@
-{{ current_version(
-    ref('stg_supabase__payments'),
-    'payment_id',
-    ['order_id', 'payment_method', 'payment_status', 'amount', 'currency', 'provider_txn_ref', 'attempt_number'],
-    order_by='updated_at desc, _loaded_at desc'
-) }}
+-- The newest version of each payment attempt.
+select *
+from {{ ref('stg_supabase__payments') }}
+qualify row_number() over (partition by payment_id order by updated_at desc, _loaded_at desc) = 1

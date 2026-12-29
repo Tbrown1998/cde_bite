@@ -74,7 +74,7 @@
   <rect x="583" y="324" width="434" height="92" rx="12" fill="#ffffff" stroke="#7c3aed" stroke-width="1.2" filter="url(#shadow)"/>
   <icon name="logos:dbt-icon" x="597" y="344" size="52"/>
   <text x="665" y="354" class="t-name" text-anchor="start">dbt build for the PR</text>
-  <text x="665" y="376" class="t-note" text-anchor="start">only what changed, into</text>
+  <text x="665" y="376" class="t-note" text-anchor="start">every model and test, into</text>
   <text x="665" y="394" class="t-note" text-anchor="start">CDEBITE_CI.PR_n, dropped after</text>
   <rect x="583" y="430" width="434" height="92" rx="12" fill="#ffffff" stroke="#7c3aed" stroke-width="1.2" filter="url(#shadow)"/>
   <icon name="logos:terraform-icon" x="597" y="450" size="52"/>
@@ -120,7 +120,7 @@
   <icon name="logos:snowflake-icon" x="1132" y="556" size="52"/>
   <text x="1200" y="566" class="t-name" text-anchor="start">Snowflake: bronze, silver, gold</text>
   <text x="1200" y="588" class="t-note" text-anchor="start">a star schema with 7 facts</text>
-  <text x="1200" y="606" class="t-note" text-anchor="start">and 7 dimensions, 243 tests</text>
+  <text x="1200" y="606" class="t-note" text-anchor="start">and 7 dimensions, 228 tests</text>
   <rect x="1118" y="642" width="434" height="92" rx="12" fill="#ffffff" stroke="#ea580c" stroke-width="1.2" filter="url(#shadow)"/>
   <icon name="logos:slack-icon" x="1132" y="662" size="52"/>
   <text x="1200" y="672" class="t-name" text-anchor="start">Slack</text>

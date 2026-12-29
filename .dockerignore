@@ -17,7 +17,5 @@ dbt/.venv/
 dbt/target/
 dbt/dbt_packages/
 dbt/logs/
-dbt/edr/
-dbt/edr_target/
 dbt/.user.yml
 dbt/sqlfluff_libs/

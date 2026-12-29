@@ -4,8 +4,6 @@ flowchart TB
   subgraph R1["Start"]
     direction LR
     T0(["02:00 Lisbon<br/>the schedule fires"])
-    START["start_run<br/>audit row: RUNNING"]
-    T0 e1@--> START
   end
   subgraph PER["For each of the 12 source tables, one source at a time per pool"]
     direction LR
@@ -14,15 +12,15 @@ flowchart TB
     LOAD["load<br/>COPY INTO bronze"]
     SKIP["nothing_new<br/>skip the load"]
     EX e3@--> BRANCH
-    BRANCH e4@-->|"yes, or a full-copy table"| LOAD
+    BRANCH e4@-->|"yes"| LOAD
     BRANCH e5@-->|"no"| SKIP
   end
-  subgraph R3["Build, record, report"]
+  subgraph R3["Build and report"]
     direction LR
     FRESH["check_freshness<br/>are the sources<br/>recent enough?"]
     DBT["dbt build (Cosmos)<br/>silver then gold,<br/>a task per model and test"]
-    FINISH["finish_run<br/>audit row: SUCCESS or FAILED<br/>rows, files, failed tasks"]
-    SLACK["Slack<br/>green or red summary"]
+    FINISH["report_success"]
+    SLACK["Slack<br/>green message"]
     FRESH e8@--> DBT
     DBT e9@--> FINISH
     FINISH e10@--> SLACK
@@ -36,7 +34,7 @@ flowchart TB
   classDef alert stroke:#16a34a,stroke-width:2px,stroke-dasharray:10\,6,animation:cdeflow 8s linear infinite
   classDef access stroke:#9333ea,stroke-width:2px,stroke-dasharray:10\,6,animation:cdeflow 8s linear infinite
   class e2,e3,e4,e6,e8,e9 data
-  class e1,e5 control
+  class e5 control
   class e10 alert
   classDef src fill:#f8fafc,stroke:#64748b,stroke-width:1.5px,color:#0f172a
   classDef aws fill:#fff7ed,stroke:#ea580c,stroke-width:1.5px,color:#0f172a
@@ -47,7 +45,7 @@ flowchart TB
   classDef note fill:#fefce8,stroke:#ca8a04,stroke-width:1px,color:#0f172a
   classDef plain fill:#ffffff,stroke:#94a3b8,stroke-width:1.25px,color:#0f172a
   class T0 note
-  class START,FINISH plain
+  class FINISH plain
   class EX,LOAD,SKIP aws
   class BRANCH plain
   class FRESH,DBT sf

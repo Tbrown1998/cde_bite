@@ -1,6 +1,6 @@
-{{ current_version(
-    ref('stg_sheets__courier_shifts_incentives'),
-    'shift_id',
-    ['courier_id', 'city', 'vehicle_type', 'shift_start_at', 'shift_end_at', 'base_hourly_rate', 'peak_bonus_per_order'],
-    full_copy=true
-) }}
+-- The newest full copy only, so a row deleted at the source drops out here too.
+select *
+from {{ ref('stg_sheets__courier_shifts_incentives') }}
+qualify
+    _dlt_load_id = max(_dlt_load_id) over ()
+    and row_number() over (partition by shift_id order by _dlt_load_id desc, _loaded_at desc, _landing_file desc) = 1

@@ -50,16 +50,16 @@ Numbers on arrows give the order things happen in.
 | [daily_run](gif/daily_run.gif) | One nightly run, step by step | Root README |
 | [where_it_runs](png/where_it_runs.png) | The same image on my laptop, the server, any machine | Root README, run-the-published-image |
 | [troubleshooting_map](png/troubleshooting_map.png) | From a symptom to the layer to check | Root README, troubleshooting |
-| [source_registry](gif/source_registry.gif) | `sources.yml` and everything that reads it | pipeline/ |
+| [source_registry](gif/source_registry.gif) | `sources.yml` and what reads it | pipeline/ |
 | [extraction](gif/extraction.gif) | How dlt reads each source and writes landing | pipeline/extract/ |
 | [landing_layout](png/landing_layout.png) | Folders and files inside the landing bucket | pipeline/extract/, infra/modules/storage |
-| [bronze_load](gif/bronze_load.gif) | Landing file to bronze row, with the file record | pipeline/load/ |
+| [bronze_load](gif/bronze_load.gif) | Landing file to bronze row | pipeline/ |
 | [dbt_layers](gif/dbt_layers.gif) | Bronze to silver to gold, tests at every hop | dbt/ |
 | [gold_star_schema](png/gold_star_schema.png) | The gold tables and their keys | dbt/, data-model |
 | [data_quality](gif/data_quality.gif) | Where bad data is caught and what happens to it | dbt/, operations |
 | [daily_dag](gif/daily_dag.gif) | The Airflow DAG, grouped | airflow/ |
 | [retries_and_alerts](gif/retries_and_alerts.gif) | What happens when a task fails | airflow/, operations |
-| [task_runner](gif/task_runner.gif) | How one Airflow task runs a pipeline command | pipeline/orchestration/ |
+| [task_runner](gif/task_runner.gif) | How one Airflow task runs a pipeline command | Root README, architecture |
 | [image_layout](png/image_layout.png) | Inside the Docker image, and the Compose services | docker/ |
 | [terraform_stacks](png/terraform_stacks.png) | Every Terraform stack and the order they apply in | infra/ |
 | [private_network](gif/private_network.gif) | VPC, subnets, NAT, fixed IP, no way in | networking, infra/modules/network |

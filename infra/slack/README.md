@@ -7,7 +7,7 @@
 How to read it:
 
 - A failed task retries first; only when its retries run out does a red message go to Slack.
-- Green arrows: messages to Slack. The run summary always goes out, green or red.
+- Green arrows: messages to Slack. A failed task sends a red one, a finished run a green one.
 
 ## What's here
 
@@ -31,7 +31,7 @@ The URL is a secret (anyone with it can post to my channel), so it lives only in
 
 | Direction | Folder or system | What passes |
 |---|---|---|
-| Used by | [orchestration/alerts.py](../../pipeline/orchestration/README.md) | Task alerts and run summaries |
+| Used by | [pipeline/slack.py](../../pipeline/README.md) | Failed tasks and finished runs |
 | Used by | [infra/modules/host](../modules/host/README.md) server notices | Server up, stopping, boot failed, Spot notice |
 | Secret in | AWS SSM `/cdebite/shared/slack/alerts_webhook_url` | The webhook URL |
 

@@ -18,7 +18,7 @@ capstone (Cohort 3).
   <img src="https://img.shields.io/badge/Slack-4A154B?style=for-the-badge" alt="Slack">
 </p>
 
-| 3 sources, 12 tables | 163 Airflow tasks | about 4 min | 243 data tests | about 6 USD a month |
+| 3 sources, 12 tables | 132 Airflow tasks | about 4 min | 228 data tests | about 6 USD a month |
 |:---:|:---:|:---:|:---:|:---:|
 | Supabase, an S3 bucket, Google Sheets | one per table step and dbt model or test | a nightly run in production (about 8 min on my laptop) | plus 6 unit tests; every gold table has an enforced contract | with the server switched off; 15 USD budget with alerts |
 
@@ -47,14 +47,14 @@ words, how I built it, how it connects to the others, and which folder to open f
 5. [Map of the repo](#map-of-the-repo)
 6. [One night in the life of the data](#one-night-in-the-life-of-the-data)
 7. The building blocks, in the order data flows through them
-   - [Source registry: one list of every table](#source-registry-one-list-of-every-table)
+   - [Sources: one list of every table](#sources-one-list-of-every-table)
    - [Extraction: copying from the sources](#extraction-copying-from-the-sources)
    - [Landing: the untouched copy](#landing-the-untouched-copy)
    - [Bronze: the first copy in Snowflake](#bronze-the-first-copy-in-snowflake)
    - [Silver and gold: cleaning and shaping with dbt](#silver-and-gold-cleaning-and-shaping-with-dbt)
    - [Data quality: where bad data is stopped](#data-quality-where-bad-data-is-stopped)
    - [Orchestration: Airflow runs it all](#orchestration-airflow-runs-it-all)
-   - [Alerts and the run record](#alerts-and-the-run-record)
+   - [Alerts](#alerts)
    - [The Docker image: one box that holds everything](#the-docker-image-one-box-that-holds-everything)
    - [The production server](#the-production-server)
    - [The network: nothing gets in](#the-network-nothing-gets-in)
@@ -133,7 +133,7 @@ a run):
   gateway endpoint, so that traffic never leaves AWS. Nothing in landing is ever changed or
   deleted, so I can always go back to exactly what a source sent.
 - **3, load.** Snowflake copies each new file into a bronze table in `CDEBITE_RAW`. Each file
-  loads once, ever, and every run and file is recorded in `AUDIT`.
+  loads once, ever.
 - **4, transform.** dbt builds silver and gold in `CDEBITE_PROD`, testing as it goes.
 - **5, alert.** Every failure, and the summary of every run, goes to Slack.
 - **Analysts** query gold through a read-only role. They can't see raw or personal data.
@@ -174,25 +174,21 @@ I ran on purpose (see [failure tests](#how-i-proved-it-works-failure-tests)); ev
 is the platform doing its normal job.
 
 **The Airflow DAG,** one run with every group green: the three source groups, the freshness
-check, 72 dbt tasks and the run record at the end.
+check, then dbt. I took these screenshots before I simplified the code, so they also show
+`start_run` and `finish_run`, two bookkeeping tasks that are gone now.
 
 <p align="center"><img src="docs/screenshots/airflow_graph.png" alt="Airflow graph view of cdebite_daily: start_run, the supabase, sheets and bootcamp_s3 groups, check_freshness, dbt and finish_run, all green" width="100%"></p>
 
-**Every run at a glance:** 163 tasks, scheduled at 02:00 every day. The red column is a
+**Every run at a glance:** scheduled at 02:00 every day. The red column is a
 failure test.
 
-<p align="center"><img src="docs/screenshots/airflow_runs.png" alt="Airflow run grid for cdebite_daily with 163 tasks" width="100%"></p>
+<p align="center"><img src="docs/screenshots/airflow_runs.png" alt="Airflow run grid for cdebite_daily" width="100%"></p>
 
-**Slack:** a red alert names the exact task and error, then the run summary; green summaries
-for normal runs; the server saying it is stopping (database backed up) and starting again.
+**Slack:** a red alert names the exact task and error, and a green message says
+a normal run finished; the server saying it is stopping (database backed up) and starting again.
 I hid the server and disk ids.
 
 <p align="center"><img src="docs/screenshots/slack_alerts.png" alt="Slack channel with task failure alerts, red and green run summaries and server notices" width="90%"></p>
-
-**The run record in Snowflake** (`CDEBITE_RAW.AUDIT.PIPELINE_RUNS`): 12 runs. All 8 normal
-runs succeeded; the 4 failed ones are the failure tests (`drill_*` and `check_..._drill`).
-
-<p align="center"><img src="docs/screenshots/snowflake_pipeline_runs.png" alt="PIPELINE_RUNS table in Snowflake with 12 runs, 8 successful and 4 failed drills" width="100%"></p>
 
 **Gold in Snowflake:** the 14 star-schema tables, each with its description from dbt, all
 owned by the TRANSFORMER role.
@@ -208,9 +204,9 @@ the infrastructure, then the docs.
 cde_bite/
 ├── pipeline/                 the Python that moves data (runs inside the image)
 │   ├── sources.yml           the one list of every source table
-│   ├── extract/              dlt pipelines: Supabase, S3, Google Sheets -> landing
-│   ├── load/                 the bronze loader: COPY INTO from landing, one record per file
-│   └── orchestration/        what each Airflow task calls, the run audit, Slack alerts
+│   ├── extract/              copies one table from its source to landing, with dlt
+│   ├── load.py               copies one table's new files into bronze, with COPY INTO
+│   └── sources.py  ssm.py  slack.py   read the list, read a secret, post a message
 ├── dbt/                      silver and gold in Snowflake
 │   ├── models/silver/        staging (stg_*) and intermediate (int_*) tables
 │   ├── models/gold/          the star schema: facts and dimensions
@@ -229,8 +225,8 @@ cde_bite/
 ├── .github/
 │   ├── workflows/            quality, dbt, terraform and image pipelines
 │   └── scripts/              helpers those workflows call
-├── scripts/                  Airflow on my laptop, reaching the server, loading secrets
-├── tests/                    pytest for extract, load and orchestration, no cloud needed
+├── scripts/                  Airflow on my laptop, reaching the server
+├── tests/                    pytest for pipeline/, no cloud needed
 ├── docs/                     the deeper pages, and diagrams/ with every picture's source
 ├── pyproject.toml  uv.lock   Python dependencies, pinned
 └── .pre-commit-config.yaml   every check that runs before a commit and in CI
@@ -241,10 +237,8 @@ a "When it breaks" table.
 
 | Folder | What lives there |
 |---|---|
-| [`pipeline/sources.yml`](pipeline/sources.md) | The single list of every source table |
+| [`pipeline/`](pipeline/README.md) | The list of source tables, the loader and the Slack messages |
 | [`pipeline/extract/`](pipeline/extract/README.md) | dlt pipelines: Supabase, the S3 source bucket and Google Sheets into landing |
-| [`pipeline/load/`](pipeline/load/README.md) | The bronze loader: `COPY INTO` from landing, with a record of every file |
-| [`pipeline/orchestration/`](pipeline/orchestration/README.md) | How Airflow starts each step, the run audit and Slack alerts |
 | [`dbt/`](dbt/README.md) | The dbt project: silver cleaning, the gold star schema, tests and contracts |
 | [`airflow/`](airflow/README.md) | The daily DAG |
 | [`docker/`](docker/README.md) | The image and Docker Compose |
@@ -252,27 +246,26 @@ a "When it breaks" table.
 | [`infra/modules/`](infra/README.md) | The five AWS modules: [account](infra/modules/account/README.md), [network](infra/modules/network/README.md), [storage](infra/modules/storage/README.md), [iam](infra/modules/iam/README.md), [host](infra/modules/host/README.md) |
 | [`infra/slack/`](infra/slack/README.md) | The Slack app, as a manifest |
 | [`.github/`](.github/workflows/README.md) | CI/CD workflows, their helper scripts and the pull request template |
-| [`scripts/`](scripts/README.md) | Helpers: Airflow on my laptop, reaching the production server, loading secrets |
-| [`tests/`](tests/README.md) | Python tests for extract, load and orchestration, on fakes (no cloud needed) |
+| [`scripts/`](scripts/README.md) | Helpers: Airflow on my laptop, reaching the production server |
+| [`tests/`](tests/README.md) | Python tests for `pipeline/`, with only the sign-ins faked |
 | [`docs/`](docs/README.md) | Architecture, networking, security, CI/CD, operations, troubleshooting, data model, decisions, glossary |
 | [`docs/diagrams/`](docs/diagrams/README.md) | Every diagram's source, the rendered PNG, SVG and GIF, and the renderer |
 
 ## One night in the life of the data
 
-<p align="center"><img src="docs/diagrams/gif/daily_run.gif" alt="One daily run: start, extract and load per table, freshness check, dbt, finish and Slack" width="100%"></p>
+<p align="center"><img src="docs/diagrams/gif/daily_run.gif" alt="One daily run: extract and load per table, freshness check, dbt, Slack" width="100%"></p>
 
 1. **02:00 Lisbon time.** Airflow starts the run called `cdebite_daily`.
-2. **`start_run`** writes a row in `CDEBITE_RAW.AUDIT.PIPELINE_RUNS` saying a run started.
-3. **For each of the 12 source tables:** `extract` copies new rows into landing; `new_rows`
-   looks at what landed; if there is something (or the table is copied whole every day), `load`
-   copies it into bronze, otherwise `nothing_new` records that there was nothing to do. The
-   three sources run side by side; the tables of one source run one after another.
-4. **`check_freshness`** makes sure the daily sources really are from today. If one is stale,
+2. **For each of the 12 source tables:** `extract` copies new rows into landing; `new_rows`
+   looks at how many landed; if there are any, `load` copies them into bronze, otherwise
+   `nothing_new` records that there was nothing to do. The three sources run side by side; the
+   tables of one source run one after another.
+3. **`check_freshness`** makes sure the daily sources really are from today. If one is stale,
    the run stops here, so gold is never rebuilt on old data.
-5. **dbt** builds silver, then gold, as one task per model and one per test, so a failure points
+4. **dbt** builds silver, then gold, as one task per model and one per test, so a failure points
    at exactly one table.
-6. **`finish_run`** writes the result to the audit row (status, rows, files, failed tasks) and
-   posts the summary to Slack. It runs even when something earlier failed.
+5. **`report_success`** posts a green message to Slack. If any task failed, Slack already has a
+   red one naming it, and this task doesn't run.
 
 A full run on the production server takes about 3 minutes. Running it twice on the same day
 changes nothing in gold: every step is safe to repeat.
@@ -285,28 +278,26 @@ Each block below follows the same pattern: a picture, what it does, how I built 
 connects to, and the folder that goes deeper. Every folder README also has a **When it breaks**
 table (symptom, likely cause, how to confirm, fix).
 
-### Source registry: one list of every table
+### Sources: one list of every table
 
 <p align="center"><img src="docs/diagrams/gif/source_registry.gif" alt="sources.yml and the parts of the repo that read it" width="100%"></p>
 
 **What it does.** [`pipeline/sources.yml`](pipeline/sources.yml) lists every source table
-once: its name, the column that makes a row unique (its key), and how it loads. There are three
-ways to load:
+once: its name, the column that makes a row unique (its key), and what tells me a row is new:
 
-| Load type | Plain words | Used for |
+| In the file | Plain words | Used for |
 |---|---|---|
-| `incremental` | Bring only rows whose "last changed" column moved past the highest value I saw last time | Users, restaurants, orders, order items, payments |
-| `full_refresh_append` | Copy the whole table every run, and keep each copy next to the earlier ones | Couriers and the four sheets (small, with no reliable "last changed" column) |
-| `new_files` | Bring only files newer than the newest one I saw last time | App events, GPS pings |
+| `cursor` | Bring only rows whose "last changed" column moved past the highest value I saw last time | Users, restaurants, orders, order items, payments |
+| `prefix` | Bring only files newer than the newest one I saw last time | App events, GPS pings |
+| neither | Copy the whole table every run, and keep each copy next to the earlier ones | Couriers and the four sheets (small, with no reliable "last changed" column) |
 
-**How I built it.** One YAML file, plus a set of rules in Python (`pipeline/extract/registry.py`)
-that check it. Pre-commit and CI run the rules on every change, so a typo fails the pull request
-instead of the 02:00 run.
+**How I built it.** One YAML file and 40 lines of Python that read it. A mistyped field name
+fails the pull request instead of the 02:00 run.
 
-**Connects to.** The extract pipelines, the bronze loader, the Airflow DAG and dbt's source list
-all read it. Adding a table here adds its extract, load and Airflow tasks with no other change.
+**Connects to.** The extract and the Airflow DAG read it, so adding a table here adds its
+extract, load and Airflow tasks with no other change. dbt's source list uses the same names.
 
-**More:** [pipeline/sources.md](pipeline/sources.md).
+**More:** [pipeline/README.md](pipeline/README.md#sourcesyml).
 
 ### Extraction: copying from the sources
 
@@ -327,7 +318,7 @@ the data, so a brand-new server carries on exactly where the last one stopped. P
 from AWS Parameter Store at run time and stay in memory. Every row gets two extra columns that
 say which load it came from (`_dlt_load_id`, `_dlt_id`).
 
-**Connects to.** Reads the registry; reads secrets from Parameter Store; writes to landing;
+**Connects to.** Reads `sources.yml`; reads secrets from Parameter Store; writes to landing;
 Airflow starts one extract task per table.
 
 **More:** [pipeline/extract/README.md](pipeline/extract/README.md).
@@ -357,19 +348,18 @@ goes wrong, I can rebuild everything from landing.
 **What it does.** For each table, my loader asks Snowflake to run
 [`COPY INTO`](https://docs.snowflake.com/en/sql-reference/sql/copy-into-table). Snowflake reads
 the new files from landing itself and appends their rows to
-`CDEBITE_RAW.BRONZE.<SOURCE>__<TABLE>`, adding the file name, the row number in the file and the
-load time to every row.
+`CDEBITE_RAW.BRONZE.<SOURCE>__<TABLE>`, adding the file name and the load time to every row.
 
-**How I built it.** Python in [`pipeline/load/`](pipeline/load/README.md). Snowflake reaches
-the bucket through an AWS role that it may use only with my secret external ID, and only to
-read landing. Snowflake remembers every file it has loaded, so a retry never duplicates rows. A
-file it can't read is skipped, recorded as `LOAD_FAILED` in `CDEBITE_RAW.AUDIT.FILE_LOADS`, and
-tried again on the next run. A new column in a source appears in bronze with no code change.
+**How I built it.** One short file, [`pipeline/load.py`](pipeline/load.py), that sends five SQL
+statements: create the table if it's new, make sure the extra columns are there, copy. Snowflake
+reaches the bucket through an AWS role that it may use only with my secret external ID, and only
+to read landing. Snowflake remembers every file it has loaded, so a retry never duplicates rows.
+A file it can't read stops that table's load and I hear about it in Slack. A new column in a
+source appears in bronze with no code change.
 
-**Connects to.** Reads landing; writes bronze and the file audit; Airflow starts one load task
-per table.
+**Connects to.** Reads landing; writes bronze; Airflow starts one load task per table.
 
-**More:** [pipeline/load/README.md](pipeline/load/README.md).
+**More:** [pipeline/README.md](pipeline/README.md#loadpy).
 
 ### Silver and gold: cleaning and shaping with dbt
 
@@ -384,8 +374,8 @@ inside Snowflake, in dependency order, and tests them.
   their commission contracts) and work out each courier's cost per order.
 - **Gold** (`CDEBITE_PROD.GOLD`). A star schema: 7 fact tables, one per business event (order,
   order item, payment, app event, delivery, courier shift, refund), around 7 shared dimensions
-  that describe them (date, city, user, restaurant, contract, courier, promotion). Facts only
-  process what changed since the last run. No names, emails or phone numbers reach gold.
+  that describe them (date, city, user, restaurant, contract, courier, promotion). Every table is
+  rebuilt in each run, which takes seconds at this size. No names, emails or phone numbers reach gold.
 
 <p align="center"><img src="docs/diagrams/png/gold_star_schema.png" alt="The gold star schema" width="100%"></p>
 
@@ -396,7 +386,7 @@ contract: its column names and types are written down, and a change that breaks 
 build instead of surprising whoever reads the table.
 
 **Connects to.** Reads bronze; Airflow runs one task per model and per test; every pull request
-builds the changed models on real data in a throwaway schema.
+that changes dbt builds all of it on real data in throwaway schemas.
 
 **More:** [dbt/README.md](dbt/README.md), [docs/data-model.md](docs/data-model.md) (every rule,
 every table, every column).
@@ -407,61 +397,60 @@ every table, every column).
 
 | What can go wrong | What catches it | What happens |
 |---|---|---|
-| A landing file can't be read | `COPY INTO` with "skip file" | The file is skipped and recorded as `LOAD_FAILED`, then retried next run |
+| A landing file can't be read | `COPY INTO` | That table's load fails and nothing half-loaded goes in; gold waits until I fix it |
 | A source stopped updating | `check_freshness` (dbt source freshness) | The run stops before gold, so gold keeps yesterday's good version |
-| Bad values (missing keys, duplicates, wrong codes, money that doesn't add up) | dbt tests on silver and gold, plus 7 custom checks and unit tests | The failing rows are saved in `CDEBITE_PROD.TEST_FAILURES`; only the models that depend on the failed one wait |
+| Bad values (missing keys, duplicates, wrong codes, money that doesn't add up) | dbt tests on silver and gold, plus 6 custom checks and unit tests | The failing rows are saved in `CDEBITE_PROD.TEST_FAILURES`; only the models that depend on the failed one wait |
 | A gold column changes type or goes missing | dbt contracts | That model isn't built |
 
-Every one of these ends in a Slack alert. [Elementary](https://docs.elementary-data.com/), a dbt
-package, also records every run and test result, and makes an HTML report from them.
+Every one of these ends in a Slack alert.
 
-**More:** [dbt/README.md](dbt/README.md#contracts-tests-and-elementary).
+**More:** [dbt/README.md](dbt/README.md#contracts-and-tests).
 
 ### Orchestration: Airflow runs it all
 
 <p align="center"><img src="docs/diagrams/gif/daily_dag.gif" alt="The daily DAG" width="100%"></p>
 
 **What it does.** [Airflow](https://airflow.apache.org/docs/apache-airflow/stable/index.html)
-3.4 runs the DAG `cdebite_daily` at 02:00 Lisbon: 163 tasks, an extract, a branch and a load per
+3.4 runs the DAG `cdebite_daily` at 02:00 Lisbon: 132 tasks, an extract, a branch and a load per
 table, a freshness check, then a task per dbt model and test (drawn by
 [Cosmos](https://astronomer.github.io/astronomer-cosmos/)). Each source has a "pool" of one
 slot, so its tables run one at a time and never fight over dlt's bookmarks. Only one run at a
 time is allowed.
 
 **How I built it.** One Python file, [`airflow/dags/cdebite_daily.py`](airflow/dags/cdebite_daily.py).
-Airflow only orchestrates: it never does the data work itself. Every task starts a separate
-program in its own Python environment and reads back one line of JSON:
+Airflow only orchestrates: it never does the data work itself. Every task runs one command in
+its own Python environment and reads back one line of JSON:
 
 <p align="center"><img src="docs/diagrams/gif/task_runner.gif" alt="How one Airflow task runs a piece of the pipeline" width="85%"></p>
 
 That keeps Airflow's libraries and the pipeline's libraries from fighting, and lets me run any
 step by hand with the same command Airflow uses.
 
-**Connects to.** Reads the registry to draw its tasks; starts extract, load, dbt and the
-audit; runs inside the Docker image on the production server or my laptop.
+**Connects to.** Reads `sources.yml` to draw its tasks; starts extract, load and dbt;
+runs inside the Docker image on the production server or my laptop.
 
-**More:** [airflow/README.md](airflow/README.md),
-[pipeline/orchestration/README.md](pipeline/orchestration/README.md).
+**More:** [airflow/README.md](airflow/README.md).
 
-### Alerts and the run record
+### Alerts
 
 <p align="center"><img src="docs/diagrams/gif/retries_and_alerts.gif" alt="What happens when a task fails" width="95%"></p>
 
 **What it does.** A failed task retries (extract and load twice, 2 then 4 minutes apart). Only
-when its retries run out does Slack get a red message with the task, the attempt, the error and
-a link to the log. The run summary (green or red, rows, files, failed tasks) always goes out.
+when its retries run out does Slack get a red message with the task and a link to its log. A run
+that finishes posts a green one, so no message at all means the server is off.
 
 | Signal | Where I see it |
 |---|---|
-| A task failed after its retries | Slack: task, run, error, log link |
-| A run finished | Slack: green or red summary |
-| Every run, kept | `CDEBITE_RAW.AUDIT.PIPELINE_RUNS` (one row per run), `AUDIT.FILE_LOADS` (one row per file) |
+| A task failed after its retries | Slack: task, run, log link |
+| A run finished | Slack: green message |
+| Every run, kept | The Airflow UI: each task's state, time, row counts and log |
+| Every file loaded | `_LANDING_FILE` and `_LOADED_AT` on each bronze row, and Snowflake's own load history |
 | A data test found bad rows | `CDEBITE_PROD.TEST_FAILURES.<test>` |
 | The server started, is stopping, failed to boot, or got a Spot notice | Slack: "Airflow host i-...: ..." |
 | Spend heading past 15 USD a month | Email from AWS Budgets |
 
-**How I built it.** [`pipeline/orchestration/`](pipeline/orchestration/README.md) holds the
-audit and the Slack messages. The Slack webhook is a secret in Parameter Store; the Slack app
+**How I built it.** [`pipeline/slack.py`](pipeline/slack.py) posts the
+messages. The Slack webhook is a secret in Parameter Store; the Slack app
 itself is a manifest in [`infra/slack/`](infra/slack/README.md). Posting to Slack can never
 break the pipeline: a Slack problem is logged and ignored.
 
@@ -592,7 +581,7 @@ in place.
 
 | Database | Schemas | What it's for |
 |---|---|---|
-| `CDEBITE_RAW` | `LANDING`, `BRONZE`, `AUDIT` | The link to the landing bucket, the bronze copies, the run and file records |
+| `CDEBITE_RAW` | `LANDING`, `BRONZE`, `AUDIT` | The link to the landing bucket and the bronze copies. `AUDIT` holds old run records; nothing writes there now |
 | `CDEBITE_PROD` | `SILVER`, `GOLD` | What the nightly run builds |
 | `CDEBITE_DEV` | `DBT_<name>_*` | My own builds while I develop (throwaway) |
 | `CDEBITE_CI` | `PR_<number>_*` | Builds for each pull request, dropped when it closes |
@@ -600,10 +589,10 @@ in place.
 
 | Role | Who uses it | Can |
 |---|---|---|
-| `LOADER` | The pipeline's load tasks | Read landing, write bronze and audit |
+| `LOADER` | The pipeline's load tasks | Read landing, write bronze |
 | `TRANSFORMER` | dbt in production, me while developing | Read bronze, build silver and gold |
 | `CI_TRANSFORMER` | dbt in pull requests | Read everything, write only in `CDEBITE_CI` |
-| `REPORTER` | Analysts | Read gold and audit only |
+| `REPORTER` | Analysts | Read gold |
 
 One X-Small warehouse does all the work. It sleeps after 60 idle seconds, and a monthly cap of
 30 credits stops it from running away.
@@ -649,10 +638,10 @@ five required checks are green. Nothing reaches AWS or Snowflake until I approve
 | `secret-scan` | Anything that looks like a password or key is anywhere in the repo's history |
 | `terraform-plan` | Any Terraform root fails to plan. Each plan is posted on the pull request for me to read |
 | `image-build` | The Docker image doesn't build or fails its checks |
-| `dbt-pr-build` | A changed dbt model, or anything after it, fails to build or fails a test on real data |
+| `dbt-pr-build` | `dbt/` changed, and a model fails to build or fails a test on real data |
 
 The code checks run on my laptop before every commit too ([pre-commit](https://pre-commit.com/)):
-file hygiene, gitleaks (secrets), ruff (Python), the registry rules, sqlfluff (SQL), shellcheck,
+file hygiene, gitleaks (secrets), ruff (Python), sqlfluff (SQL), shellcheck,
 terraform fmt and validate, tflint, actionlint (workflows), Checkov (security), hadolint
 (Dockerfile), and a check that every diagram matches its source.
 
@@ -690,18 +679,16 @@ schemas ([infra/snowflake](infra/snowflake/README.md)); the loader and dbt creat
 | Database | Schema | What's in it | Who writes it |
 |---|---|---|---|
 | `CDEBITE_RAW` | `LANDING` | A stage (a window) over the landing bucket. No tables | Terraform |
-| `CDEBITE_RAW` | `BRONZE` | 12 tables, one per source table, every row exactly as it arrived plus 3 load columns | The loader (`LOADER` role) |
-| `CDEBITE_RAW` | `AUDIT` | `PIPELINE_RUNS` (one row per run) and `FILE_LOADS` (one row per landing file) | The loader and Airflow |
+| `CDEBITE_RAW` | `BRONZE` | 12 tables, one per source table, every row exactly as it arrived plus 2 load columns | The loader (`LOADER` role) |
 | `CDEBITE_PROD` | `SILVER` | 26 cleaned tables: 12 staging, 14 intermediate | dbt (`TRANSFORMER`) |
 | `CDEBITE_PROD` | `GOLD` | The star schema: 7 facts, 7 dimensions, with contracts | dbt (`TRANSFORMER`) |
 | `CDEBITE_PROD` | `TEST_FAILURES` | The rows that failed a dbt test, for checking | dbt |
-| `CDEBITE_PROD` | `ELEMENTARY` | Results of every dbt run and test, for the Elementary report | dbt |
 | `CDEBITE_DEV` | `DBT_<name>_*` | My own copy of silver and gold while I develop. Transient | dbt on my laptop |
-| `CDEBITE_CI` | `PR_<number>_*` | A copy of what a pull request changed, dropped after. Transient | dbt in CI |
+| `CDEBITE_CI` | `PR_<number>_*` | A pull request's own silver and gold, dropped after. Transient | dbt in CI |
 | `CDEBITE_ADMIN` | `NETWORK` | The network rule that holds my Elastic IP | Terraform |
 
 **Bronze** (`CDEBITE_RAW.BRONZE`): every table is named `SOURCE__TABLE` and adds
-`_LANDING_FILE`, `_LANDING_FILE_ROW` and `_LOADED_AT` to the source's own columns.
+`_LANDING_FILE` and `_LOADED_AT` to the source's own columns.
 
 | Source | Bronze tables |
 |---|---|
@@ -768,8 +755,7 @@ production server, and checked the reaction. All six passed.
 | Backup restore | Nothing: I restored the newest backup | It restored into a throwaway database and matched the live one |
 
 The details, and the recovery runbook for each kind of failure, are in
-[docs/operations.md](docs/operations.md). One switch stays in the DAG for demos:
-`fail_extract_of` fails one chosen extract at once, to show the alert end to end.
+[docs/operations.md](docs/operations.md).
 
 ## Key decisions
 
@@ -807,17 +793,19 @@ I built it from the bottom up, so each layer stood on something already tested.
 7. **Snowflake.** Warehouse, databases, roles, users, network policy, the link to landing.
 8. **Profiling the sources.** Notebooks against every source to choose load types, keys and
    history from real numbers ([docs/source-profile.md](docs/source-profile.md)).
-9. **Extraction.** The registry and the three dlt pipelines into landing.
-10. **Bronze.** The `COPY INTO` loader and the file audit.
+9. **Extraction.** The list of tables and the three dlt pipelines into landing.
+10. **Bronze.** The `COPY INTO` loader.
 11. **Silver and gold.** The data model first, then the dbt project.
-12. **Data quality.** Contracts, tests, Elementary, the courier cost logic.
-13. **Airflow.** The image, Docker Compose, the DAG, alerts and the run audit.
+12. **Data quality.** Contracts, tests, the courier cost logic.
+13. **Airflow.** The image, Docker Compose, the DAG and alerts.
 14. **Releases.** Publishing the image to ECR and Docker Hub, dbt builds on every pull request.
 15. **Production.** The private Spot server, its boot script, backups, the runtime switch.
 16. **Failure tests.** The six tests above, Spot notices, the budget.
 17. **Docs and diagrams.** This page, every folder README, and 29 diagrams drawn from code.
 18. **Slimming down.** Folding the build-time scripts away, one `pipeline/` folder, one
     Terraform root for AWS built from modules, then a fresh release run to prove nothing broke.
+19. **Simplifying.** I replaced code Snowflake, Airflow and dbt already do for me: the loader went
+    from four files to one, Airflow runs plain commands, and the facts are plain tables.
 
 ## Run it and test it
 
@@ -851,7 +839,7 @@ What to look for:
 1. Open http://localhost:8080 and sign in as `admin` with the password above.
 2. Open the DAG `cdebite_daily`, then the **Graph** view. Every task is there: a group per
    source, an `extract`, `new_rows` and `load` per table, `check_freshness`, a task per dbt model
-   and test, `start_run` and `finish_run`.
+   and test, and `report_success`.
 3. `bash scripts/airflow-local.sh airflow dags list` shows the DAG with no import errors.
 4. `bash scripts/airflow-local.sh down` stops it (`reset` also deletes its history).
 
@@ -867,7 +855,7 @@ Python itself). These are the same checks the `quality-gates` job runs on every 
 git clone https://github.com/Tbrown1998/cde_bite.git
 cd cde_bite
 uv sync                                  # installs the pinned Python packages into .venv
-uv run pytest -q                         # extract, load and orchestration tests on fakes
+uv run pytest -q                         # the pipeline's tests, only the sign-ins faked
 ```
 
 The tests use a temporary folder in place of the landing bucket, SQLite in place of Postgres,
@@ -955,9 +943,9 @@ after it (see the end of this section).
    | `/cdebite/shared/bootcamp/aws_access_key_id` | The S3 source bucket's access key ID |
    | `/cdebite/shared/bootcamp/aws_secret_access_key` | The S3 source bucket's secret key |
    | `/cdebite/shared/google/sheets_sa_key` | The Google JSON key from part 4 |
+   | `/cdebite/shared/google/sheet_ids` | JSON of table name to sheet ID, for the four sheets in `sources.yml` |
    | `/cdebite/shared/slack/alerts_webhook_url` | A Slack incoming webhook (app manifest in [infra/slack](infra/slack/README.md)) |
 
-   Then `uv run python scripts/store-sheet-ids.py` saves the sheet IDs from `.env`.
 9. **Run it.** Remove the two lines added in A from `.env` (so `up` builds the image from the
    repo and uses the AWS session), then:
 
@@ -972,21 +960,19 @@ after it (see the end of this section).
 **How to tell it worked**
 
 1. In Airflow, every task of the run is green (or pink for `nothing_new`, which is a skip).
-2. Slack shows a green run summary.
+2. Slack shows a green message.
 3. In Snowsight:
 
    ```sql
-   select run_id, status, failed_tasks, started_at, finished_at
-   from CDEBITE_RAW.AUDIT.PIPELINE_RUNS order by started_at desc limit 5;   -- status SUCCESS
+   select _landing_file, _loaded_at, count(*) as row_count
+   from CDEBITE_RAW.BRONZE.SUPABASE__ORDERS group by all;                   -- the files that loaded
 
-   select file_name, status, rows_loaded
-   from CDEBITE_RAW.AUDIT.FILE_LOADS order by recorded_at desc limit 20;    -- every file LOADED
+   select count(*) from CDEBITE_DEV.DBT_TOSIN_GOLD.FCT_ORDERS;              -- one row per order
    ```
 
 4. Trigger it again: the second run brings almost nothing new, and gold doesn't change.
-5. Trigger it with `{"fail_extract_of": "sheets.marketing_campaigns_promos"}` as the run's
-   config: that one extract fails at once, Slack gets a red alert, and the run is `FAILED` in
-   `PIPELINE_RUNS`.
+5. To see an alert, change one secret to a wrong value and trigger it again: that extract fails
+   after its retries, Slack gets a red message, and the other tables still load.
 6. Run dbt from the same machine against the same data:
 
    ```bash
@@ -1010,8 +996,8 @@ secret, and merge a pull request. CI publishes the image; put its tag in `image_
 Start from what I can see (a Slack message, a missing message, odd numbers), follow the arrow to
 the layer, then open that layer's README at **When it breaks**. The three first questions:
 
-1. **Did the run start?** Airflow UI (`bash scripts/airflow-host.sh tunnel`), or the latest row
-   in `PIPELINE_RUNS`.
+1. **Did the run start?** Airflow UI (`bash scripts/airflow-host.sh tunnel`), or a
+   Slack message from last night.
 2. **Which task failed first?** The Slack alert names it; everything after it waited.
 3. **Is it the data or the platform?** A failed test or freshness check is the data; a failed
    sign-in, a missing server or a timeout is the platform.

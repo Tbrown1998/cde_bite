@@ -12,13 +12,14 @@ do about each kind of failure. Production is the private EC2 host in
 How to read it:
 
 - A failed task retries first (2 more tries, 2 then 4 minutes apart). Only when its retries run out does Slack get a red message.
-- Green arrows: what reaches Slack. The run summary always goes out, green or red.
+- Green arrows: what reaches Slack. A run that finishes posts a green message.
 
 | Signal | Where it shows | Sent by |
 |---|---|---|
-| A task failed after its retries | Slack `#cdebite-alerts`: task, run, error, log link | The task's `on_failure_callback` (`python -m pipeline.orchestration alert-task`) |
-| A run finished | Slack: green or red summary, rows, files, failed tasks | `finish_run` (teardown, runs even after a failure) |
-| Every run, kept | `CDEBITE_RAW.AUDIT.PIPELINE_RUNS`, per file `AUDIT.FILE_LOADS` | `start_run` / `finish_run`, the bronze loader |
+| A task failed after its retries | Slack `#cdebite-alerts`: task, run, log link | `tell_slack` in the DAG |
+| A run finished | Slack: green message | `report_success`, the last task |
+| Every run, kept | The Airflow UI: state, time, row counts and log of each task | Airflow |
+| Every file loaded | `_LANDING_FILE` and `_LOADED_AT` on each bronze row | Snowflake, during `COPY INTO` |
 | A dbt test found bad rows | The failing rows in `CDEBITE_PROD.TEST_FAILURES.<test>` | dbt `store_failures` |
 | The host came up, is stopping, a boot attempt failed, Spot gave notice | Slack: "Airflow host i-...: ..." | `cdebite-host` on the instance |
 | Spend is heading past 15 USD this month | Email (SNS topic `cdebite-budget-alerts`) | AWS Budgets `cdebite-monthly` ([infra/modules/account](../infra/modules/account/main.tf)) |
@@ -31,14 +32,14 @@ The checks on the data itself, from source to gold, and what each one stops:
 How to read it:
 
 - Left: what can go wrong with the data. Middle: the check that catches it, and what happens to the bad data.
-- Right: where I hear about it. Every problem ends in a Slack alert; dbt results also go to the Elementary report (dashed).
+- Right: where I hear about it. Every problem ends in a Slack alert.
 
 ## Failure tests
 
 Before I called production done (13 Dec 2026), I broke it on purpose, one thing at a time, in
 the place it would really break, and checked the reaction. All six passed. The switches I used
-for them are out of the code now; `fail_extract_of` stays as the one way to show an alert end
-to end in a demo.
+for them are out of the code now, and I've simplified the pipeline since, so the "red summary" below
+is now one red message per failed task.
 
 | Test | What I broke | What had to happen (and did) |
 |---|---|---|
@@ -54,14 +55,14 @@ to end in a demo.
 **A task failed (alert in Slack).** Open the log link, or
 `bash scripts/airflow-host.sh tunnel` and the UI. Fix the cause, then clear the failed task:
 Airflow reruns it and everything after it. Every step is safe to run again: dlt only brings
-what is new, COPY never loads a file twice, gold merges on `_changed_at`.
+what is new, COPY never loads a file twice, dbt rebuilds its tables.
 
 **A credential stopped working.** Put the new value in SSM (same name under
 `/cdebite/shared/`, SecureString, key `alias/cdebite-data`), then clear the failed extract.
 The pipeline reads secrets at run time, so nothing needs a restart.
 
 **Stale sources.** `check_freshness` names the tables. Usually a load failed earlier: its files
-wait in S3 until that load task is cleared or `python -m pipeline.load run <source>` runs.
+wait in S3 until that load task is cleared or `python -m pipeline.load <source> <table>` runs.
 
 **A dbt test failed.** `select * from CDEBITE_PROD.TEST_FAILURES.<test name>` shows the rows.
 Gold downstream of it kept yesterday's version. Fix the data or the model, then clear the test

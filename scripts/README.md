@@ -1,6 +1,6 @@
 # scripts
 
-**In one sentence:** The few helpers I run by hand to start Airflow on my laptop, reach the production server, and load secrets once.
+**In one sentence:** The few helpers I run by hand to start Airflow on my laptop and reach the production server.
 
 Proof that each part works lives in CI (pytest, dbt builds, Terraform plans, image checks), not here.
 
@@ -19,8 +19,6 @@ Run each script from anywhere inside the repo: it moves to the repo root itself.
 |---|---|
 | `airflow-local.sh` | Runs Airflow on my laptop with Docker Compose: `up`, `password`, `airflow <command>`, `logs`, `refresh-aws`, `down`, `reset`. The image carries it too, and the production server uses it at boot |
 | `airflow-host.sh` | Reaches the production server through AWS Systems Manager (no SSH, no open port): `status`, `tunnel` (Airflow UI on http://localhost:8080), `password`, `airflow <command>`, `logs`, `boot-log`, `backup`, `restore-test`, `roll` (replace the server with the newest release), `shell`, `run` |
-| `encrypt-secrets-with-data-key.sh` | Re-saves my SSM secrets on my own data key instead of the AWS managed key, so each role can read only the secrets named in `infra/modules/iam` |
-| `store-sheet-ids.py` | Saves my four Google Sheet IDs to SSM from my git-ignored `.env`, so they never appear in this public repo |
 
 Scripts that belong to one tool live next to it: the CI helpers in [.github/scripts](../.github/scripts), the diagram renderer in [docs/diagrams/render](../docs/diagrams/render), the Snowflake setup SQL renderer in [infra/snowflake/bootstrap](../infra/snowflake/bootstrap).
 
@@ -61,12 +59,6 @@ bash scripts/airflow-host.sh status
 bash scripts/airflow-host.sh airflow dags list-runs cdebite_daily
 bash scripts/airflow-host.sh tunnel          # then http://localhost:8080
 ```
-
-## The two that handle secrets
-
-`encrypt-secrets-with-data-key.sh` only prints what it would do, until I add `--apply`. It then takes each secret under `/cdebite/` that isn't on my key, deletes it, creates it again on my key and compares the two values. It deletes first because the old versions would otherwise stay readable with the old key. Values live in memory only and are never printed. If recreating one fails, it's saved to a file in my home folder and the script prints the command that restores it.
-
-`store-sheet-ids.py` opens each sheet listed in my `.env`, matches its title to a table in `pipeline/sources.yml`, and saves the pairs to SSM as one secret. It stops if a title matches no table, or a table has no sheet. When it prints the result, it shows only the last 6 characters of each ID.
 
 ## When it breaks
 

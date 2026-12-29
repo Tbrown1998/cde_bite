@@ -175,6 +175,9 @@ History (SCD2):
 
 ### Incremental strategy
 
+This was my plan at the time. I built it, and later replaced it with a full rebuild of every table,
+which takes a few minutes at this size ([data-model.md](data-model.md#how-the-tables-are-built)).
+
 The rule I wrote before profiling said microbatch for late-arriving events. The data changed
 that: lateness here comes as whole files landing weeks after their day (55 days in this batch),
 not as rows a few minutes late. A microbatch model filtered on event time would need a lookback

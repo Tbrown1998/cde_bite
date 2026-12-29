@@ -63,9 +63,6 @@ models:
 
   - name: dim_city
     description: The cities CDEBite operates in, one spelling per city across every source.
-    data_tests:
-      - dbt_expectations.expect_table_row_count_to_be_between:
-          arguments: {min_value: 2}
     columns:
       - name: city_key
         description: Surrogate key (MD5 of the city name), '-1' for unknown.

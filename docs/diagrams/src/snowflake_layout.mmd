@@ -2,18 +2,18 @@
 flowchart TB
   subgraph DBS["Databases"]
     direction LR
-    RAW[("CDEBITE_RAW<br/>LANDING (stage), BRONZE, AUDIT")]
-    PROD[("CDEBITE_PROD<br/>SILVER, GOLD, TEST_FAILURES,<br/>ELEMENTARY")]
+    RAW[("CDEBITE_RAW<br/>LANDING (stage), BRONZE")]
+    PROD[("CDEBITE_PROD<br/>SILVER, GOLD,<br/>TEST_FAILURES")]
     DEV[("CDEBITE_DEV<br/>my dev schemas<br/>(transient)")]
     CIDB[("CDEBITE_CI<br/>PR_number schemas<br/>(transient)")]
     ADM[("CDEBITE_ADMIN<br/>NETWORK rules")]
   end
   subgraph ROLES["Roles"]
     direction LR
-    LOADER["LOADER<br/>writes bronze and audit"]
+    LOADER["LOADER<br/>writes bronze"]
     TRANS["TRANSFORMER<br/>reads bronze, builds silver and gold"]
     CIT["CI_TRANSFORMER<br/>reads, builds only in CI"]
-    REP["REPORTER<br/>reads gold and audit"]
+    REP["REPORTER<br/>reads gold"]
   end
   subgraph USERS["Users (all keyless)"]
     direction LR

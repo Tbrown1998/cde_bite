@@ -138,7 +138,7 @@ Every CI role carries the `cdebite-ci-boundary` permissions boundary: Frankfurt 
 - Encryption: the bucket's default encryption is my KMS key `alias/cdebite-tfstate`; the bucket policy refuses plain HTTP and uploads that ask for another key.
 - Deletion: `prevent_destroy` on the bucket and on the GitHub repo.
 
-Not in Terraform on purpose: the `DOCKERHUB_TOKEN` Actions secret and the SSM secrets (their values would be stored in state; `scripts/encrypt-secrets-with-data-key.sh` keeps them on my data key), and the "who can create pull requests" setting (not supported by the GitHub provider yet).
+Not in Terraform on purpose: the `DOCKERHUB_TOKEN` Actions secret and the SSM secrets (their values would be stored in state; I save them by hand, with `--key-id alias/cdebite-data`), and the "who can create pull requests" setting (not supported by the GitHub provider yet).
 
 ## Budget alerts
 
@@ -164,7 +164,7 @@ aws sns list-subscriptions --region eu-central-1 --query 'Subscriptions[?ends_wi
 |---|---|---|
 | Applied by | [.github/workflows/terraform.yml](../.github/workflows/README.md) | Plans on every PR; applies `APPLY_STACKS` after my approval |
 | Builds what runs | [docker/](../docker/README.md), [airflow/](../airflow/README.md) | The server runs the release image named in `aws/terraform.tfvars` |
-| Builds where data lives | [pipeline/extract/](../pipeline/extract/README.md), [pipeline/load/](../pipeline/load/README.md), [dbt/](../dbt/README.md) | Landing bucket, Snowflake databases, roles and users |
+| Builds where data lives | [pipeline/extract/](../pipeline/extract/README.md), [pipeline/load.py](../pipeline/README.md#loadpy), [dbt/](../dbt/README.md) | Landing bucket, Snowflake databases, roles and users |
 
 ## When it breaks
 

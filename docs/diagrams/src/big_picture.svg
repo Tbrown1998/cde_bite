@@ -144,20 +144,20 @@
   <text x="1418" y="240" class="t-name" text-anchor="start">CDEBITE_RAW</text>
   <text x="1418" y="265" class="t-note" text-anchor="start">LANDING: stage on the landing bucket</text>
   <text x="1418" y="286" class="t-note" text-anchor="start">BRONZE: 12 tables, exact copies</text>
-  <text x="1418" y="307" class="t-note" text-anchor="start">AUDIT: every run and every file</text>
+  <text x="1418" y="307" class="t-note" text-anchor="start">and which file each row came from</text>
   <text x="1418" y="328" class="t-note" text-anchor="start">loaded once, ever</text>
   <rect x="1402" y="424" width="328" height="124" rx="12" fill="#ffffff" stroke="#ca8a04" stroke-width="1.5" filter="url(#shadow)"/>
   <text x="1418" y="452" class="t-name" text-anchor="start">CDEBITE_PROD</text>
   <text x="1418" y="477" class="t-note" text-anchor="start">SILVER: 26 cleaned, joined tables</text>
   <text x="1418" y="498" class="t-note" text-anchor="start">GOLD: star schema, 7 facts,</text>
-  <text x="1418" y="519" class="t-note" text-anchor="start">7 dimensions, 243 tests</text>
+  <text x="1418" y="519" class="t-note" text-anchor="start">7 dimensions, 228 tests</text>
   <text x="1398" y="588" class="t-note" text-anchor="start">Also CDEBITE_DEV (development builds)</text>
   <text x="1398" y="609" class="t-note" text-anchor="start">and CDEBITE_CI (per pull request)</text>
   <rect x="1380" y="708" width="176" height="128" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5" filter="url(#shadow)"/>
   <icon name="logos:slack-icon" x="1448" y="720" size="40"/>
   <text x="1468" y="783" class="t-name" text-anchor="middle">Slack</text>
-  <text x="1468" y="804" class="t-note" text-anchor="middle">alerts and a summary</text>
-  <text x="1468" y="822.5" class="t-note" text-anchor="middle">of every run</text>
+  <text x="1468" y="804" class="t-note" text-anchor="middle">red for a failed task,</text>
+  <text x="1468" y="822.5" class="t-note" text-anchor="middle">green for a good run</text>
   <rect x="1576" y="708" width="176" height="128" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5" filter="url(#shadow)"/>
   <icon name="mdi:account-group" x="1644" y="720" size="40" color="#d97706"/>
   <text x="1664" y="783" class="t-name" text-anchor="middle">Analysts</text>

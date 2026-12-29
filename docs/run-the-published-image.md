@@ -62,19 +62,16 @@ for an AWS identity my Snowflake account trusts, which today means my own admin 
 ## How it gets published
 
 ```text
-pull request ──> image-build (amd64 build + .github/scripts/check-image.sh, nothing pushed)
-merge to main ─> version ──> build amd64 ─┐  push by digest, check  ┌─> publish: tag <commit>
-                             build arm64 ─┘  (native runners)       │   in ECR and Docker Hub,
-                                                                    └─  latest on Docker Hub,
-                                                                        same digest proved
+pull request ──> build amd64 and arm64, check each one
+merge to main ─> the same, push both to ECR ─> publish: tag <commit> in Docker Hub and ECR,
+                                                        and latest in Docker Hub
 ```
 
 - AWS sign-in is a short-lived OIDC session on `cdebite-github-image`, which can push to one ECR
   repository and is trusted only for runs on `main`.
 - Docker Hub sign-in is an access token (read and write, with an expiry) in the
   `DOCKERHUB_TOKEN` secret. Docker Hub only offers OIDC sign-in to paid organisations.
-- Each platform is pushed by digest only, with no tag, then pulled back and checked. `latest`
-  only moves after both platforms pass.
-- Each image carries a provenance attestation (how and from which commit it was built) and an
-  SBOM (every package inside). ECR scans every push for known vulnerabilities.
+- An image is checked before it's pushed, and `latest` only moves after both platforms pass.
+- Each image carries a label with the commit it was built from. ECR scans every push for known
+  vulnerabilities.
 - ECR tags are immutable: a tag always means the same image. ECR keeps the 20 newest images.

@@ -1,24 +1,12 @@
-# Builds the pipeline image. PRs: build amd64 and check it, push nothing.
-# main: native amd64 + arm64 builds pushed by digest, checked, then tagged <sha12> in ECR
-# and <sha12> + latest on Docker Hub (same digest). Docker Hub uses a token secret because
-# its OIDC login is paid-only.
+# Builds and checks the pipeline image for both processor types, on native machines.
+# On main it's also published: ECR for my server, Docker Hub for anyone, tagged with the
+# commit's first 12 characters. Docker Hub needs a token because its OIDC login is paid-only.
 name: Image
 
 on:
   pull_request:
   push:
     branches: [main]
-    paths:
-      - ".dockerignore"
-      - ".github/workflows/image.yml"
-      - "airflow/dags/**"
-      - "dbt/**"
-      - "docker/**"
-      - "pipeline/**"
-      - "pyproject.toml"
-      - "scripts/airflow-local.sh"
-      - ".github/scripts/check-image.sh"
-      - "uv.lock"
   workflow_dispatch:
 
 permissions:
@@ -31,19 +19,24 @@ concurrency:
 
 env:
   AWS_REGION: eu-central-1
-  ECR_REPOSITORY: cdebite-airflow
-  DOCKERHUB_REPOSITORY: cde_bite
-  # Keep in sync with on.push.paths.
-  IMAGE_PATHS: >-
-    .dockerignore .github/workflows/image.yml airflow/dags dbt docker pipeline
-    pyproject.toml scripts/airflow-local.sh .github/scripts/check-image.sh uv.lock
+  HUB_IMAGE: ${{ vars.DOCKERHUB_USERNAME }}/cde_bite
 
 jobs:
-  image-build:
-    name: image-build
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-24.04
+  build:
+    # image-build is a required check, so it runs on every pull request.
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      matrix:
+        include:
+          - { name: image-build, arch: amd64, runner: ubuntu-24.04 }
+          - { name: image-build-arm64, arch: arm64, runner: ubuntu-24.04-arm }
+    outputs:
+      changed: ${{ steps.changes.outputs.changed }}
     steps:
       - name: Check out the code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -51,201 +44,82 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
 
-      - name: See if anything the image is built from changed
+      - name: Did anything in the image change?
         id: changes
+        env:
+          EVENT: ${{ github.event_name }}
         run: |
-          # shellcheck disable=SC2086 # IMAGE_PATHS is a list of paths on purpose
-          if git diff --quiet HEAD^1 HEAD -- $IMAGE_PATHS; then
-            echo "build=false" >> "$GITHUB_OUTPUT"
-            echo "Nothing the image is built from changed, so there's nothing to build."
+          echo "VERSION=${GITHUB_SHA::12}" >> "$GITHUB_ENV"
+          if [[ "$EVENT" != workflow_dispatch ]] && git diff --quiet HEAD^1 -- \
+            .dockerignore .github/workflows/image.yml .github/scripts/check-image.sh airflow/dags \
+            dbt docker pipeline pyproject.toml uv.lock scripts/airflow-local.sh; then
+            echo "No, so there's nothing to build."
           else
-            echo "build=true" >> "$GITHUB_OUTPUT"
-            git diff --name-only HEAD^1 HEAD -- $IMAGE_PATHS
+            echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Set up Docker Buildx
-        if: steps.changes.outputs.build == 'true'
+        if: steps.changes.outputs.changed
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
-      # Reads main's layer cache but doesn't write one: PR caches would evict main's.
-      - name: Build the image (linux/amd64)
-        if: steps.changes.outputs.build == 'true'
+      - name: Build
+        if: steps.changes.outputs.changed
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: docker/Dockerfile
-          platforms: linux/amd64
-          build-args: IMAGE_VERSION=pr-${{ github.event.pull_request.number }}
-          tags: cdebite-airflow:pr
-          load: true
-          provenance: false
-          cache-from: type=gha,scope=linux-amd64
-
-      - name: Check the image
-        if: steps.changes.outputs.build == 'true'
-        env:
-          VERSION: pr-${{ github.event.pull_request.number }}
-        run: bash .github/scripts/check-image.sh cdebite-airflow:pr "$VERSION"
-
-  version:
-    name: version
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      id-token: write
-    outputs:
-      version: ${{ steps.version.outputs.version }}
-      publish: ${{ steps.exists.outputs.publish }}
-    steps:
-      - name: Version = the commit's first 12 characters
-        id: version
-        run: echo "version=${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
-
-      - name: Sign in to AWS (OIDC)
-        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
-        with:
-          role-to-assume: ${{ secrets.AWS_IMAGE_ROLE_ARN }}
-          aws-region: ${{ env.AWS_REGION }}
-
-      - name: Sign in to ECR
-        id: ecr
-        uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47 # v2.2.1
-
-      # ECR tags are immutable, so skip the rest if this commit is already published.
-      - name: See if this commit is already published
-        id: exists
-        env:
-          REGISTRY: ${{ steps.ecr.outputs.registry }}
-          VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          echo "::add-mask::${REGISTRY%%.*}"
-          if docker buildx imagetools inspect "$REGISTRY/$ECR_REPOSITORY:$VERSION" >/dev/null 2>&1; then
-            echo "publish=false" >> "$GITHUB_OUTPUT"
-            echo "$VERSION is already in ECR. Nothing to do."
-          else
-            echo "publish=true" >> "$GITHUB_OUTPUT"
-          fi
-
-  build:
-    needs: version
-    if: needs.version.outputs.publish == 'true'
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
-    permissions:
-      contents: read
-      id-token: write
-    strategy:
-      fail-fast: true
-      matrix:
-        include:
-          # Native runners, no emulation.
-          - platform: linux/amd64
-            runner: ubuntu-24.04
-            arch: amd64
-          - platform: linux/arm64
-            runner: ubuntu-24.04-arm
-            arch: arm64
-    env:
-      VERSION: ${{ needs.version.outputs.version }}
-    steps:
-      - name: Check out the code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Sign in to AWS (OIDC)
-        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
-        with:
-          role-to-assume: ${{ secrets.AWS_IMAGE_ROLE_ARN }}
-          aws-region: ${{ env.AWS_REGION }}
-
-      - name: Sign in to ECR
-        id: ecr
-        uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47 # v2.2.1
-
-      - name: Sign in to Docker Hub
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          username: ${{ vars.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-
-      - name: Image names
-        env:
-          REGISTRY: ${{ steps.ecr.outputs.registry }}
-          HUB_USER: ${{ vars.DOCKERHUB_USERNAME }}
-        run: |
-          echo "::add-mask::${REGISTRY%%.*}"
-          echo "ECR_IMAGE=$REGISTRY/$ECR_REPOSITORY" >> "$GITHUB_ENV"
-          echo "HUB_IMAGE=$HUB_USER/$DOCKERHUB_REPOSITORY" >> "$GITHUB_ENV"
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
-      - name: Build and push by digest (${{ matrix.platform }})
-        id: build
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: docker/Dockerfile
-          platforms: ${{ matrix.platform }}
           build-args: IMAGE_VERSION=${{ env.VERSION }}
+          tags: cdebite-airflow:check
           labels: |
-            org.opencontainers.image.title=cde_bite
-            org.opencontainers.image.description=CDEBite pipeline: Airflow 3 orchestrating dlt extracts, Snowflake bronze loads and dbt
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
-            org.opencontainers.image.version=${{ env.VERSION }}
-          outputs: type=image,"name=${{ env.ECR_IMAGE }},${{ env.HUB_IMAGE }}",push-by-digest=true,name-canonical=true,push=true
-          provenance: mode=max
-          sbom: true
-          cache-from: type=gha,scope=linux-${{ matrix.arch }}
-          cache-to: type=gha,scope=linux-${{ matrix.arch }},mode=max
+          load: true
+          provenance: false
+          cache-from: type=gha,scope=${{ matrix.arch }}
+          # Only main writes the cache, or pull requests would push main's out.
+          cache-to: ${{ github.ref == 'refs/heads/main' && format('type=gha,mode=max,scope={0}', matrix.arch) || '' }}
 
-      - name: Check the pushed image (${{ matrix.platform }})
-        env:
-          DIGEST: ${{ steps.build.outputs.digest }}
-        run: bash .github/scripts/check-image.sh "$HUB_IMAGE@$DIGEST" "$VERSION"
+      - name: Check it
+        if: steps.changes.outputs.changed
+        run: bash .github/scripts/check-image.sh cdebite-airflow:check
 
-      - name: Hand the digest to the publish job
-        env:
-          DIGEST: ${{ steps.build.outputs.digest }}
-        run: |
-          mkdir -p "$RUNNER_TEMP/digests"
-          touch "$RUNNER_TEMP/digests/${DIGEST#sha256:}"
-
-      - name: Upload the digest
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - name: Sign in to AWS (OIDC)
+        if: steps.changes.outputs.changed && github.ref == 'refs/heads/main'
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
-          name: digest-${{ matrix.arch }}
-          path: ${{ runner.temp }}/digests/*
-          if-no-files-found: error
-          retention-days: 1
+          role-to-assume: ${{ secrets.AWS_IMAGE_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true
+
+      - name: Sign in to ECR
+        if: steps.changes.outputs.changed && github.ref == 'refs/heads/main'
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47 # v2.2.1
+
+      - name: Push it to ECR
+        if: steps.changes.outputs.changed && github.ref == 'refs/heads/main'
+        env:
+          ECR_IMAGE: ${{ steps.ecr.outputs.registry }}/cdebite-airflow:${{ env.VERSION }}-${{ matrix.arch }}
+        run: |
+          docker tag cdebite-airflow:check "$ECR_IMAGE"
+          docker push --quiet "$ECR_IMAGE"
 
   publish:
     name: publish
-    needs: [version, build]
+    needs: build
+    if: needs.build.outputs.changed && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: read
       id-token: write
-    env:
-      VERSION: ${{ needs.version.outputs.version }}
     steps:
-      - name: Download the digests
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: digest-*
-          merge-multiple: true
-          path: ${{ runner.temp }}/digests
-
       - name: Sign in to AWS (OIDC)
         uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
           role-to-assume: ${{ secrets.AWS_IMAGE_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true
 
       - name: Sign in to ECR
         id: ecr
@@ -257,55 +131,14 @@ jobs:
           username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
-      # One command, three tags, one digest.
-      - name: Tag the multi-platform image
-        working-directory: ${{ runner.temp }}/digests
+      # ECR tags can't be overwritten, so ECR goes last: if Docker Hub fails, I can re-run this.
+      - name: Join both images under one tag
         env:
-          REGISTRY: ${{ steps.ecr.outputs.registry }}
-          HUB_USER: ${{ vars.DOCKERHUB_USERNAME }}
+          ECR_IMAGE: ${{ steps.ecr.outputs.registry }}/cdebite-airflow
         run: |
-          echo "::add-mask::${REGISTRY%%.*}"
-          hub="$HUB_USER/$DOCKERHUB_REPOSITORY"
-          # shellcheck disable=SC2046 # one source argument per digest file
-          docker buildx imagetools create \
-            --tag "$REGISTRY/$ECR_REPOSITORY:$VERSION" \
-            --tag "$hub:$VERSION" \
-            --tag "$hub:latest" \
-            $(printf "$hub@sha256:%s " *)
-
-      - name: Check both registries serve the same image
-        env:
-          REGISTRY: ${{ steps.ecr.outputs.registry }}
-          HUB_USER: ${{ vars.DOCKERHUB_USERNAME }}
-        run: |
-          echo "::add-mask::${REGISTRY%%.*}"
-          hub="$HUB_USER/$DOCKERHUB_REPOSITORY"
-          digest() { docker buildx imagetools inspect "$1" --format '{{json .Manifest}}' | jq -r .digest; }
-          ecr_digest=$(digest "$REGISTRY/$ECR_REPOSITORY:$VERSION")
-          hub_digest=$(digest "$hub:$VERSION")
-          latest_digest=$(digest "$hub:latest")
-          platforms=$(docker buildx imagetools inspect "$hub:$VERSION" --format '{{json .Manifest}}' \
-            | jq -r '[.manifests[].platform | select(.os != "unknown") | "\(.os)/\(.architecture)"] | join(", ")')
-          echo "ECR        $ecr_digest"
-          echo "Docker Hub $hub_digest"
-          echo "latest     $latest_digest"
-          echo "platforms  $platforms"
-          [[ -n "$ecr_digest" && "$ecr_digest" == "$hub_digest" && "$hub_digest" == "$latest_digest" ]] \
-            || { echo "::error::The registries serve different images"; exit 1; }
-          {
-            echo "### Published $VERSION"
-            echo
-            echo "| | |"
-            echo "|---|---|"
-            echo "| Docker Hub | \`$hub:$VERSION\`, \`$hub:latest\` |"
-            echo "| ECR | \`cdebite-airflow:$VERSION\` |"
-            echo "| Digest | \`$hub_digest\` |"
-            echo "| Platforms | $platforms |"
-            echo
-            echo "\`\`\`bash"
-            echo "docker pull $hub:$VERSION"
-            echo "\`\`\`"
-          } >> "$GITHUB_STEP_SUMMARY"
+          version="${GITHUB_SHA::12}"
+          docker buildx imagetools create --tag "$HUB_IMAGE:$version" --tag "$HUB_IMAGE:latest" \
+            "$ECR_IMAGE:$version-amd64" "$ECR_IMAGE:$version-arm64"
+          docker buildx imagetools create --tag "$ECR_IMAGE:$version" \
+            "$ECR_IMAGE:$version-amd64" "$ECR_IMAGE:$version-arm64"
+          echo "Published \`$HUB_IMAGE:$version\`" >> "$GITHUB_STEP_SUMMARY"

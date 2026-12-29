@@ -17,8 +17,6 @@ runs on the Airflow EC2 host.
 | File | What it is |
 |---|---|
 | [`Dockerfile`](Dockerfile) | Airflow 3.4.1 (slim, pinned by digest) with Cosmos, plus my pipeline and dbt, each in its own virtual environment |
-| [`requirements.in`](requirements.in) | The only things I add to Airflow's Python: its Postgres driver and Cosmos |
-| [`requirements.txt`](requirements.txt) | The exact versions the image installs, resolved against Airflow's constraints (generated) |
 | [`compose.yaml`](compose.yaml) | Postgres for Airflow's metadata, then the API server, scheduler, DAG processor and triggerer |
 | [`pools.json`](pools.json) | One Airflow pool per source with one slot, imported every time Compose starts |
 
@@ -37,15 +35,9 @@ Airflow. That also keeps each side free to upgrade: dbt-core 1.12 needs `pathspe
 Airflow 3.4 pins `pathspec 1.1.1`, and dlt or the Snowflake connector can move without waiting for
 Airflow's constraints.
 
-Airflow's side is installed from `requirements.txt`, which
-`.github/scripts/check-airflow-fit.sh --write` resolves against
+Airflow's side is one line in the `Dockerfile`: the Postgres driver and Cosmos, installed with
 [Airflow's constraints file](https://airflow.apache.org/docs/apache-airflow/stable/installation/installing-from-pypi.html),
-so Cosmos can't move a version Airflow was tested with. CI fails if that file is out of date.
-After changing `requirements.in`:
-
-```bash
-bash .github/scripts/check-airflow-fit.sh --write
-```
+so Cosmos can't move a version Airflow was tested with. If it doesn't fit, the build fails.
 
 The pipeline environment comes straight from `uv.lock` (`uv sync --locked`), so a change to the
 `extract` or `load` groups in `pyproject.toml` only needs `uv lock`.
@@ -61,14 +53,14 @@ Docker keeps the result of each step and reuses it until something that step rea
 |---|---|---|
 | 1. Base | Starts from the official slim Airflow image, pinned by digest so it's the same bytes every time | I upgrade Airflow |
 | 2. Folders | Makes the folders as root and hands them to the `airflow` user. Everything after runs as that user | Almost never |
-| 3. Airflow's extras | Installs `requirements.txt`: the Postgres driver and Cosmos | I change `requirements.in` |
+| 3. Airflow's extras | Installs the Postgres driver and Cosmos, within Airflow's constraints | I change that line |
 | 4. Pipeline environment | `uv sync --locked` into `/opt/pipeline-venv`, then imports dlt and the Snowflake connector to prove they load | `uv.lock` changes |
 | 5. dbt environment | The same into `/opt/dbt-venv` | `dbt/uv.lock` changes |
 | 6. dbt packages | `dbt deps` | `dbt/packages.yml` changes |
 | 7. My code | `pipeline/`, `dbt/`, `airflow/dags/`, and the Compose files the server needs | Every change of mine |
 | 8. dbt manifest | `dbt parse` writes `target/manifest.json`, the map Cosmos draws the DAG from | With step 7 |
 
-A code change only redoes the last two, so a rebuild is much shorter than the first build.
+The commit's version is written last, so it doesn't undo the saved steps. A code change only redoes the last two, so a rebuild is much shorter than the first build.
 
 `IMAGE_VERSION` is baked in as `CDEBITE_IMAGE_VERSION`. `docker compose exec airflow-scheduler printenv CDEBITE_IMAGE_VERSION` tells me which release is running.
 
@@ -170,7 +162,6 @@ The UI listens on `127.0.0.1:8080` only.
 | Symptom | Likely cause | Confirm | Fix |
 |---|---|---|---|
 | Build very slow downloading packages | Docker Desktop's default network is slow to PyPI | Build log speed | The Compose build already uses `network: host`; check WSL integration is on |
-| `requirements.txt is out of date` in CI | `requirements.in` changed without regenerating | CI log | `bash .github/scripts/check-airflow-fit.sh --write` |
 | A container keeps restarting | Bad setting in `.env` or Postgres not ready | `bash scripts/airflow-local.sh logs <service>` | Fix `.env`, then `up` again |
 | UI not reachable | It listens on `127.0.0.1:8080` only | `docker ps` shows the port | Open http://localhost:8080 on the same machine (or tunnel to the server) |
 | Pulled image runs but every task fails | No AWS sign-in (expected with `CDEBITE_AWS_FROM_ENV=none`) | First task's log | See [run-the-published-image](../docs/run-the-published-image.md) |

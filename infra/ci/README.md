@@ -156,7 +156,7 @@ Laptop only, on purpose: a CI role that could edit its own permissions would hav
 To let CI apply a new folder:
 
 1. Add it to `apply_stacks` in `variables.tf` with a policy for its resources, and apply from my laptop.
-2. Add it to `APPLY_STACKS` and the plan matrix in `.github/workflows/terraform.yml`.
+2. Add it to the plan matrix and the apply step in `.github/workflows/terraform.yml`.
 
 New per-stack permissions go in a managed policy `cdebite-ci-stack-<name>`: inline policies on one role are capped at 10,240 characters in total.
 

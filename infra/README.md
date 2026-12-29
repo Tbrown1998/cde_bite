@@ -122,12 +122,12 @@ GitHub Actions signs in to AWS with short-lived OIDC tokens; no AWS keys are sto
 | When | What runs | Role |
 |---|---|---|
 | Every pull request | `terraform plan` for `aws`, `bootstrap`, `ci` and `snowflake`, posted as one PR comment per folder | `cdebite-github-plan` (read only, no lock, can't read data or secrets) |
-| Merge to `main`, or a manual run on `main` | Plan again; folders listed in `APPLY_STACKS` that have changes wait for my approval in the `production` environment, then apply | `cdebite-github-apply` (only in `production`, only from `main`) |
+| Merge to `main`, or a manual run on `main` | Plan again; if `aws` or `snowflake` has changes, wait for my approval in the `production` environment, then apply both in that order | `cdebite-github-apply` (only in `production`, only from `main`) |
 | Mondays 05:00 UTC | Plan `main` and fail if AWS has drifted from the code | `cdebite-github-plan` |
 
-The apply job re-plans and compares a fingerprint of the changes with the plan I approved; if anything changed in between, it stops without applying.
+Runs on `main` queue behind each other, so another merge can't change the plan while it waits for my approval.
 
-`bootstrap/` and `ci/` stay laptop-only on purpose: one holds the state store, the other holds CI's own permissions, and a CI role that could edit its own permissions would have no real limit. A new folder becomes CI-applied by adding it to `apply_stacks` in `ci/variables.tf` with a policy for its resources (applied from my laptop), then to `APPLY_STACKS` and the plan matrix in `.github/workflows/terraform.yml`.
+`bootstrap/` and `ci/` stay laptop-only on purpose: one holds the state store, the other holds CI's own permissions, and a CI role that could edit its own permissions would have no real limit. A new folder becomes CI-applied by adding it to `apply_stacks` in `ci/variables.tf` with a policy for its resources (applied from my laptop), then to the plan matrix and the apply step in `.github/workflows/terraform.yml`.
 
 Every CI role carries the `cdebite-ci-boundary` permissions boundary: Frankfurt only, no reads of data files, SSM parameters or secrets, no changes to the CI roles, the boundaries or the OIDC provider, no access keys or users, and no deleting the state bucket, its history or its key. Any role CI creates must carry the `cdebite-workload-boundary` (read, add and decrypt only, no IAM), CI can't remove that boundary, and CI can never assume a workload role.
 
@@ -162,7 +162,7 @@ aws sns list-subscriptions --region eu-central-1 --query 'Subscriptions[?ends_wi
 
 | Direction | Folder or system | What passes |
 |---|---|---|
-| Applied by | [.github/workflows/terraform.yml](../.github/workflows/README.md) | Plans on every PR; applies `APPLY_STACKS` after my approval |
+| Applied by | [.github/workflows/terraform.yml](../.github/workflows/README.md) | Plans on every PR; applies `aws` and `snowflake` after my approval |
 | Builds what runs | [docker/](../docker/README.md), [airflow/](../airflow/README.md) | The server runs the release image named in `aws/terraform.tfvars` |
 | Builds where data lives | [pipeline/extract/](../pipeline/extract/README.md), [pipeline/load.py](../pipeline/README.md#loadpy), [dbt/](../dbt/README.md) | Landing bucket, Snowflake databases, roles and users |
 
@@ -174,6 +174,5 @@ aws sns list-subscriptions --region eu-central-1 --query 'Subscriptions[?ends_wi
 | `terraform-plan` check red on a PR | One stack failed to plan | The PR comment for that stack | Fix that stack; see its README's "When it breaks" |
 | Monday drift check fails | Something was changed by hand in AWS or Snowflake (CI can't plan `github/` or `google/`, so I check those from my laptop) | The plan in the run summary shows what | Put the change in code, or apply to undo it |
 | Apply waits and nothing happens | It needs my approval | The run page shows "Review deployments" | Approve it, or reject it if the plan looks wrong |
-| Apply refused with "plan changed" | Something changed between my approval and the apply | Plan fingerprint lines in the log | Re-run on `main` and approve the new plan |
 | `AccessDenied` in an apply | CI's policy for that stack lacks the action, or the boundary blocks it | The error names the action and the statement | See [infra/ci](ci/README.md#when-it-breaks) |
 | `Error: Backend initialization required` | Forgot the shared backend settings | | `terraform init -backend-config=../backend.hcl` |

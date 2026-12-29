@@ -88,9 +88,6 @@ jobs:
           uv sync --locked
           uv run --no-sync pytest
 
-      - name: Check Cosmos fits Airflow's constraints
-        run: bash .github/scripts/check-airflow-fit.sh
-
       # Parse only: catches broken refs and YAML without a Snowflake sign-in.
       - name: Parse the dbt project
         working-directory: dbt

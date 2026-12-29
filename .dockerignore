@@ -3,7 +3,6 @@
 !pipeline/
 !airflow/dags/
 !dbt/
-!docker/requirements.txt
 !docker/pools.json
 !docker/compose.yaml
 !docker/compose.host.yaml

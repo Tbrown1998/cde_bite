@@ -645,8 +645,7 @@ file hygiene, gitleaks (secrets), ruff (Python), sqlfluff (SQL), shellcheck,
 terraform fmt and validate, tflint, actionlint (workflows), Checkov (security), hadolint
 (Dockerfile), and a check that every diagram matches its source.
 
-After a merge, Terraform plans again and waits for my approval, then applies, and proves it is
-applying exactly the plan I approved. Merges that change the image publish it. Every Monday a
+After a merge, Terraform plans again, waits for my approval, then applies. Merges that change the image publish it. Every Monday a
 job fails if anyone changed AWS by hand. The rules themselves live in
 [`infra/github`](infra/github/README.md), so even the repo's settings are code.
 

@@ -11,11 +11,6 @@ terraform {
       version = "~> 3.6"
     }
   }
-
-  # terraform init -backend-config=../backend.hcl
-  backend "s3" {
-    key = "aws/terraform.tfstate"
-  }
 }
 
 # One provider alias per module so each keeps its own Component tag.

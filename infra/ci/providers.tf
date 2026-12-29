@@ -7,11 +7,6 @@ terraform {
       version = "~> 6.0"
     }
   }
-
-  # terraform init -backend-config=../backend.hcl
-  backend "s3" {
-    key = "ci/terraform.tfstate"
-  }
 }
 
 provider "aws" {

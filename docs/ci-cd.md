@@ -54,7 +54,8 @@ session through workload identity. Which job gets which role:
 `infra/github` holds the repository's settings: squash merge only, the `protect-main` ruleset
 (no direct pushes, no force pushes, no deletion, the five required checks), the `production`
 environment that only runs from `main` and waits for my approval, Dependabot alerts, and the
-role ARNs as Actions secrets. Changing a setting in the GitHub UI shows up as drift.
+role ARNs as Actions secrets. CI has no rights over them, so a setting changed in the GitHub UI
+shows up the next time I run `terraform plan` there from my laptop.
 
 ## When it breaks
 

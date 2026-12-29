@@ -51,7 +51,7 @@ These services publish no fixed IP ranges, so the security group limits ports, n
 <img src="diagrams/gif/allowlists.gif" alt="Snowflake accepts the pipeline only from my fixed IP" width="80%">
 
 - **Snowflake.** The user `AIRFLOW_HOST` has the network policy `AIRFLOW_HOST_ONLY`, which
-  allows one network rule: my Elastic IP, read from the network stack's output. The same AWS
+  allows one network rule: my Elastic IP, read from the `infra/aws` output. The same AWS
   identity signing in from anywhere else is refused. That's why the Elastic IP is always on,
   even with the runtime off: a new IP would mean a new allowlist.
 - **CI users** (`CI_DBT`, `CI_TERRAFORM_PLAN`, `CI_TERRAFORM_APPLY`) have no IP lock: GitHub's

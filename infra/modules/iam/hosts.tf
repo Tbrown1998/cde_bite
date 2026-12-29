@@ -170,7 +170,7 @@ resource "aws_iam_role_policy" "airflow_host" {
 }
 
 # Landing is append-only: no s3:DeleteObject. dlt reads back its own load state.
-# The bootcamp source bucket is in another account; dlt reads it with a key from SSM.
+# The S3 source bucket is in another account; dlt reads it with a key from SSM.
 data "aws_iam_policy_document" "landing_writer" {
   statement {
     sid = "AddLandingFiles"

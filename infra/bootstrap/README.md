@@ -13,16 +13,55 @@ How to read it:
 
 Terraform remembers what it built in a "state" file. Every stack keeps that file in one S3 bucket. That bucket has to exist before any stack can start, so this folder makes it, using a state file on my laptop the very first time and then moving its own state into the bucket it just made.
 
-## What's here
+## Files
 
-| Resource | Name | Settings |
+| File | What's in it |
+|---|---|
+| `backend.tf` | This root's own state key. Commented out for the very first apply |
+| `providers.tf` | Versions, region and tags (`Component=tfstate`) |
+| `main.tf` | The key, the bucket, its settings and its policy |
+| `variables.tf`, `outputs.tf` | Two inputs, three outputs |
+
+## Everything in state
+
+10 resources. The bucket is one resource and each of its settings is another, which is how the AWS provider models S3.
+
+| Address | Real name | Why it exists |
 |---|---|---|
-| S3 bucket | `cdebite-tfstate-<suffix>` | Versioned, public access blocked, ACLs off, TLS only, uploads must use my key |
-| KMS key | `alias/cdebite-tfstate` | Encrypts every state and lock file; yearly rotation |
-| Lifecycle rule | on the bucket | Old versions of a state file expire after 90 days, keeping the latest 10 |
-| `prevent_destroy` | on the bucket | `terraform destroy` refuses to delete it |
+| `random_id.suffix` | 8 characters | Bucket names are shared by everyone on AWS, so mine needs a unique ending. It also keeps my account ID out of the name |
+| `aws_kms_key.state` | A key of my own | Encrypts every state file. State can hold sensitive values, and my own key adds a second permission check on top of S3's |
+| `aws_kms_alias.state` | `alias/cdebite-tfstate` | A readable name for the key, which `infra/ci` looks it up by |
+| `aws_s3_bucket.state` | `cdebite-tfstate-<suffix>` | The bucket itself, with `prevent_destroy` |
+| `aws_s3_bucket_ownership_controls.state` | Bucket owner enforced | Switches off ACLs, the old per-file permissions, so only policies count |
+| `aws_s3_bucket_public_access_block.state` | All four blocks on | No policy or ACL can ever make it public |
+| `aws_s3_bucket_versioning.state` | Enabled | Every save keeps the one before, so a bad state can be rolled back |
+| `aws_s3_bucket_server_side_encryption_configuration.state` | KMS, my key | New files are encrypted with my key without being asked. A bucket key keeps KMS calls, and their cost, low |
+| `aws_s3_bucket_lifecycle_configuration.state` | `expire-old-state-versions` | Old versions go after 90 days, but the newest 10 always stay. It also clears what's left of deleted lock files and of uploads that never finished |
+| `aws_s3_bucket_policy.state` | Three refusals | See below |
 
-`../backend.hcl` points every stack at this bucket with `use_lockfile = true`, so a lock file next to the state stops two runs writing at once (no DynamoDB table needed).
+The policy refuses plain HTTP, uploads that ask for another kind of encryption, and uploads that ask for another key. It names what's refused, not who's allowed: access comes from each role's own policy.
+
+## How the first apply works
+
+The bucket can't store its own state before it exists, so the first run goes in two steps:
+
+1. With the `backend "s3"` block in `backend.tf` commented out, `terraform apply` builds the bucket and keeps the state in a file on my laptop.
+2. The bucket name goes into [`../backend.hcl`](../backend.hcl), the block comes back, and `terraform init -backend-config=../backend.hcl -migrate-state` moves the laptop file into the bucket.
+
+From then on it's a root like any other. [`../backend.hcl`](../backend.hcl) points every root at this bucket with `use_lockfile = true`: while a run is active, a small `.tflock` file sits next to the state and stops a second run from writing.
+
+## Inputs and outputs
+
+| Input | Default | What it sets |
+|---|---|---|
+| `region` | `eu-central-1` | Frankfurt |
+| `noncurrent_version_days` | `90` | How long an old state version is kept |
+
+| Output | Used for |
+|---|---|
+| `state_bucket` | The value in `../backend.hcl` |
+| `state_kms_key_arn` | Reference: the key the CI roles need for state |
+| `state_kms_alias` | The name `infra/ci` finds the key by |
 
 ## Running it
 

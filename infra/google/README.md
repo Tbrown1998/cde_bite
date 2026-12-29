@@ -9,16 +9,52 @@ How to read it:
 - The green Sheets icon is the source this folder makes reachable.
 - Moving blue arrows: dlt on the server reading each source and writing Parquet files to landing.
 
-## What's here
+## Files
 
-| Resource | Name | Settings |
+| File | What's in it |
+|---|---|
+| `backend.tf` | This root's state key, `google/terraform.tfstate` (in the same AWS bucket as the others) |
+| `providers.tf` | Versions, and the Google provider with its region and labels |
+| `main.tf` | The project, its APIs and the service account |
+| `variables.tf`, `outputs.tf` | One input, two outputs |
+| `cleanup.sh` | Deletes stray `cde-bite` projects left by failed attempts. It lists them and asks me to type DELETE first |
+
+## Everything in state
+
+6 resources:
+
+| Address | Real name | Why it exists |
 |---|---|---|
-| Project | `cde-bite-<suffix>` | Random suffix, so I can delete and rebuild it (Google keeps deleted IDs for 30 days) |
-| APIs | IAM, Sheets, Drive | Only what dlt needs. Compute is never switched on, so no default network exists |
-| Service account | `cdebite-sheets-reader` | No project roles at all. It can read a sheet only because I shared that sheet with it as Viewer |
-| `cleanup.sh` | | Deletes stray `cde-bite` projects left by failed attempts; asks me to type DELETE first |
+| `random_id.suffix` | 6 characters | Google keeps a deleted project's ID for 30 days, so a rebuild needs a new one |
+| `google_project.this` | `cde-bite-<suffix>` | A project of its own, so nothing else shares its access or its quota |
+| `google_project_service.apis["iam.googleapis.com"]` | IAM API | Needed to create the service account |
+| `google_project_service.apis["sheets.googleapis.com"]` | Sheets API | Reads the cells |
+| `google_project_service.apis["drive.googleapis.com"]` | Drive API | The Sheets library I use asks for read access to Drive as well |
+| `google_service_account.sheets_reader` | `cdebite-sheets-reader` | The account my pipeline signs in as |
 
-The JSON key is made by hand in the Google console and saved straight into SSM as `/cdebite/shared/google/sheets_sa_key`, on my data key. Terraform never sees it, so it is never in state.
+Only those three APIs are switched on. Compute is not, so Google never creates a default network in the project.
+
+## How access works
+
+1. Terraform creates the service account and gives it no role in the project. On its own it can read nothing.
+2. I share each of the four sheets with its email address as Viewer. That share is the only access it has.
+3. I make its JSON key by hand in the Google console and save it straight to SSM as `/cdebite/shared/google/sheets_sa_key`, encrypted with my data key.
+4. At run time the extract reads the key from SSM, keeps it in memory, and signs in.
+
+The key is made by hand for a reason. A key made by Terraform would be stored in the state file, where anyone who can read state could copy it.
+
+If the key ever leaked, it would open four sheets, read only, until I delete it in the console.
+
+## Inputs and outputs
+
+| Input | Default | What it sets |
+|---|---|---|
+| `region` | `europe-west3` | Google's Frankfurt region. Nothing here runs in a region yet, so it's only the default |
+
+| Output | Used for |
+|---|---|
+| `service_account_email` | The address I share each sheet with |
+| `project_id` | `gcloud` commands, such as listing the APIs that are on |
 
 ## Running it
 

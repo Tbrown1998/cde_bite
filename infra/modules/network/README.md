@@ -18,8 +18,7 @@ How to read it:
 | `nat.tf` | The Elastic IP, and the NAT gateway with its route and flow log |
 | `security.tf` | Firewall rules: the server's security group and the emptied default one |
 | `flow_logs.tf` | The log bucket with its settings, and the VPC flow log |
-| `endpoints.tf` | Optional private endpoints for Systems Manager, off by default |
-| `variables.tf`, `outputs.tf`, `versions.tf` | Seven inputs, eleven outputs, provider versions |
+| `variables.tf`, `outputs.tf`, `versions.tf` | Two inputs, five outputs, provider versions |
 
 ## What makes it private
 
@@ -42,7 +41,7 @@ These are private addresses: they mean nothing outside my VPC, and nobody can re
 
 ## Everything in state
 
-23 resources with the runtime off, 26 with it on. In state each address starts with `module.network.`
+21 resources with the runtime off, 24 with it on. In state each address starts with `module.network.`
 
 **The network itself**
 
@@ -72,8 +71,6 @@ These are private addresses: they mean nothing outside my VPC, and nobody can re
 | `aws_vpc_security_group_egress_rule.airflow_https` | `airflow-out-https` | Out on 443: AWS, Snowflake, Google, Slack, registries |
 | `aws_vpc_security_group_egress_rule.airflow_postgres` | `airflow-out-postgres` | Out on 5432: the Supabase database |
 | `aws_default_security_group.default` | `cdebite-default-unused` | AWS makes a default group in every VPC. I take over mine and empty it, so nothing works by accident |
-| `aws_security_group.endpoints`, `aws_vpc_security_group_ingress_rule.endpoints_from_airflow` | `cdebite-vpc-endpoints` | Ready for the optional endpoints: HTTPS in, from the server only. Free while unused |
-| `aws_vpc_endpoint.ssm["ssm"]`, `["ssmmessages"]`, `["ec2messages"]` | `cdebite-ssm` and so on | Only with `ssm_interface_endpoints = true` and the runtime on |
 
 **The record of traffic**
 
@@ -125,7 +122,6 @@ I run it in manual mode: I name the zone and give it the address. In automatic m
 |---|---|---|
 | Elastic IP | 0.005 USD/hour, about 3.65 USD/month | Yes, so the egress address never changes |
 | Regional NAT gateway, 1 AZ | 0.052 USD/hour + 0.052 USD/GB processed | Only while the runtime is on (about 6 USD/month at 4 hours a day, 38 USD/month if left on) |
-| SSM interface endpoints (optional, off) | 3 x 0.012 USD/hour + 0.01 USD/GB | Only while the runtime is on and `ssm_interface_endpoints = true` |
 | VPC, subnets, route tables, internet gateway, security groups, S3 gateway endpoint | Free | Yes |
 | Flow logs to S3 | 0.25 USD/GB delivered + 0.047 USD/GB Parquet conversion + S3 storage | Cents at this size; files expire after 30 days |
 
@@ -141,12 +137,9 @@ Two flow logs write Parquet files, partitioned by hour, to the `cdebite-flow-log
 | Input | Default | What it sets |
 |---|---|---|
 | `runtime_enabled` | From `infra/runtime.json` | Whether the NAT gateway exists |
-| `vpc_cidr` | `10.20.0.0/16` | The VPC's range |
-| `private_subnets` | The two above | One subnet per zone |
-| `nat_availability_zone` | `eu-central-1a` | The zone of the NAT gateway, the server and its disk. They have to match |
-| `ssm_interface_endpoints` | `false` | Private endpoints for Systems Manager |
-| `flow_log_retention_days` | `30` | How long logs are kept |
 | `region` | `eu-central-1` | Frankfurt |
+
+The addresses, the zone and how long logs are kept are written in the files where they're used.
 
 | Output | Read by |
 |---|---|
@@ -154,7 +147,6 @@ Two flow logs write Parquet files, partitioned by hour, to the `cdebite-flow-log
 | `host_availability_zone` | `storage`, so the disk is made in the server's zone |
 | `host_subnet_id`, `airflow_host_security_group_id` | `host` |
 | `nat_egress_ip` | `infra/snowflake`, for the network rule |
-| `vpc_id`, `vpc_cidr`, `private_subnet_ids`, `nat_gateway_id`, `runtime_enabled`, `flow_logs_bucket` | Me, when I check something |
 
 ## What CI may change
 

@@ -21,7 +21,7 @@ pipeline image with Docker Compose, built as an Auto Scaling group of one on Spo
 | `main.tf` | Works out whether the server should exist, and checks the release is in ECR |
 | `launch_template.tf` | What a new server looks like, and the files it's given at first boot |
 | `asg.tf` | The Auto Scaling group: how many servers, which types, Spot only |
-| `variables.tf`, `outputs.tf`, `versions.tf` | Eighteen inputs, five outputs, provider versions |
+| `variables.tf`, `outputs.tf`, `versions.tf` | Ten inputs, five outputs, provider versions |
 | `files/cdebite-host.sh` | The script that does all the work on the server |
 | `files/cdebite.service` | Starts it at boot and stops it cleanly at shutdown |
 | `files/cdebite-spot-watch.service` | Watches for a Spot interruption |
@@ -59,7 +59,7 @@ The launch template's user data (cloud-init) only writes six files and starts th
 Everything else happens in `cdebite.service`, which runs on every boot and retries on failure:
 
 1. Install Docker from Amazon Linux, and the Docker Compose plugin from its GitHub release,
-   refused unless its SHA-256 matches `compose_sha256`. Add 4 GiB of swap.
+   refused unless its SHA-256 matches the one in `launch_template.tf`. Add 4 GiB of swap.
 2. Find the data volume by its Name tag. If the instance this one replaced still holds it,
    wait until AWS detaches it, then attach it and wait for the NVMe device.
 3. Mount it at `/data`. A volume with no file system gets one (only ever on its first use).
@@ -82,10 +82,8 @@ to `s3://cdebite-ops-*/airflow/pg_dump/`, stops Compose and unmounts the volume.
 notice and stops `cdebite.service` the moment it appears, so the backup and the clean
 shutdown never race the end of the two minutes.
 
-The host posts to my Slack alerts channel itself (same webhook as the pipeline, read from SSM
-with the instance role) when Airflow is up, when it stops, when a boot attempt fails and
-when Spot gives notice. A replaced instance shows up as "stopping" from the old one and
-"up and running" from the new one.
+The host tells my Slack alerts channel when a boot attempt fails, or when the backup fails at shutdown
+(same webhook as the pipeline, read from SSM with the instance role). When all is well it says nothing.
 
 ## The boot script, command by command
 
@@ -94,10 +92,9 @@ when Spot gives notice. A replaced instance shows up as "stopping" from the old 
 | Command | Called by | What it does |
 |---|---|---|
 | `install` | `cdebite.service`, before each start | Docker, the Compose plugin (checksum checked), log rotation, swap. Skips what's already there |
-| `start` | `cdebite.service` | Attach and mount the disk, pull and unpack the release, start Airflow, tell Slack |
-| `stop` | `cdebite.service`, at shutdown | Back up the database, tell Slack, stop Airflow, unmount the disk |
+| `start` | `cdebite.service` | Attach and mount the disk, pull and unpack the release, start Airflow. Tells Slack if it fails |
+| `stop` | `cdebite.service`, at shutdown | Back up the database, stop Airflow, unmount the disk |
 | `backup` | `stop`, the daily timer, or me | `pg_dump` straight into the ops bucket |
-| `restore-test` | Me | Restores a backup into a throwaway Postgres and compares its row counts with the live one |
 | `watch-spot` | `cdebite-spot-watch.service` | Asks AWS every 5 seconds whether the server is about to be taken back |
 | `status` | Me | The release, the disk, the service and the containers |
 
@@ -144,7 +141,6 @@ bash scripts/airflow-host.sh password        # admin password
 bash scripts/airflow-host.sh airflow dags list-runs cdebite_daily
 bash scripts/airflow-host.sh boot-log        # what the boot service did
 bash scripts/airflow-host.sh roll            # replace the instance (new release or AMI)
-bash scripts/airflow-host.sh restore-test    # prove the newest backup restores (throwaway Postgres)
 ```
 
 `tunnel` and `shell` need the Session Manager plugin for the AWS CLI. On Ubuntu (WSL):
@@ -164,13 +160,10 @@ The ones that change what runs:
 |---|---|---|
 | `runtime_enabled` | From `infra/runtime.json` | Whether there's a server |
 | `image_tag` | From `infra/aws/terraform.tfvars` | The release. Must be 12 characters of a commit, or empty |
-| `instance_types` | `m7g.large`, `m6g.large`, `m8g.large` | What Spot may choose from. All Graviton, 2 vCPUs, 8 GiB |
-| `root_volume_gb`, `swap_gb` | `30`, `4` | The throwaway disk and the swap file on it |
-| `slack_alerts` | `on` | `off` only writes messages to the log |
-| `compose_version`, `compose_sha256` | `v5.8.1` and its checksum | They change together, or the boot refuses the download |
-| `ami_parameter` | Newest Amazon Linux 2023, arm64 | The operating system, looked up at each launch |
 
-The rest are names passed on: `name`, `region`, `ssm_prefix`, `snowflake_account`, `snowflake_user` and `snowflake_warehouse`, plus the `network`, `storage` and `iam` outputs.
+The other eight are names passed on from `network`, `storage` and `iam`, so the server knows its subnet, security group, role, disk, registry and buckets.
+
+What stays the same from release to release is written where it's used: server types in `asg.tf`, disk size, operating system, Docker Compose version and Snowflake account in `launch_template.tf`.
 
 | Output | Used for |
 |---|---|
@@ -211,7 +204,7 @@ nothing; the data volume (infra/modules/storage) costs the same either way.
 | Pulls | ECR `cdebite-airflow:<image_tag>` ([docker/](../../../docker/README.md)) | The release |
 | Runs | [airflow/](../../../airflow/README.md) | The daily DAG, building `prod` |
 | Writes | Ops bucket `airflow/pg_dump/` | Airflow database backups |
-| Alerts | Slack | Up, stopping, failed boot, Spot notice |
+| Alerts | Slack | Failed boot, failed backup |
 
 ## When it breaks
 

@@ -4,7 +4,7 @@ variable "name" {
 }
 
 variable "kms_key_arn" {
-  description = "Customer managed key for default encryption. Uploads that ask for any other key are refused."
+  description = "My KMS key. Every new object is encrypted with it by default."
   type        = string
 }
 
@@ -13,9 +13,9 @@ variable "vpc_endpoint_id" {
   type        = string
 }
 
-variable "host_role_arns" {
-  description = "Roles that may only use the bucket from inside my VPC."
-  type        = list(string)
+variable "host_role_arn" {
+  description = "The host's role, which may only use the bucket from inside my VPC."
+  type        = string
 }
 
 variable "admin_principals" {

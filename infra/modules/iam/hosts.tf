@@ -2,7 +2,7 @@
 
 resource "aws_iam_role" "airflow_host" {
   name                 = "cdebite-airflow-host"
-  path                 = var.workload_role_path
+  path                 = "/cdebite/"
   description          = "Airflow host: pull its image, attach its Postgres volume, add dlt files to landing, write backups, read its secrets"
   assume_role_policy   = data.aws_iam_policy_document.ec2_trust.json
   permissions_boundary = local.boundary_arn
@@ -15,7 +15,7 @@ resource "aws_iam_role" "airflow_host" {
 
 resource "aws_iam_instance_profile" "airflow_host" {
   name = aws_iam_role.airflow_host.name
-  path = var.workload_role_path
+  path = "/cdebite/"
   role = aws_iam_role.airflow_host.name
 
   tags = {
@@ -45,7 +45,7 @@ data "aws_iam_policy_document" "airflow_host" {
       "ecr:BatchGetImage",
       "ecr:GetDownloadUrlForLayer",
     ]
-    resources = [local.storage.ecr_repository_arn]
+    resources = [var.ecr_repository_arn]
   }
 
   statement {
@@ -70,28 +70,11 @@ data "aws_iam_policy_document" "airflow_host" {
     }
   }
 
-  statement {
-    sid = "UseDataKeyForVolume"
-    actions = [
-      "kms:DescribeKey",
-      "kms:Decrypt",
-      "kms:GenerateDataKeyWithoutPlaintext",
-      "kms:ReEncryptFrom",
-      "kms:ReEncryptTo",
-    ]
-    resources = [local.storage.data_key_arn]
-
-    condition {
-      test     = "StringEquals"
-      variable = "kms:ViaService"
-      values   = ["ec2.${var.region}.amazonaws.com"]
-    }
-  }
-
+  # EBS needs a grant on the key to attach an encrypted volume.
   statement {
     sid       = "VolumeGrant"
     actions   = ["kms:CreateGrant"]
-    resources = [local.storage.data_key_arn]
+    resources = [var.data_key_arn]
 
     condition {
       test     = "Bool"
@@ -103,13 +86,13 @@ data "aws_iam_policy_document" "airflow_host" {
   statement {
     sid       = "OwnOpsPrefix"
     actions   = ["s3:GetObject", "s3:PutObject", "s3:AbortMultipartUpload"]
-    resources = ["${local.storage.ops_bucket_arn}/airflow/*"]
+    resources = ["${var.ops_bucket_arn}/airflow/*"]
   }
 
   statement {
     sid       = "ListOwnOpsPrefix"
     actions   = ["s3:ListBucket"]
-    resources = [local.storage.ops_bucket_arn]
+    resources = [var.ops_bucket_arn]
 
     condition {
       test     = "StringLike"
@@ -118,47 +101,29 @@ data "aws_iam_policy_document" "airflow_host" {
     }
   }
 
-  # SSM puts the parameter ARN in the encryption context, so KMS is limited to the same params.
   statement {
     sid       = "ReadOwnSecrets"
     actions   = ["ssm:GetParameter", "ssm:GetParameters"]
     resources = local.secret_arns
   }
 
+  # My key, only through these three services. What the host can read in each is limited above.
   statement {
-    sid       = "DecryptOwnSecrets"
-    actions   = ["kms:Decrypt"]
-    resources = [local.storage.data_key_arn]
+    sid = "UseDataKey"
+    actions = [
+      "kms:DescribeKey",
+      "kms:Decrypt",
+      "kms:GenerateDataKey",
+      "kms:GenerateDataKeyWithoutPlaintext",
+      "kms:ReEncryptFrom",
+      "kms:ReEncryptTo",
+    ]
+    resources = [var.data_key_arn]
 
     condition {
       test     = "StringEquals"
       variable = "kms:ViaService"
-      values   = ["ssm.${var.region}.amazonaws.com"]
-    }
-
-    condition {
-      test     = "StringLike"
-      variable = "kms:EncryptionContext:PARAMETER_ARN"
-      values   = local.secret_arns
-    }
-  }
-
-  # With bucket keys on, the encryption context is the bucket ARN.
-  statement {
-    sid       = "EncryptOwnBucketObjects"
-    actions   = ["kms:GenerateDataKey", "kms:Decrypt"]
-    resources = [local.storage.data_key_arn]
-
-    condition {
-      test     = "StringEquals"
-      variable = "kms:ViaService"
-      values   = ["s3.${var.region}.amazonaws.com"]
-    }
-
-    condition {
-      test     = "StringEquals"
-      variable = "kms:EncryptionContext:aws:s3:arn"
-      values   = [local.storage.landing_bucket_arn, local.storage.ops_bucket_arn]
+      values   = [for service in ["ec2", "s3", "ssm"] : "${service}.${var.region}.amazonaws.com"]
     }
   }
 }
@@ -180,7 +145,7 @@ data "aws_iam_policy_document" "landing_writer" {
       "s3:AbortMultipartUpload",
       "s3:ListMultipartUploadParts",
     ]
-    resources = ["${local.storage.landing_bucket_arn}/*"]
+    resources = ["${var.landing_bucket_arn}/*"]
   }
 
   statement {
@@ -190,7 +155,7 @@ data "aws_iam_policy_document" "landing_writer" {
       "s3:ListBucketMultipartUploads",
       "s3:GetBucketLocation",
     ]
-    resources = [local.storage.landing_bucket_arn]
+    resources = [var.landing_bucket_arn]
   }
 }
 

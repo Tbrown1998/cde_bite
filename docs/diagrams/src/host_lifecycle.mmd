@@ -12,7 +12,7 @@ flowchart TB
     B5["5 airflow-local.sh up<br/>Postgres + Airflow"]
     B1 --> B2 --> B3 --> B4 --> B5
   end
-  RUN["Running: DAG at 02:00 Lisbon<br/>backup to S3 at 05:00 UTC<br/>Slack: host is up"]
+  RUN["Running: DAG at 02:00 Lisbon<br/>backup to S3 at 05:00 UTC"]
   STOP["Stopping: Spot notice,<br/>shutdown or roll<br/>1 pg_dump to S3<br/>2 Compose down<br/>3 unmount the volume"]
   NEW["Auto Scaling launches<br/>a replacement"]
   VOL[("Data volume<br/>Airflow DB, keys, logs")]

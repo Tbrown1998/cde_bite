@@ -6,11 +6,11 @@ module "landing_bucket" {
 
   name             = "cdebite-landing-${random_id.suffix.hex}"
   kms_key_arn      = aws_kms_key.data.arn
-  vpc_endpoint_id  = local.network.s3_gateway_endpoint_id
-  host_role_arns   = local.host_role_arns
+  vpc_endpoint_id  = var.s3_gateway_endpoint_id
+  host_role_arn    = local.host_role_arn
   admin_principals = local.admin_principals
   append_only      = true
-  noncurrent_days  = var.landing_noncurrent_days
+  noncurrent_days  = 90
 }
 
 module "ops_bucket" {
@@ -18,9 +18,9 @@ module "ops_bucket" {
 
   name             = "cdebite-ops-${random_id.suffix.hex}"
   kms_key_arn      = aws_kms_key.data.arn
-  vpc_endpoint_id  = local.network.s3_gateway_endpoint_id
-  host_role_arns   = local.host_role_arns
+  vpc_endpoint_id  = var.s3_gateway_endpoint_id
+  host_role_arn    = local.host_role_arn
   admin_principals = local.admin_principals
-  expiration_days  = var.ops_retention_days
+  expiration_days  = 30
   noncurrent_days  = 7
 }

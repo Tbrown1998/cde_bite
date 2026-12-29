@@ -66,7 +66,7 @@ Terraform reads all the `.tf` files in a folder as one, so the split is only for
 
 ## What's in state
 
-Six state files hold 182 resources while the runtime is off, and 185 while it's on.
+Six state files hold 180 resources while the runtime is off, and 183 while it's on.
 
 | Root | Resources | What they are | Full list |
 |---|---|---|---|
@@ -74,7 +74,7 @@ Six state files hold 182 resources while the runtime is off, and 185 while it's 
 | `ci` | 20 | The GitHub sign-in provider, 4 roles, 2 permission boundaries, and the policies that say what each role may do | [ci](ci/README.md#everything-in-state) |
 | `github` | 11 | The repository, its default branch, the `main` ruleset, the `production` environment, 4 role secrets, 1 variable, Dependabot alerts | [github](github/README.md#everything-in-state) |
 | `google` | 6 | The project, 3 APIs, the service account, the random suffix | [google](google/README.md#everything-in-state) |
-| `aws` | 62 (65 with the runtime on) | `account` 9, `network` 23 (26), `storage` 20, `iam` 8, `host` 2 | [aws](aws/README.md#everything-in-state) |
+| `aws` | 60 (63 with the runtime on) | `account` 9, `network` 21 (24), `storage` 20, `iam` 8, `host` 2 | [aws](aws/README.md#everything-in-state) |
 | `snowflake` | 73 | 5 databases, 6 schemas, 4 roles, 50 grants, 2 users, the warehouse, and the link to landing | [snowflake](snowflake/README.md#everything-in-state) |
 
 To see it for real:

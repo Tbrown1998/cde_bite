@@ -16,7 +16,7 @@ How to read it:
 |---|---|
 | `backend.tf` | This root's state key, `aws/terraform.tfstate` |
 | `providers.tf` | Versions, my shared tags, and five copies of the AWS provider, one per module |
-| `main.tf` | Reads `../runtime.json` and calls the five modules |
+| `main.tf` | Reads `../runtime.json` and calls the five modules, showing exactly what each one gets from the others |
 | `variables.tf` | Three inputs: the region, the release and Snowflake's AWS user |
 | `terraform.tfvars` | The values of the last two. This is the file a release changes |
 | `outputs.tf` | One output per module, passed on whole |
@@ -65,12 +65,12 @@ aws ecr describe-images --region eu-central-1 --repository-name cdebite-airflow 
 
 ## Everything in state
 
-62 resources with the runtime off, 65 with it on. Every address starts with its module, and each module's README explains its own:
+60 resources with the runtime off, 63 with it on. Every address starts with its module, and each module's README explains its own:
 
 | Address starts with | How many | What they are |
 |---|---|---|
 | `module.account` | 9 | [Guardrails, cost tags, budget](../modules/account/README.md#everything-in-state) |
-| `module.network` | 23, or 26 with the runtime on | [VPC, subnets, routes, firewall rules, Elastic IP, flow logs](../modules/network/README.md#everything-in-state) |
+| `module.network` | 21, or 24 with the runtime on | [VPC, subnets, routes, firewall rules, Elastic IP, flow logs](../modules/network/README.md#everything-in-state) |
 | `module.storage` | 6 | [Key, registry, data disk](../modules/storage/README.md#everything-in-state) |
 | `module.storage.module.landing_bucket` | 7 | [One private bucket](../modules/private_bucket/README.md#everything-in-state) |
 | `module.storage.module.ops_bucket` | 7 | [The same module again](../modules/private_bucket/README.md#everything-in-state) |

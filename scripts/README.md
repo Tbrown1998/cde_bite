@@ -18,7 +18,7 @@ Run each script from anywhere inside the repo: it moves to the repo root itself.
 | Script | What it does |
 |---|---|
 | `airflow-local.sh` | Runs Airflow on my laptop with Docker Compose: `up`, `password`, `airflow <command>`, `logs`, `refresh-aws`, `down`, `reset`. The image carries it too, and the production server uses it at boot |
-| `airflow-host.sh` | Reaches the production server through AWS Systems Manager (no SSH, no open port): `status`, `tunnel` (Airflow UI on http://localhost:8080), `password`, `airflow <command>`, `logs`, `boot-log`, `backup`, `restore-test`, `roll` (replace the server with the newest release), `shell`, `run` |
+| `airflow-host.sh` | Reaches the production server through AWS Systems Manager (no SSH, no open port): `status`, `tunnel` (Airflow UI on http://localhost:8080), `password`, `airflow <command>`, `logs`, `boot-log`, `backup`, `roll` (replace the server with the newest release), `shell`, `run` |
 
 Scripts that belong to one tool live next to it: the CI helpers in [.github/scripts](../.github/scripts), the diagram renderer in [docs/diagrams/render](../docs/diagrams/render), the Snowflake setup SQL renderer in [infra/snowflake/bootstrap](../infra/snowflake/bootstrap).
 

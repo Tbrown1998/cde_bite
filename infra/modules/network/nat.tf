@@ -16,13 +16,13 @@ resource "aws_eip" "nat" {
 
 # ~0.052 USD/hour, so it only exists while the runtime is on.
 resource "aws_nat_gateway" "regional" {
-  count = local.runtime_enabled ? 1 : 0
+  count = var.runtime_enabled ? 1 : 0
 
   vpc_id            = aws_vpc.main.id
   availability_mode = "regional"
 
   availability_zone_address {
-    availability_zone = var.nat_availability_zone
+    availability_zone = local.zone
     allocation_ids    = [aws_eip.nat.allocation_id]
   }
 
@@ -34,7 +34,7 @@ resource "aws_nat_gateway" "regional" {
 }
 
 resource "aws_route" "private_default" {
-  count = local.runtime_enabled ? 1 : 0
+  count = var.runtime_enabled ? 1 : 0
 
   route_table_id         = aws_route_table.private.id
   destination_cidr_block = "0.0.0.0/0"
@@ -42,7 +42,7 @@ resource "aws_route" "private_default" {
 }
 
 resource "aws_flow_log" "nat" {
-  count = local.runtime_enabled ? 1 : 0
+  count = var.runtime_enabled ? 1 : 0
 
   regional_nat_gateway_id  = aws_nat_gateway.regional[0].id
   traffic_type             = "ALL"

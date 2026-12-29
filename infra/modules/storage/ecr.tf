@@ -1,6 +1,6 @@
 resource "aws_ecr_repository" "airflow" {
   # checkov:skip=CKV_AWS_136:The same image is public on Docker Hub, so a KMS key adds cost without protecting anything secret
-  name                 = var.ecr_repository_name
+  name                 = "cdebite-airflow"
   image_tag_mutability = "IMMUTABLE"
 
   image_scanning_configuration {
@@ -28,6 +28,7 @@ resource "aws_ecr_lifecycle_policy" "airflow" {
         }
         action = { type = "expire" }
       },
+      # One release counts as 3: an image per platform, and the tag that joins them.
       {
         rulePriority = 2
         description  = "Keep the 20 newest images"

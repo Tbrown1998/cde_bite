@@ -1,16 +1,13 @@
 # Private subnets only. The only route to the IGW is in the NAT gateway's own route table.
 
 locals {
-  # infra/runtime.json: off means no NAT gateway and no host.
-  runtime_enabled = var.runtime_enabled
-
-  host_subnet_az = var.nat_availability_zone
+  zone = "eu-central-1a" # the NAT gateway, the host and its volume all live here
 }
 
 data "aws_caller_identity" "current" {}
 
 resource "aws_vpc" "main" {
-  cidr_block           = var.vpc_cidr
+  cidr_block           = "10.20.0.0/16" # clear of Docker's defaults and home routers
   enable_dns_support   = true
   enable_dns_hostnames = true
 
@@ -24,7 +21,11 @@ resource "aws_vpc" "main" {
 }
 
 resource "aws_subnet" "private" {
-  for_each = var.private_subnets
+  # The host uses the first. The second is for anything that needs two zones later.
+  for_each = {
+    "eu-central-1a" = "10.20.0.0/20"
+    "eu-central-1b" = "10.20.16.0/20"
+  }
 
   vpc_id                  = aws_vpc.main.id
   availability_zone       = each.key

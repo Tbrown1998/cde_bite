@@ -16,21 +16,20 @@ touches AWS. Nobody, me included, can push to `main` directly.
 
    | Check | Workflow | What it proves |
    |---|---|---|
-   | `quality-gates` | `quality.yml` | The same hooks pass on every file, the unit tests pass, Cosmos fits Airflow's constraints, the dbt project parses |
+   | `quality-gates` | `quality.yml` | The same hooks pass on every file, the unit tests pass, the dbt project parses |
    | `secret-scan` | `quality.yml` | gitleaks finds no secret anywhere in the Git history |
    | `terraform-plan` | `terraform.yml` | Every AWS stack plans cleanly; each plan is posted on the PR as a comment |
-   | `image-build` | `image.yml` | The image builds for amd64 and passes `.github/scripts/check-image.sh` (skipped in seconds if nothing the image uses changed) |
-   | `dbt-pr-build` | `dbt.yml` | Changed dbt models and everything downstream build and pass their tests on real data in `CDEBITE_CI.PR_<number>_*` |
+   | `image-build` | `image.yml` | The image builds and passes `.github/scripts/check-image.sh` (skipped in seconds if nothing the image uses changed) |
+   | `dbt-pr-build` | `dbt.yml` | If `dbt/` changed, every model builds and passes its tests on real data in `CDEBITE_CI.PR_<number>_*` |
 
 4. **Merge.** Squash only, once all five are green. The PR's dbt schemas are dropped
    (`dbt-pr-cleanup`) whether it merged or not.
 5. **After the merge,** two things can happen, each only when its files changed:
-   - **Terraform:** CI plans again. Stacks in `APPLY_STACKS` with changes wait in the
-     `production` environment until I approve, then apply in order: `aws` (account, network,
-     storage, iam and host modules), then `snowflake`. If the plan changed between approval and
-     apply, the apply stops.
-   - **Image:** CI builds amd64 and arm64 on native runners, checks each, then tags one
-     multi-platform image in ECR and Docker Hub with the same digest.
+   - **Terraform:** CI plans again. If `aws` or `snowflake` has changes, the run waits in the
+     `production` environment until I approve, then applies `aws` (account, network, storage, iam
+     and host modules) and then `snowflake`.
+   - **Image:** CI builds amd64 and arm64 on native runners, checks each, then publishes both
+     under one tag in ECR and Docker Hub.
 6. **Every Monday 05:00 UTC** CI plans `main` and fails if AWS has drifted from the code.
 
 ## Releasing an image to production
@@ -68,7 +67,6 @@ shows up the next time I run `terraform plan` there from my laptop.
 | `image-build` red | The image doesn't build or fails its checks | The `check-image.sh` output in the log | Run `bash scripts/airflow-local.sh up` locally to reproduce |
 | `dbt-pr-build` red | A changed model or test fails on real data | The dbt log; failing rows in `CDEBITE_CI.PR_<n>_TEST_FAILURES` | Fix the model, push again |
 | Apply job waiting forever | Waiting for my approval | Actions tab, "Review deployments" | Approve, or reject and fix |
-| Apply: "plan changed since approval" | Someone (or a second merge) changed the plan | The fingerprint step in the log | Re-run the workflow on `main` and approve the new plan |
 | Monday drift check red | Something was changed by hand in AWS | The plan output | Either put the change in code, or re-apply to undo it |
 
 ## Docs

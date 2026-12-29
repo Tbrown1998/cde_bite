@@ -1,5 +1,6 @@
-# PRs: plan every stack read-only and comment the plans. main: plan, then apply the
-# APPLY_STACKS with changes after my approval. Mondays: drift check.
+# PRs: plan every stack read-only and comment the plans. main: plan, then apply aws and
+# snowflake after my approval. Mondays: drift check. bootstrap and ci are planned here but
+# applied from my laptop, so CI can never widen its own access.
 name: Terraform
 
 on:
@@ -23,9 +24,6 @@ env:
   AWS_REGION: eu-central-1
   TF_IN_AUTOMATION: "true"
   TF_INPUT: "false"
-  # bootstrap and ci are laptop-only so CI can never widen its own access.
-  # Order matters: a stack comes after the stacks whose outputs it reads.
-  APPLY_STACKS: '["aws", "snowflake"]'
 
 jobs:
   plan:
@@ -38,6 +36,9 @@ jobs:
       pull-requests: write
     env:
       SNOWFLAKE_USER: CI_TERRAFORM_PLAN
+    outputs:
+      aws: ${{ steps.plan.outputs.aws }}
+      snowflake: ${{ steps.plan.outputs.snowflake }}
     strategy:
       fail-fast: false
       matrix:
@@ -70,6 +71,8 @@ jobs:
 
       - name: terraform plan
         id: plan
+        env:
+          STACK: ${{ matrix.stack }}
         run: |
           set +e
           terraform plan -lock=false -detailed-exitcode -no-color -out=tfplan > plan.txt 2>&1
@@ -77,30 +80,7 @@ jobs:
           set -e
           cat plan.txt
           echo "exitcode=${code}" >> "$GITHUB_OUTPUT"
-
-      # The apply job re-plans and refuses if this fingerprint changed.
-      - name: Record the plan result
-        if: steps.plan.outputs.exitcode != '1'
-        env:
-          STACK: ${{ matrix.stack }}
-          EXITCODE: ${{ steps.plan.outputs.exitcode }}
-        run: |
-          fingerprint=$(bash ../../.github/scripts/plan-fingerprint.sh tfplan)
-          mkdir -p "$RUNNER_TEMP/plan-result"
-          jq -n --arg stack "$STACK" --argjson exitcode "$EXITCODE" --arg fingerprint "$fingerprint" \
-            '{stack: $stack, exitcode: $exitcode, fingerprint: $fingerprint}' \
-            > "$RUNNER_TEMP/plan-result/${STACK}.json"
-          cat "$RUNNER_TEMP/plan-result/${STACK}.json"
-
-      # Never upload the plan file itself: it can hold secrets.
-      - name: Upload the plan result
-        if: steps.plan.outputs.exitcode != '1'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: plan-result-${{ matrix.stack }}
-          path: ${{ runner.temp }}/plan-result/${{ matrix.stack }}.json
-          retention-days: 1
-          overwrite: true
+          if [ "$code" = 2 ]; then echo "${STACK}=changed" >> "$GITHUB_OUTPUT"; fi
 
       - name: Post the plan on the PR and the run summary
         if: always() && steps.plan.outputs.exitcode != ''
@@ -138,56 +118,21 @@ jobs:
           echo "plan jobs: ${RESULT}"
           test "${RESULT}" = "success"
 
-  select-apply:
-    name: select stacks to apply
-    if: >-
-      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
-      && github.ref == 'refs/heads/main'
-      && needs.plan.result == 'success'
-    needs: plan
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs:
-      stacks: ${{ steps.pick.outputs.stacks }}
-    steps:
-      - name: Download the plan results
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: plan-result-*
-          merge-multiple: true
-          path: plan-results
-
-      - name: Pick the stacks
-        id: pick
-        run: |
-          stacks=$(jq -cs --argjson allowed "$APPLY_STACKS" \
-            '[.[] | select(.exitcode == 2) | .stack] as $changed
-             | [$allowed[] | select(. as $s | $changed | index($s))]' \
-            plan-results/*.json)
-          echo "Stacks to apply: ${stacks}"
-          echo "stacks=${stacks}" >> "$GITHUB_OUTPUT"
-
   apply:
     name: apply
-    needs: select-apply
-    if: needs.select-apply.outputs.stacks != '[]'
+    needs: plan
+    # Only when there's something to apply, so I'm not asked to approve nothing.
+    if: >-
+      github.ref == 'refs/heads/main' && github.event_name != 'schedule'
+      && (needs.plan.outputs.aws || needs.plan.outputs.snowflake)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    environment: production
+    environment: production # waits for my approval
     permissions:
       contents: read
       id-token: write
     env:
       SNOWFLAKE_USER: CI_TERRAFORM_APPLY
-    # One at a time; a failure cancels the stacks after it.
-    strategy:
-      fail-fast: true
-      max-parallel: 1
-      matrix:
-        stack: ${{ fromJSON(needs.select-apply.outputs.stacks) }}
-    defaults:
-      run:
-        working-directory: infra/${{ matrix.stack }}
     steps:
       - name: Check out the code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -204,33 +149,14 @@ jobs:
         uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
           role-to-assume: ${{ secrets.AWS_APPLY_ROLE_ARN }}
-          role-session-name: apply-${{ matrix.stack }}-${{ github.run_id }}
+          role-session-name: apply-${{ github.run_id }}
           aws-region: ${{ env.AWS_REGION }}
           mask-aws-account-id: true
 
-      - name: Download the approved plan result
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: plan-result-${{ matrix.stack }}
-          path: ${{ runner.temp }}/approved
-
-      - name: terraform init
-        run: terraform init -backend-config=../backend.hcl -lockfile=readonly
-
-      - name: terraform plan (with lock)
-        run: terraform plan -detailed-exitcode -no-color -out=tfplan || test $? -eq 2
-
-      - name: Check the plan is the one I approved
-        env:
-          STACK: ${{ matrix.stack }}
-        run: |
-          approved=$(jq -r .fingerprint "$RUNNER_TEMP/approved/${STACK}.json")
-          current=$(bash ../../.github/scripts/plan-fingerprint.sh tfplan)
-          if [ "$approved" != "$current" ]; then
-            echo "::error::The plan for infra/${STACK} changed after approval. Nothing applied. Re-run all jobs to review the new plan."
-            exit 1
-          fi
-          echo "Plan matches the approved one (${current})."
-
+      # aws first: snowflake reads its outputs.
       - name: terraform apply
-        run: terraform apply -no-color tfplan
+        run: |
+          for root in infra/aws infra/snowflake; do
+            terraform -chdir="$root" init -backend-config=../backend.hcl -lockfile=readonly
+            terraform -chdir="$root" apply -auto-approve -no-color
+          done

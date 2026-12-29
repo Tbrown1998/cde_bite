@@ -1,4 +1,0 @@
-# Airflow's own Python only. check-airflow-fit.sh resolves this into requirements.txt.
-
-apache-airflow[postgres]
-astronomer-cosmos==1.16.0

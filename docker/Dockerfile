@@ -1,15 +1,13 @@
 # Three Python environments: Airflow only orchestrates and starts the other two as processes.
-#   /home/airflow/.local   Airflow + Cosmos (docker/requirements.txt, Airflow constraints)
+#   /home/airflow/.local   Airflow + Cosmos (Airflow's constraints)
 #   /opt/pipeline-venv     dlt, Snowflake connector, pipeline/ (uv.lock)
 #   /opt/dbt-venv          dbt (dbt/uv.lock). dbt 1.12 needs an older pathspec than Airflow 3.4.
 
 FROM apache/airflow:slim-3.4.1-python3.12@sha256:905da62be50f8121ff4ee61efd567bf196ac575dd86f5fce487fdb53ef06f4f8
 
-ARG IMAGE_VERSION=local
 ENV CDEBITE_HOME=/opt/cde_bite \
     DBT_VENV=/opt/dbt-venv \
-    PIPELINE_VENV=/opt/pipeline-venv \
-    CDEBITE_IMAGE_VERSION=${IMAGE_VERSION}
+    PIPELINE_VENV=/opt/pipeline-venv
 ENV PYTHONPATH=${CDEBITE_HOME} \
     AIRFLOW__CORE__DAGS_FOLDER=${CDEBITE_HOME}/airflow/dags \
     AIRFLOW__CORE__LOAD_EXAMPLES=false \
@@ -26,9 +24,9 @@ RUN mkdir -p ${CDEBITE_HOME} ${DBT_VENV} ${PIPELINE_VENV} /opt/airflow/auth /opt
     && chmod g+rwx ${CDEBITE_HOME} ${DBT_VENV} ${PIPELINE_VENV} /opt/airflow/auth /opt/airflow/dlt
 USER airflow
 
-COPY --chown=airflow:0 docker/requirements.txt /tmp/requirements.txt
-RUN uv pip install --requirement /tmp/requirements.txt \
-    && rm /tmp/requirements.txt
+# Airflow's constraints file keeps every version to one Airflow was tested with.
+RUN uv pip install "apache-airflow[postgres]==3.4.1" "astronomer-cosmos==1.16.0" \
+        --constraint https://raw.githubusercontent.com/apache/airflow/constraints-3.4.1/constraints-3.12.txt
 
 WORKDIR ${CDEBITE_HOME}
 COPY --chown=airflow:0 pyproject.toml uv.lock ./
@@ -65,6 +63,10 @@ RUN SNOWFLAKE_ACCOUNT=build SNOWFLAKE_USER=build ${DBT_VENV}/bin/dbt parse --no-
     && chmod -R g+rwX ${CDEBITE_HOME}
 
 WORKDIR /opt/airflow
+
+# Down here because it changes with every commit, and would undo the build cache above it.
+ARG IMAGE_VERSION=local
+ENV CDEBITE_IMAGE_VERSION=${IMAGE_VERSION}
 
 # Health checks are per service in docker/compose.yaml.
 HEALTHCHECK NONE

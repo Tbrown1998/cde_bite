@@ -3,8 +3,8 @@
 
 resource "aws_autoscaling_group" "airflow" {
   # checkov:skip=CKV2_AWS_15:No load balancer: nothing reaches the host from outside, and the UI goes through an SSM tunnel
-  name                = var.name
-  vpc_zone_identifier = [local.network.host_subnet_id]
+  name                = local.name
+  vpc_zone_identifier = [var.subnet_id]
 
   min_size         = local.host_count
   max_size         = 1
@@ -29,9 +29,9 @@ resource "aws_autoscaling_group" "airflow" {
         version            = aws_launch_template.airflow.latest_version
       }
 
-      # Several Graviton types so one dry Spot pool doesn't block a start.
+      # 2 vCPUs and 8 GiB, all Graviton. Several types so one dry Spot pool doesn't block a start.
       dynamic "override" {
-        for_each = var.instance_types
+        for_each = ["m7g.large", "m6g.large", "m8g.large"]
 
         content {
           instance_type = override.value
@@ -45,7 +45,7 @@ resource "aws_autoscaling_group" "airflow" {
 
   # Instances get their tags from the launch template.
   dynamic "tag" {
-    for_each = merge(data.aws_default_tags.this.tags, { Name = var.name })
+    for_each = local.launch_tags
 
     content {
       key                 = tag.key

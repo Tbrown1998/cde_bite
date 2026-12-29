@@ -32,7 +32,7 @@ The URL is a secret (anyone with it can post to my channel), so it lives only in
 | Direction | Folder or system | What passes |
 |---|---|---|
 | Used by | [pipeline/slack.py](../../pipeline/README.md) | Failed tasks and finished runs |
-| Used by | [infra/modules/host](../modules/host/README.md) server notices | Server up, stopping, boot failed, Spot notice |
+| Used by | [infra/modules/host](../modules/host/README.md) server notices | Boot failed, backup failed |
 | Secret in | AWS SSM `/cdebite/shared/slack/alerts_webhook_url` | The webhook URL |
 
 ## When it breaks

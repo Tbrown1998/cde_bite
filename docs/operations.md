@@ -21,7 +21,7 @@ How to read it:
 | Every run, kept | The Airflow UI: state, time, row counts and log of each task | Airflow |
 | Every file loaded | `_LANDING_FILE` and `_LOADED_AT` on each bronze row | Snowflake, during `COPY INTO` |
 | A dbt test found bad rows | The failing rows in `CDEBITE_PROD.TEST_FAILURES.<test>` | dbt `store_failures` |
-| The host came up, is stopping, a boot attempt failed, Spot gave notice | Slack: "Airflow host i-...: ..." | `cdebite-host` on the instance |
+| A boot attempt failed, or the backup at shutdown failed | Slack: "Airflow host i-...: ..." | `cdebite-host` on the instance |
 | Spend is heading past 15 USD this month | Email (SNS topic `cdebite-budget-alerts`) | AWS Budgets `cdebite-monthly` ([infra/modules/account](../infra/modules/account/main.tf)) |
 | Something in my account is shared outside it | IAM Access Analyzer findings | `cdebite-account` analyzer |
 
@@ -48,7 +48,7 @@ is now one red message per failed task.
 | `failing_test` | A dbt test on silver refunds returned rows | The test task fails, dbt skips `fct_refunds` and `fct_orders` (they keep their last good version), the rest of gold builds, failing rows stored, alert |
 | `backfill` | Nothing: I backfilled a day the host never ran | The backfill run is green and every gold table is byte for byte the same (count and `HASH_AGG`) |
 | `terminate` | I terminated the host instance, as a Spot interruption would | The old host backs up as it stops, Auto Scaling launches a new one, it attaches the same volume without formatting it, every run is still there, Slack hears both |
-| `restore` | Nothing: I restored the newest backup (`bash scripts/airflow-host.sh restore-test`) | The dump restores into a throwaway Postgres and matches the live database |
+| `restore` | Nothing: I restored the newest backup | The dump restores into a throwaway Postgres and matches the live database |
 
 ## Recovery runbook
 
@@ -75,8 +75,7 @@ one did.
 **The data volume is lost** (AZ outage, deleted volume). Airflow's database is rebuilt from
 the newest `pg_dump`:
 
-1. `bash scripts/airflow-host.sh restore-test` first, on any running host, to pick a backup
-   that restores (it prints the newest run in it).
+1. Pick the newest file under `airflow/pg_dump/` in the ops bucket.
 2. Let a new host boot on a new, empty volume (infra/modules/storage creates it; it gets formatted on
    first use). Airflow starts with an empty database.
 3. On the host (`bash scripts/airflow-host.sh shell`), stop the Airflow services, restore the

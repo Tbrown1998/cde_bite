@@ -26,7 +26,7 @@ data "aws_iam_policy_document" "snowflake_trust" {
 
 resource "aws_iam_role" "snowflake" {
   name                 = "cdebite-snowflake-landing"
-  path                 = var.workload_role_path
+  path                 = "/cdebite/"
   description          = "Snowflake storage integration: list and read the landing bucket"
   assume_role_policy   = data.aws_iam_policy_document.snowflake_trust.json
   permissions_boundary = local.boundary_arn
@@ -41,30 +41,24 @@ data "aws_iam_policy_document" "snowflake" {
   statement {
     sid       = "ReadLandingFiles"
     actions   = ["s3:GetObject", "s3:GetObjectVersion"]
-    resources = ["${local.storage.landing_bucket_arn}/*"]
+    resources = ["${var.landing_bucket_arn}/*"]
   }
 
   statement {
     sid       = "ListLanding"
     actions   = ["s3:ListBucket", "s3:GetBucketLocation"]
-    resources = [local.storage.landing_bucket_arn]
+    resources = [var.landing_bucket_arn]
   }
 
   statement {
     sid       = "DecryptLandingFiles"
     actions   = ["kms:Decrypt"]
-    resources = [local.storage.data_key_arn]
+    resources = [var.data_key_arn]
 
     condition {
       test     = "StringEquals"
       variable = "kms:ViaService"
       values   = ["s3.${var.region}.amazonaws.com"]
-    }
-
-    condition {
-      test     = "StringEquals"
-      variable = "kms:EncryptionContext:aws:s3:arn"
-      values   = [local.storage.landing_bucket_arn]
     }
   }
 }

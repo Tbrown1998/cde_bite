@@ -2,10 +2,6 @@ output "data_key_arn" {
   value = aws_kms_key.data.arn
 }
 
-output "data_key_alias" {
-  value = aws_kms_alias.data.name
-}
-
 output "landing_bucket" {
   value = module.landing_bucket.id
 }
@@ -30,16 +26,7 @@ output "ecr_repository_arn" {
   value = aws_ecr_repository.airflow.arn
 }
 
-output "volume_ids" {
-  description = "Data volume ID per host (airflow)."
-  value       = { for k, v in aws_ebs_volume.data : k => v.id }
-}
-
-output "volume_names" {
-  description = "Name tag the host looks for at boot."
-  value       = { for k, v in aws_ebs_volume.data : k => v.tags["Name"] }
-}
-
-output "availability_zone" {
-  value = local.network.host_availability_zone
+output "volume_name" {
+  description = "Name tag the host uses to find its data volume."
+  value       = aws_ebs_volume.airflow.tags["Name"]
 }

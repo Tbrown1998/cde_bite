@@ -4,12 +4,20 @@ data "aws_caller_identity" "current" {}
 
 locals {
   account_id   = data.aws_caller_identity.current.account_id
-  storage      = var.storage
-  boundary_arn = "arn:aws:iam::${local.account_id}:policy/${var.workload_boundary_name}"
+  boundary_arn = "arn:aws:iam::${local.account_id}:policy/cdebite-workload-boundary"
   ec2_arn      = "arn:aws:ec2:${var.region}:${local.account_id}"
-  ssm_arn      = "arn:aws:ssm:${var.region}:${local.account_id}:parameter"
 
-  secret_arns = [for p in var.airflow_secrets : "${local.ssm_arn}${var.ssm_prefix}/${p}"]
+  # The host can read exactly these. I save the values by hand, so they never reach the state.
+  secret_arns = [
+    for name in [
+      "slack/alerts_webhook_url",
+      "supabase/credentials",
+      "google/sheets_sa_key",
+      "google/sheet_ids",
+      "bootcamp/aws_access_key_id",
+      "bootcamp/aws_secret_access_key",
+    ] : "arn:aws:ssm:${var.region}:${local.account_id}:parameter/cdebite/shared/${name}"
+  ]
 }
 
 data "aws_iam_policy_document" "ec2_trust" {

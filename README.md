@@ -446,7 +446,7 @@ that finishes posts a green one, so no message at all means the server is off.
 | Every run, kept | The Airflow UI: each task's state, time, row counts and log |
 | Every file loaded | `_LANDING_FILE` and `_LOADED_AT` on each bronze row, and Snowflake's own load history |
 | A data test found bad rows | `CDEBITE_PROD.TEST_FAILURES.<test>` |
-| The server started, is stopping, failed to boot, or got a Spot notice | Slack: "Airflow host i-...: ..." |
+| The server failed to boot, or its backup failed | Slack: "Airflow host i-...: ..." |
 | Spend heading past 15 USD a month | Email from AWS Budgets |
 
 **How I built it.** [`pipeline/slack.py`](pipeline/slack.py) posts the

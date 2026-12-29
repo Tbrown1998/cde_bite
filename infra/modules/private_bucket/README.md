@@ -32,7 +32,7 @@ How to read it:
 | `aws_s3_bucket_versioning.this` | Keeps old versions | An overwrite or a delete can be undone |
 | `aws_s3_bucket_server_side_encryption_configuration.this` | Encrypts with my key by default | Reading a file takes permission on the file and on the key. A bucket key keeps the KMS calls few |
 | `aws_s3_bucket_lifecycle_configuration.this` | Deletes what's past its time | Current files only if `expiration_days` is set, old versions always, unfinished uploads after 7 days |
-| `aws_s3_bucket_policy.this` | Refuses six things | Below |
+| `aws_s3_bucket_policy.this` | Refuses four things | Below |
 
 ## The bucket policy
 
@@ -41,13 +41,11 @@ It only refuses. Access is given in each role's own policy, and a refusal here w
 | Statement | Refuses | What it protects against |
 |---|---|---|
 | `DenyInsecureTransport` | Any request over plain HTTP | Someone reading files on the way |
-| `DenyNonKmsEncryptionHeader` | An upload that asks for another kind of encryption | A file saved outside my key's control |
-| `DenyOtherKmsKeys` | An upload that asks for another key | The same, with a key I don't own |
 | `HostsOnlyThroughMyVpcEndpoint` | The server's role, unless the request comes through my S3 endpoint | Stolen server credentials: outside my network they open nothing here |
 | `OnlyAdminRemovesHistory` | Deleting an old version or pausing versioning, except by my admin role or root | A mistake, or a break-in, that wipes the undo history |
 | `AppendOnly` (landing only) | Deleting a file, except by my admin role or root | Losing what a source sent |
 
-An upload that doesn't mention encryption is fine: S3 uses the bucket's default, which is my key.
+Encryption isn't in this list because it doesn't need a rule: S3 encrypts every new file with the bucket's default, which is my key.
 
 ## A landing file, deleted by mistake
 
@@ -65,7 +63,7 @@ An upload that doesn't mention encryption is fine: S3 uses the bucket's default,
 | `noncurrent_days` | None | `90` | `7` |
 | `kms_key_arn` | None | My data key | The same |
 | `vpc_endpoint_id` | None | My S3 endpoint | The same |
-| `host_role_arns` | None | The server's role | The same |
+| `host_role_arn` | None | The server's role | The same |
 | `admin_principals` | None | My admin role and root | The same |
 
 | Output | Read by |
@@ -87,7 +85,6 @@ A third bucket would be another `module` block in `storage/buckets.tf` with its 
 
 | Symptom | Likely cause | Confirm | Fix |
 |---|---|---|---|
-| `AccessDenied` ... `explicit deny in a resource-based policy` | One of the six refusals above | The message names the action. Check who asked, from where, and with which key | Usually the request left through the wrong route, or came from my laptop using the server's role |
-| An upload is refused though the role allows it | The tool asks for another kind of encryption or another key | Its encryption setting | Remove the setting and let the bucket's default apply |
-| Files I expected in ops are gone | They passed 30 days | The file's date | Expected. Raise `ops_retention_days` to keep them longer |
+| `AccessDenied` ... `explicit deny in a resource-based policy` | One of the four refusals above | The message names the action. Check who asked, and from where | Usually the request left through the wrong route, or came from my laptop using the server's role |
+| Files I expected in ops are gone | They passed 30 days | The file's date | Expected. Raise `expiration_days` in `storage/buckets.tf` to keep them longer |
 | `Instance cannot be destroyed` in a plan | The bucket would be deleted or renamed | The plan names the reason | Don't rename a bucket that holds data |

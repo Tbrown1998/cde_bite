@@ -54,7 +54,7 @@ resource "aws_s3_bucket_lifecycle_configuration" "flow_logs" {
     filter {}
 
     expiration {
-      days = var.flow_log_retention_days
+      days = 30
     }
 
     noncurrent_version_expiration {

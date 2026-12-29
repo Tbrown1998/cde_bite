@@ -22,7 +22,7 @@ The Airflow host role is also the identity Snowflake trusts for workload identit
 | `main.tf` | Shared names, who may use the server's role, and the Session Manager permissions |
 | `hosts.tf` | The server's role, its instance profile and what it may do |
 | `snowflake.tf` | The role Snowflake uses to read landing |
-| `variables.tf`, `outputs.tf`, `versions.tf` | Seven inputs, four outputs, provider versions |
+| `variables.tf`, `outputs.tf`, `versions.tf` | Six inputs, four outputs, provider versions |
 
 ## Everything in state
 
@@ -51,15 +51,14 @@ The Airflow host role is also the identity Snowflake trusts for workload identit
 | `PullAirflowImage` | Download image layers | The `cdebite-airflow` repository | The release |
 | `FindDataVolume` | List disks and servers | Everything (same reason) | The boot script finds the disk by its name |
 | `AttachOwnDataVolume` | Attach a disk | Only when the disk and the server are both tagged `Component=airflow` | Airflow's history survives a new server |
-| `UseDataKeyForVolume`, `VolumeGrant` | Use my key | Only through EC2 | The disk is encrypted |
+| `UseDataKey` | Use my key | Only through EC2, S3 and SSM | The disk, the files and the secrets are encrypted |
+| `VolumeGrant` | Let EC2 use my key for the disk | Only for AWS's own services | EC2 needs it to attach an encrypted disk |
 | `OwnOpsPrefix`, `ListOwnOpsPrefix` | Read, add and list files | `airflow/` in the ops bucket | Database backups |
 | `ReadOwnSecrets` | Read parameters | The six named below | Source passwords and the Slack address |
-| `DecryptOwnSecrets` | Use my key | Only through SSM, only for those same six | They're encrypted |
-| `EncryptOwnBucketObjects` | Use my key | Only through S3, only for my two buckets | Files are encrypted |
 | `AddLandingFiles`, `ListLanding` | Add, read back and list files | The landing bucket | What the extracts do |
 | `SsmAgent`, `SessionChannels`, `RunCommandMessages` | The Session Manager agent's own calls | Everything (same reason) | `scripts/airflow-host.sh` |
 
-**The six secrets**, all under `/cdebite/shared/`: `supabase/credentials`, `google/sheets_sa_key`, `google/sheet_ids`, `bootcamp/aws_access_key_id`, `bootcamp/aws_secret_access_key` and `slack/alerts_webhook_url`. A new source means one more line in `airflow_secrets` in `variables.tf`.
+**The six secrets**, all under `/cdebite/shared/`: `supabase/credentials`, `google/sheets_sa_key`, `google/sheet_ids`, `bootcamp/aws_access_key_id`, `bootcamp/aws_secret_access_key` and `slack/alerts_webhook_url`. A new source means one more line in `secret_arns` in `main.tf`.
 
 **What it can't do.** Delete a file anywhere, read the ops bucket outside `airflow/`, read any other parameter, start or stop servers, or touch IAM.
 
@@ -69,7 +68,7 @@ It's also the identity Snowflake trusts for the user `AIRFLOW_HOST`, so the pipe
 
 **Who can use it.** One AWS user that belongs to Snowflake, and only when it also sends my external ID.
 
-**What it may do.** Three statements: `ReadLandingFiles`, `ListLanding`, and `DecryptLandingFiles` (my key, only through S3, only for the landing bucket). It can't write, delete, or see the ops bucket or a secret.
+**What it may do.** Three statements: `ReadLandingFiles`, `ListLanding`, and `DecryptLandingFiles` (my key, only through S3). It can't write, delete, or see the ops bucket or a secret.
 
 Snowflake uses this role when a load runs `COPY INTO`: the server only sends the command, and Snowflake fetches the files itself.
 
@@ -80,9 +79,7 @@ The bucket with the app events and GPS pings is in another AWS account, and its 
 ## How the limits stack up
 
 1. Each role's own inline policy names exact buckets, prefixes, parameters, and the key, with conditions:
-   - `kms:ViaService`: the key only works through S3, SSM or EC2, never directly.
-   - `kms:EncryptionContext:PARAMETER_ARN`: the host can decrypt only its own parameters, even if `ssm:GetParameter` were widened.
-   - `kms:EncryptionContext:aws:s3:arn`: the key only works for the named buckets.
+   - `kms:ViaService`: the key only works through S3, SSM or EC2, never directly. Being able to use the key isn't enough: the role also needs permission on the file or the parameter.
    - `aws:ResourceTag/Component`: the host attaches only the Airflow volume, only to an Airflow instance.
 2. The `cdebite-workload-boundary` permissions boundary (from `infra/ci`) caps every role here: read, add and decrypt only, Frankfurt only, no IAM, no deletes.
 3. The bucket policies in `infra/modules/storage` refuse the host role outside my VPC and refuse landing deletes from anyone but my admin role.
@@ -108,12 +105,8 @@ terraform output -json iam | jq -r '.snowflake_role_arn, .snowflake_external_id'
 
 | Input | Default | What it sets |
 |---|---|---|
-| `storage` | The `storage` module's outputs | The exact key, buckets and repository in the policies |
-| `airflow_secrets` | The six above | Which parameters the server may read |
-| `ssm_prefix` | `/cdebite/shared` | Where they live |
+| `data_key_arn`, `landing_bucket_arn`, `ops_bucket_arn`, `ecr_repository_arn` | From `storage` | The exact key, buckets and repository in the policies |
 | `snowflake_iam_user_arn` | From `infra/aws/terraform.tfvars` | Snowflake's AWS user. Empty means only my own account is trusted |
-| `workload_role_path` | `/cdebite/` | The path CI may create roles under |
-| `workload_boundary_name` | `cdebite-workload-boundary` | The ceiling, from `infra/ci` |
 | `region` | `eu-central-1` | Frankfurt |
 
 | Output | Read by |

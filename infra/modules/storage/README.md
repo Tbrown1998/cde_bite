@@ -20,7 +20,7 @@ Switching the runtime off leaves all of it in place.
 | `buckets.tf` | Calls [`private_bucket`](../private_bucket/README.md) twice: landing and ops |
 | `ecr.tf` | The image registry and its clean-up rules |
 | `volumes.tf` | The server's data disk |
-| `variables.tf`, `outputs.tf`, `versions.tf` | Eight inputs, eleven outputs, provider versions |
+| `variables.tf`, `outputs.tf`, `versions.tf` | Two inputs, eight outputs, provider versions |
 
 ## Everything in state
 
@@ -33,7 +33,7 @@ Switching the runtime off leaves all of it in place.
 | `aws_kms_alias.data` | `alias/cdebite-data` | The name I and the scripts use for it |
 | `aws_ecr_repository.airflow` | `cdebite-airflow` | A tag can never be moved to another image. Basic security scan on every push |
 | `aws_ecr_lifecycle_policy.airflow` | | Untagged images go after 1 day, and only the 20 newest are kept |
-| `aws_ebs_volume.data["airflow"]` | `cdebite-airflow-postgres` | 10 GiB gp3, encrypted with my key, `prevent_destroy`, and a final snapshot if it's ever destroyed |
+| `aws_ebs_volume.airflow` | `cdebite-airflow-postgres` | 10 GiB gp3, encrypted with my key, `prevent_destroy`, and a final snapshot if it's ever destroyed |
 | `module.landing_bucket` (7) | `cdebite-landing-<suffix>` | Raw source files exactly as dlt wrote them. Current files never expire; overwritten or deleted versions stay 90 days |
 | `module.ops_bucket` (7) | `cdebite-ops-<suffix>` | Database backups under `airflow/`. Files go after 30 days, old versions after 7 |
 
@@ -53,7 +53,7 @@ Both buckets come from `modules/private_bucket`, so they share every guard:
 
 - Default encryption with my key and S3 Bucket Keys (one data key per bucket, far fewer KMS calls).
 - Versioning on, ACLs off (`BucketOwnerEnforced`), public access blocked.
-- Bucket policy: TLS only; uploads that ask for another encryption type or key are refused; the host roles are refused unless the request comes through my VPC's S3 gateway endpoint; only my admin role can delete object versions or change versioning.
+- Bucket policy: TLS only; the host roles are refused unless the request comes through my VPC's S3 gateway endpoint; only my admin role can delete object versions or change versioning.
 - Landing adds one more statement: nobody but my admin role can delete a file. The Airflow host has no delete permission in its own role either, so it takes two mistakes to lose a landing file, and versioning would still keep it.
 
 ## The key
@@ -68,7 +68,7 @@ Losing this key would make every landing file, backup, secret and the data disk 
 ## Why one key for everything
 
 - One customer managed key costs 1 USD a month; one per purpose would triple that for little gain at this size.
-- Each role is still limited to its own data. The roles in `infra/modules/iam` can use the key only through one service (`kms:ViaService`) and only for named buckets or parameters (`kms:EncryptionContext`). S3 puts the bucket's ARN in the context, and SSM puts the parameter's ARN.
+- Each role is still limited to its own data. The key works only through S3, SSM or EC2 (`kms:ViaService`), and the role's other permissions name the buckets and parameters it can open there.
 - With the AWS managed keys (`aws/s3`, `aws/ssm`, `aws/ebs`) anyone in the account who can call the service can decrypt. A customer managed key adds a second permission check that I control.
 
 ## The image registry
@@ -101,21 +101,14 @@ All of it is always on, runtime on or off: about 2.10 USD a month.
 
 | Input | Default | What it sets |
 |---|---|---|
-| `network` | The `network` module's outputs | The S3 endpoint and the zone |
-| `landing_noncurrent_days` | `90` | How long an old version of a landing file stays |
-| `ops_retention_days` | `30` | How long a backup stays |
-| `volumes` | One: `airflow`, 10 GiB | The data disks. The host finds one by its name |
-| `ecr_repository_name` | `cdebite-airflow` | Must match `infra/ci` |
-| `host_role_names` | `cdebite-airflow-host` | Whose S3 requests must come through my endpoint |
-| `workload_role_path` | `/cdebite/` | Must match `iam` |
-| `admin_role_pattern` | My Identity Center admin role | The only role that may delete history or disable the key |
+| `s3_gateway_endpoint_id` | From `network` | The only way the server may reach the buckets |
+| `volume_zone` | From `network` | Where the data disk is made. The server has to be in the same zone |
 
 | Output | Read by |
 |---|---|
 | `data_key_arn`, `landing_bucket_arn`, `ops_bucket_arn`, `ecr_repository_arn` | `iam`, to name exactly these in its policies |
 | `landing_bucket` | `host` and `infra/snowflake` |
-| `ops_bucket`, `ecr_repository_url`, `volume_names` | `host` |
-| `data_key_alias`, `volume_ids`, `availability_zone` | Me, when I check something |
+| `ops_bucket`, `ecr_repository_url`, `volume_name` | `host` |
 
 ## What CI may change
 
@@ -139,6 +132,6 @@ CI plans `infra/aws` on every pull request and every Monday. A plan with no chan
 | Symptom | Likely cause | Confirm | Fix |
 |---|---|---|---|
 | `AccessDenied` on a bucket from the server | Not through the S3 endpoint, or wrong prefix | The `AccessDenied` message names the bucket and action | Check routes and the role's prefixes |
-| `KMS AccessDenied` | The role may use the key only through S3/SSM/EC2 and only for its own resources | The error names the key and context | Add the resource to the role's policy in `infra/modules/iam` |
+| `KMS AccessDenied` | The role may use the key only through S3, SSM or EC2 | The error names the key | Fix the role's policy in `infra/modules/iam` |
 | Can't delete a landing file | On purpose | Bucket policy | Only my admin role can, and versioning keeps it 90 days anyway |
 | Volume won't attach | The server isn't in `eu-central-1a`, or lacks `Component=airflow` | `bash scripts/airflow-host.sh status` | Keep the server in subnet a with the tag |

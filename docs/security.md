@@ -107,4 +107,3 @@ parameters, so a role that can read one secret can't decrypt another.
 - GitHub OIDC with AWS: https://docs.github.com/en/actions/security-for-github-actions/security-hardening-your-deployments/configuring-openid-connect-in-amazon-web-services
 - IAM permissions boundaries: https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_boundaries.html
 - Snowflake workload identity federation: https://docs.snowflake.com/en/user-guide/workload-identity-federation
-- KMS encryption context: https://docs.aws.amazon.com/kms/latest/developerguide/encrypt_context.html

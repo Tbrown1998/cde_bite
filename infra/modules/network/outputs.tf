@@ -1,23 +1,10 @@
-output "vpc_id" {
-  value = aws_vpc.main.id
-}
-
-output "vpc_cidr" {
-  value = aws_vpc.main.cidr_block
-}
-
-output "private_subnet_ids" {
-  description = "Private subnet ID per Availability Zone."
-  value       = { for az, s in aws_subnet.private : az => s.id }
-}
-
 output "host_subnet_id" {
   description = "Subnet the Airflow host launches in (same AZ as the NAT gateway and its EBS volume)."
-  value       = aws_subnet.private[local.host_subnet_az].id
+  value       = aws_subnet.private[local.zone].id
 }
 
 output "host_availability_zone" {
-  value = local.host_subnet_az
+  value = local.zone
 }
 
 output "airflow_host_security_group_id" {
@@ -32,17 +19,4 @@ output "s3_gateway_endpoint_id" {
 output "nat_egress_ip" {
   description = "The one public address my traffic leaves from. Snowflake's network policy allows it."
   value       = aws_eip.nat.public_ip
-}
-
-output "nat_gateway_id" {
-  description = "Empty while the runtime is off."
-  value       = one(aws_nat_gateway.regional[*].id)
-}
-
-output "runtime_enabled" {
-  value = local.runtime_enabled
-}
-
-output "flow_logs_bucket" {
-  value = aws_s3_bucket.flow_logs.id
 }

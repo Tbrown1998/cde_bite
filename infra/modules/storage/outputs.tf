@@ -1,7 +1,3 @@
-output "data_key_arn" {
-  value = aws_kms_key.data.arn
-}
-
 output "landing_bucket" {
   value = module.landing_bucket.id
 }

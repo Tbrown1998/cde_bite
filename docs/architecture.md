@@ -13,7 +13,7 @@ explaining are in the [glossary](glossary.md); colours and arrows are explained 
 | 1 | [Sources](#1-sources) | `pipeline/sources.yml` | One list of every source table |
 | 2 | [Extraction](#2-extraction) | `pipeline/extract/` | Copy what's new from each source into landing |
 | 3 | [Landing](#3-landing) | S3, `infra/modules/storage` | Raw files, kept forever, never changed |
-| 4 | [Bronze](#4-bronze) | `pipeline/load/`, Snowflake | Each file copied into Snowflake once |
+| 4 | [Bronze](#4-bronze) | `pipeline/load.py`, Snowflake | Each file copied into Snowflake once |
 | 5 | [Silver and gold](#5-silver-and-gold) | `dbt/` | Cleaned, joined, shaped for reporting, tested |
 | 6 | [Orchestration](#6-orchestration) | `airflow/` | Runs it all in order, retries, alerts |
 | 7 | [The image](#7-the-image) | `docker/` | One image holds all of it |
@@ -160,7 +160,7 @@ No password or key for my own systems exists anywhere. I sign in with AWS Identi
 GitHub Actions with short-lived OIDC tokens, the server with its instance role, and Snowflake
 trusts all three through workload identity (an AWS-signed request instead of a password). Only
 the outside services' secrets (Supabase, the S3 source key, Google, Slack) sit in Parameter
-Store, encrypted with my own key. Every role can do its one job and nothing else.
+Store, encrypted. Every role can do its one job and nothing else.
 
 Next: [security.md](security.md).
 

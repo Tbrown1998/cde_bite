@@ -32,7 +32,7 @@ The Airflow host role is also the identity Snowflake trusts for workload identit
 |---|---|---|
 | `aws_iam_role.airflow_host` | `cdebite-airflow-host` | The server's identity |
 | `aws_iam_instance_profile.airflow_host` | `cdebite-airflow-host` | The wrapper EC2 needs to hand a role to a server |
-| `aws_iam_role_policy.airflow_host` | `airflow-host` | Its image, its disk, its backups, its secrets, and the key for them |
+| `aws_iam_role_policy.airflow_host` | `airflow-host` | Its image, its disk, its backups, its secrets |
 | `aws_iam_role_policy.landing_writer` | `landing-writer` | Adding files to landing. Separate, so "no delete here" is easy to see |
 | `aws_iam_role_policy.session_manager` | `session-manager` | Lets me reach the server without an open port |
 | `aws_iam_role.snowflake` | `cdebite-snowflake-landing` | The identity Snowflake borrows |
@@ -51,8 +51,6 @@ The Airflow host role is also the identity Snowflake trusts for workload identit
 | `PullAirflowImage` | Download image layers | The `cdebite-airflow` repository | The release |
 | `FindDataVolume` | List disks and servers | Everything (same reason) | The boot script finds the disk by its name |
 | `AttachOwnDataVolume` | Attach a disk | Only when the disk and the server are both tagged `Component=airflow` | Airflow's history survives a new server |
-| `UseDataKey` | Use my key | Only through EC2, S3 and SSM | The disk, the files and the secrets are encrypted |
-| `VolumeGrant` | Let EC2 use my key for the disk | Only for AWS's own services | EC2 needs it to attach an encrypted disk |
 | `OwnOpsPrefix`, `ListOwnOpsPrefix` | Read, add and list files | `airflow/` in the ops bucket | Database backups |
 | `ReadOwnSecrets` | Read parameters | The six named below | Source passwords and the Slack address |
 | `AddLandingFiles`, `ListLanding` | Add, read back and list files | The landing bucket | What the extracts do |
@@ -68,7 +66,7 @@ It's also the identity Snowflake trusts for the user `AIRFLOW_HOST`, so the pipe
 
 **Who can use it.** One AWS user that belongs to Snowflake, and only when it also sends my external ID.
 
-**What it may do.** Three statements: `ReadLandingFiles`, `ListLanding`, and `DecryptLandingFiles` (my key, only through S3). It can't write, delete, or see the ops bucket or a secret.
+**What it may do.** Two statements: `ReadLandingFiles` and `ListLanding`. It can't write, delete, or see the ops bucket or a secret.
 
 Snowflake uses this role when a load runs `COPY INTO`: the server only sends the command, and Snowflake fetches the files itself.
 
@@ -78,8 +76,7 @@ The bucket with the app events and GPS pings is in another AWS account, and its 
 
 ## How the limits stack up
 
-1. Each role's own inline policy names exact buckets, prefixes, parameters, and the key, with conditions:
-   - `kms:ViaService`: the key only works through S3, SSM or EC2, never directly. Being able to use the key isn't enough: the role also needs permission on the file or the parameter.
+1. Each role's own inline policy names exact buckets, prefixes and parameters, with conditions:
    - `aws:ResourceTag/Component`: the host attaches only the Airflow volume, only to an Airflow instance.
 2. The `cdebite-workload-boundary` permissions boundary (from `infra/ci`) caps every role here: read, add and decrypt only, Frankfurt only, no IAM, no deletes.
 3. The bucket policies in `infra/modules/storage` refuse the host role outside my VPC and refuse landing deletes from anyone but my admin role.
@@ -91,7 +88,7 @@ No AWS managed policies. `AmazonSSMManagedInstanceCore` grants `ssm:GetParameter
 An external ID stops a mix-up. Snowflake serves many customers, and without it another customer who knew my role's name could ask Snowflake to use it. The ID ties the role to my integration only.
 
 - The external ID is generated here (`random_uuid`) and given to Snowflake as `STORAGE_AWS_EXTERNAL_ID`, so recreating the integration doesn't change the trust policy.
-- The role trusts only Snowflake's AWS user for my account (`snowflake_iam_user_arn` in `infra/aws/terraform.tfvars`), and only with my external ID. Snowflake creates that user once per account, so the value stays the same when the integration is recreated. Before it was set, the role trusted only my own account.
+- The role trusts only Snowflake's AWS user for my account (`snowflake_iam_user_arn` in `infra/aws/terraform.tfvars`), and only with my external ID. Snowflake creates that user once per account, so the value stays the same when the integration is recreated. While it's empty, the role trusts only my own account.
 - `infra/snowflake` outputs the value as `storage_aws_iam_user_arn` (the same as `STORAGE_AWS_IAM_USER_ARN` in `DESC INTEGRATION`).
 
 Both values are inside the `iam` output of `infra/aws`, which is marked sensitive, so I ask for it by name:
@@ -105,7 +102,7 @@ terraform output -json iam | jq -r '.snowflake_role_arn, .snowflake_external_id'
 
 | Input | Default | What it sets |
 |---|---|---|
-| `data_key_arn`, `landing_bucket_arn`, `ops_bucket_arn`, `ecr_repository_arn` | From `storage` | The exact key, buckets and repository in the policies |
+| `landing_bucket_arn`, `ops_bucket_arn`, `ecr_repository_arn` | From `storage` | The exact buckets and repository in the policies |
 | `snowflake_iam_user_arn` | From `infra/aws/terraform.tfvars` | Snowflake's AWS user. Empty means only my own account is trusted |
 | `region` | `eu-central-1` | Frankfurt |
 
@@ -127,7 +124,7 @@ CI plans `infra/aws` on every pull request and every Monday. A plan with no chan
 
 | Direction | Folder or system | What passes |
 |---|---|---|
-| Reads | [infra/modules/storage](../storage/README.md) | Bucket, key, volume and ECR ARNs |
+| Reads | [infra/modules/storage](../storage/README.md) | Bucket and ECR ARNs |
 | Read by | [infra/snowflake](../../snowflake/README.md) | Landing role ARN and external ID |
 | Read by | [infra/modules/host](../host/README.md) | The instance profile |
 | Capped by | [infra/ci](../../ci/README.md) | `cdebite-workload-boundary` |
@@ -136,6 +133,6 @@ CI plans `infra/aws` on every pull request and every Monday. A plan with no chan
 
 | Symptom | Likely cause | Confirm | Fix |
 |---|---|---|---|
-| Task: `AccessDenied` reading a secret | Secret not in the host role's list, or not on my data key | `aws iam get-role-policy --role-name cdebite-airflow-host --policy-name airflow-host` | Add it here; save it again with `aws ssm put-parameter --overwrite --type SecureString --key-id alias/cdebite-data` |
+| Task: `AccessDenied` reading a secret | Secret not in the host role's list | `aws iam get-role-policy --role-name cdebite-airflow-host --policy-name airflow-host` | Add it to `secret_arns` in `main.tf` |
 | Snowflake can't read landing | Trust policy has the wrong Snowflake user or external ID | `terraform output`, then `DESC INTEGRATION` in Snowflake | Update `snowflake_iam_user_arn` and apply |
 | IAM policy simulator says `explicitDeny` for everything | The simulator doesn't know the region, and the boundary refuses any region but Frankfurt | Add `aws:RequestedRegion` = `eu-central-1` to its context | Read the result again with that value set |

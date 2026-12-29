@@ -5,7 +5,7 @@ Four rules shape every permission in this project:
 1. **No stored keys for my own systems.** Every sign-in to AWS, Snowflake and GitHub uses a
    short-lived credential. The only long-lived secrets are the ones outside services hand me
    (Supabase password, S3 source access key, Google service account key, Slack webhook, Docker
-   Hub token), and those are encrypted with my own key.
+   Hub token), and those are encrypted.
 2. **Every role does one job.** Each role names the exact buckets, prefixes, secrets and
    Snowflake schemas it needs, and is refused the rest.
 3. **A boundary caps every role CI can touch,** so even a mistake in a policy can't hand out
@@ -70,13 +70,14 @@ Details: [infra/snowflake](../infra/snowflake/README.md).
 
 | Data | Encrypted with |
 |---|---|
-| Landing and ops buckets, the server's data volume, Parameter Store secrets | My KMS key `alias/cdebite-data` |
+| Landing, ops and flow log buckets | S3's own key |
+| Parameter Store secrets | AWS's key for Parameter Store |
+| The server's data disk and root disk | AWS's key for EBS |
 | Terraform state | My KMS key `alias/cdebite-tfstate` |
-| The server's root disk | AWS's EBS key (nothing on it needs to survive) |
 | Everything in transit | TLS; bucket policies refuse plain HTTP |
 
-Each role may use the data key only through one service and only for the named buckets or
-parameters, so a role that can read one secret can't decrypt another.
+Encryption protects the stored bytes. Who can read a file or a secret is decided by each role's
+permissions, which name the exact buckets and parameters.
 
 ## Guardrails across the account
 
@@ -99,7 +100,7 @@ parameters, so a role that can read one secret can't decrypt another.
 |---|---|---|---|
 | `aws` commands: "token has expired" | SSO session ended (4 hours) | `aws sts get-caller-identity` | `aws sso login`; also `unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN` if old keys are exported |
 | Snowflake 394725 "Unable to find an associated Snowflake user" | The user's workload identity names a role ARN with a path | `SHOW USER WORKLOAD IDENTITY AUTHENTICATION METHODS FOR USER ...` | Register the role ARN without its `/cdebite/` path |
-| A task fails with "AccessDenied" on SSM | The secret isn't in the role's list, or wasn't encrypted with my key | The `AccessDenied` message names the parameter | Save it again with `aws ssm put-parameter --overwrite --type SecureString --key-id alias/cdebite-data` |
+| A task fails with "AccessDenied" on SSM | The secret isn't in the role's list | The `AccessDenied` message names the parameter | Add it to `secret_arns` in `infra/modules/iam/main.tf` |
 | CI apply: "AccessDenied" creating a resource | The stack's CI policy doesn't cover it | The failing action in the apply log | Add it to that stack's policy in `infra/ci` and apply from my laptop first |
 
 ## Docs

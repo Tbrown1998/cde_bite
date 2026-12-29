@@ -38,7 +38,7 @@ Only those three APIs are switched on. Compute is not, so Google never creates a
 
 1. Terraform creates the service account and gives it no role in the project. On its own it can read nothing.
 2. I share each of the four sheets with its email address as Viewer. That share is the only access it has.
-3. I make its JSON key by hand in the Google console and save it straight to SSM as `/cdebite/shared/google/sheets_sa_key`, encrypted with my data key.
+3. I make its JSON key by hand in the Google console and save it straight to SSM as `/cdebite/shared/google/sheets_sa_key`.
 4. At run time the extract reads the key from SSM, keeps it in memory, and signs in.
 
 The key is made by hand for a reason. A key made by Terraform would be stored in the state file, where anyone who can read state could copy it.

@@ -9,7 +9,7 @@
     "animated": false
   },
   "big_picture": {
-    "sha256": "74d57ae0db84c24bab1f2a1914cfbf3fad3e0d15e1f6609390e6f4f47924638b",
+    "sha256": "e1873510ae2632f1a8530a6a49972f9af99e876654da340b83c66ef7320f9052",
     "animated": true
   },
   "bronze_load": {
@@ -21,7 +21,7 @@
     "animated": true
   },
   "cost_guardrails": {
-    "sha256": "8fd866eb2b9f7f1f9ba0b91ba3f94ae963fc82bd4b6e1a027356d68136508f42",
+    "sha256": "e2147119ef21f57afa66f1a7ac4e8dc8ffbeabe13bce4d377d3ad1edf948e30d",
     "animated": false
   },
   "daily_dag": {
@@ -96,8 +96,8 @@
     "sha256": "b621b6cafe771c9ded8fba630dae3d331562382c16b176c0e91810b9fab6a411",
     "animated": true
   },
-  "storage_and_keys": {
-    "sha256": "d0e4aca357b16386aea77c0b761249e4d9e545ba28cd67670d97a978f36197c6",
+  "storage": {
+    "sha256": "fbd2f03af8bfdb099a143037f9f58f46b86a987979c4f9940dd3d52319e0e3a6",
     "animated": false
   },
   "task_runner": {
@@ -105,7 +105,7 @@
     "animated": true
   },
   "terraform_stacks": {
-    "sha256": "2daa6a14d41d028901cf4d986691f6c82de6a9965db34c6cb073f5c7e59e2442",
+    "sha256": "82caea916981e2f2e72b6743a7feb344d3bcafc8de8cbf5db7762d3783b38de4",
     "animated": false
   },
   "troubleshooting_map": {

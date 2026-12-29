@@ -26,7 +26,7 @@ was made for this project's size: one daily batch, about 30 MB, one person, a ti
 | Silver | Always tables | Views | Cleaning happens once; gold and anyone reading silver see the same rows |
 | Gold | Star schema with enforced contracts | Wide flat tables | Reporting tools and analysts work best with stars; contracts stop a column changing silently |
 | History | SCD2 for restaurants and contracts, built from bronze in dbt | dbt snapshots | Bronze keeps every version already, so history can be rebuilt any time |
-| Building facts | Rebuild them every run | Incremental merge | A few minutes at 30 MB; the merge needed code in every model to work out what changed |
+| Building facts | Rebuild them every run | Incremental merge | A few minutes at 30 MB; a merge needs code in every model to work out what changed |
 | Metadata | One list of sources (`sources.yml`), Airflow's run history, two load columns in bronze, dbt docs | A governance database | Enough for 12 tables; nothing extra to run |
 
 ## Orchestration
@@ -46,11 +46,11 @@ was made for this project's size: one daily batch, about 30 MB, one person, a ti
 |---|---|---|---|
 | Network | Private subnets only, regional NAT with a fixed IP | Public subnets, a NAT instance | Nothing can connect in; one IP for allowlists |
 | Reaching the server | SSM Session Manager port forwarding | SSH, a bastion | No open port, no key, every session logged |
-| Secrets | SSM Parameter Store, encrypted with my key | Secrets Manager | Free, and enough for six values that rotate by hand |
+| Secrets | SSM Parameter Store, encrypted | Secrets Manager | Free, and enough for six values that rotate by hand |
 | Snowflake sign-in | Workload identity federation | Key pairs, passwords | Nothing to leak or rotate |
 | CI sign-in to AWS | GitHub OIDC, a role per job | Stored access keys | Nothing to leak |
 | Snowflake CI users | Not IP locked | A self-hosted runner in my network | GitHub's runner IPs change; OIDC already limits who can sign in |
-| Encryption | One customer managed key for data, one for state | One key per purpose, AWS managed keys | 1 USD a month each; IAM conditions still limit each role to its own data |
+| Encryption | AWS's own keys for data, one key of mine for Terraform's state | One key of my own for data | Free, with nothing to manage. Each role's permissions already limit it to its own files and secrets, so a second key check adds work and no protection I need |
 
 ## Delivery
 

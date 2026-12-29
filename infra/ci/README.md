@@ -82,7 +82,7 @@ One policy per module, so I can see what each part needs and what CI can't do to
 | `stack-account` | Switch on the public access block and disk encryption, create the access analyzer, activate cost tags | Switch disk encryption off or delete the analyzer |
 | `cdebite-ci-stack-account-cost` | Change the `cdebite-monthly` budget and the `cdebite-budget-alerts` topic | Touch any other budget or topic, or delete the topic |
 | `stack-network` | Create network parts; change or delete parts tagged `Project=cdebite`, including the NAT gateway and its flow log | Delete the VPC, a subnet, the internet gateway or the VPC flow log, or release the Elastic IP |
-| `stack-storage` | Create and change the key, the buckets, the registry and the data disk | Delete any of them |
+| `stack-storage` | Create and change the buckets, the registry and the data disk | Delete any of them |
 | `stack-iam` | Create, change and delete roles under `/cdebite/` that carry the workload boundary, and hand them to EC2 | Create a role without the boundary, or anywhere else |
 | `cdebite-ci-stack-host` | Create, change and delete the launch template and the one Auto Scaling group | Touch another group, or restart a running server on a new release. I do that from my laptop |
 

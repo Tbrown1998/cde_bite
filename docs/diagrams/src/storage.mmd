@@ -1,7 +1,5 @@
-%% Everything that holds data and outlives the runtime switch, and the one key that
-%% encrypts it all.
+%% Everything that holds data and outlives the runtime switch, and who may touch it.
 flowchart LR
-  KEY@{ icon: "logos:aws-kms", label: "KMS key alias/cdebite-data<br/>yearly rotation", pos: "b", h: 40 }
   LAND[("Landing bucket<br/>raw files, append only,<br/>never expire")]
   OPS[("Ops bucket<br/>Airflow DB dumps and logs,<br/>30 days")]
   VOL[("EBS volume<br/>cdebite-airflow-postgres<br/>gp3 10 GiB, zone 1a")]
@@ -10,10 +8,6 @@ flowchart LR
   HOSTR["Host role: add and read<br/>landing (no delete),<br/>write ops/airflow/,<br/>read its 6 secrets"]
   SFR["Snowflake role:<br/>read landing only"]
 
-  KEY --> LAND
-  KEY --> OPS
-  KEY --> VOL
-  KEY --> SSM
   HOSTR -.-> LAND
   HOSTR -.-> OPS
   HOSTR -.-> SSM

@@ -8,7 +8,7 @@ flowchart TB
   subgraph AWSR["aws: one root, five modules (CI)"]
     ACC["account<br/>guardrails, budget,<br/>cost tags"]
     NET["network<br/>VPC, subnets, NAT,<br/>fixed IP, flow logs"]
-    STO["storage<br/>KMS key, buckets,<br/>ECR, data volume"]
+    STO["storage<br/>buckets, ECR,<br/>data volume"]
     IAM["iam<br/>host role,<br/>Snowflake landing role"]
     HOST["host<br/>launch template,<br/>Spot Auto Scaling group"]
   end

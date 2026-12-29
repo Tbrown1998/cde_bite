@@ -20,7 +20,7 @@ FILE_FORMAT = f"{DATABASE}.LANDING.PARQUET_FILES"
 BRONZE = f"{DATABASE}.BRONZE"
 FILE_LOADS = f"{DATABASE}.AUDIT.FILE_LOADS"
 
-# _LANDING_ prefix: the bootcamp files already have a _source_file column.
+# _LANDING_ prefix: the S3 source files already have a _source_file column.
 LOAD_COLUMNS: dict[str, tuple[str, str]] = {
     "_LANDING_FILE": ("VARCHAR", "METADATA$FILENAME"),
     "_LANDING_FILE_ROW": ("NUMBER", "METADATA$FILE_ROW_NUMBER"),
@@ -113,8 +113,8 @@ def audit_table_sql() -> str:
     return f"""
 CREATE TABLE IF NOT EXISTS {FILE_LOADS} (
     RUN_ID             VARCHAR NOT NULL COMMENT 'Airflow run ID, or manual__<UTC time>',
-    SOURCE_NAME        VARCHAR NOT NULL COMMENT 'Source in config/sources.yml',
-    TABLE_NAME         VARCHAR NOT NULL COMMENT 'Table in config/sources.yml',
+    SOURCE_NAME        VARCHAR NOT NULL COMMENT 'Source in pipeline/sources.yml',
+    TABLE_NAME         VARCHAR NOT NULL COMMENT 'Table in pipeline/sources.yml',
     BRONZE_TABLE       VARCHAR NOT NULL COMMENT 'Fully qualified bronze table',
     FILE_NAME          VARCHAR NOT NULL COMMENT 'Path in landing, same as bronze _LANDING_FILE',
     STATUS             VARCHAR NOT NULL COMMENT 'LOADED, or LOAD_FAILED for a skipped file',

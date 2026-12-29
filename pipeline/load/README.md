@@ -36,12 +36,57 @@ landing bucket                                  CDEBITE_RAW
    `INCLUDE_METADATA` for the load columns and `ON_ERROR = SKIP_FILE`.
 4. It writes every file in the COPY result to `AUDIT.FILE_LOADS` with the run ID.
 
+## The SQL it sends
+
+For `supabase.orders`, the COPY is exactly this:
+
+```sql
+COPY INTO CDEBITE_RAW.BRONZE.SUPABASE__ORDERS
+FROM @CDEBITE_RAW.LANDING.LANDING_FILES/supabase/orders/
+FILE_FORMAT = (FORMAT_NAME = 'CDEBITE_RAW.LANDING.PARQUET_FILES')
+PATTERN = '.*[.]parquet'
+MATCH_BY_COLUMN_NAME = CASE_INSENSITIVE
+INCLUDE_METADATA = (_LANDING_FILE = METADATA$FILENAME,
+                    _LANDING_FILE_ROW = METADATA$FILE_ROW_NUMBER,
+                    _LOADED_AT = METADATA$START_SCAN_TIME)
+ON_ERROR = SKIP_FILE
+```
+
+| Line | Why |
+|---|---|
+| `FROM @.../supabase/orders/` | The whole folder, every time. Snowflake remembers which files it has loaded, so I don't track that myself |
+| `PATTERN` | Only Parquet. dlt's own files sit in other folders |
+| `MATCH_BY_COLUMN_NAME` | Columns match by name. A file with its columns in another order still loads right |
+| `INCLUDE_METADATA` | Fills my three load columns |
+| `ON_ERROR = SKIP_FILE` | One bad row leaves the whole file out. Half a file in bronze would be worse than none |
+
+Table names can't be sent as query parameters, so every name is checked against a strict pattern before it goes into the SQL.
+
+## Three nights of one table
+
+| Night | In landing | What COPY does | `FILE_LOADS` gets |
+|---|---|---|---|
+| 1 | `a.parquet` | Loads `a` | `a`, `LOADED` |
+| 2 | `a`, and `b` with a broken row | Skips `a` (already loaded) and leaves `b` out | `b`, `LOAD_FAILED`, with the first error |
+| 3 | `a`, `b`, `c` | Tries `b` again, loads `c` | `c`, `LOADED`. `b` is `LOADED` if the cause is fixed, `LOAD_FAILED` if not |
+
+Night 2 stays green in Airflow, because one bad file shouldn't stop the other eleven tables. I still hear about it: the Slack summary counts skipped files, and the dbt test `assert_no_failed_landing_files` warns until the file is in.
+
+## When a source adds a column
+
+Say `orders` gets a new column, `tip_amount`:
+
+1. dlt writes it into the next Parquet file.
+2. COPY sees a column the table doesn't have, and adds it. It may say the change is incomplete, and then the loader sends the same COPY again.
+3. Older rows have `NULL` there. Bronze is done, with no change from me.
+4. A dbt test (`elementary.schema_changes`) warns that the table changed. Silver ignores the column until I add it to `stg_supabase__orders`.
+
 ## Rules it keeps
 
 - Each file loads once. Snowflake keeps 64 days of load history per table and COPY skips any file
   it already loaded, so a rerun or a retry never duplicates rows. I never use
   `FORCE`. Files older than 64 days that were never loaded are skipped too (Snowflake can't tell
-  if they were), which is why my check compares landing with bronze file by file.
+  if they were), which is only a risk if the pipeline is off for more than two months.
 - Bronze is append-only. Nothing updates or deletes rows; full refresh tables (couriers and the
   sheets) get a new copy per load, and silver picks the latest.
 - A bad file is quarantined, not moved. COPY skips the whole file, bronze stays clean, and the file

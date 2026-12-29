@@ -53,6 +53,63 @@ The pipeline environment comes straight from `uv.lock` (`uv sync --locked`), so 
 dbt's packages are downloaded and its manifest is built at image build time, so a running
 container never reaches dbt Hub and Cosmos can draw the DAG without running dbt.
 
+## How the image is built, in order
+
+Docker keeps the result of each step and reuses it until something that step reads changes. So the steps that rarely change come first:
+
+| Step | What happens | When it runs again |
+|---|---|---|
+| 1. Base | Starts from the official slim Airflow image, pinned by digest so it's the same bytes every time | I upgrade Airflow |
+| 2. Folders | Makes the folders as root and hands them to the `airflow` user. Everything after runs as that user | Almost never |
+| 3. Airflow's extras | Installs `requirements.txt`: the Postgres driver and Cosmos | I change `requirements.in` |
+| 4. Pipeline environment | `uv sync --locked` into `/opt/pipeline-venv`, then imports dlt and the Snowflake connector to prove they load | `uv.lock` changes |
+| 5. dbt environment | The same into `/opt/dbt-venv` | `dbt/uv.lock` changes |
+| 6. dbt packages | `dbt deps` | `dbt/packages.yml` changes |
+| 7. My code | `pipeline/`, `dbt/`, `airflow/dags/`, and the Compose files the server needs | Every change of mine |
+| 8. dbt manifest | `dbt parse` writes `target/manifest.json`, the map Cosmos draws the DAG from | With step 7 |
+
+A code change only redoes the last two, so a rebuild is much shorter than the first build.
+
+`IMAGE_VERSION` is baked in as `CDEBITE_IMAGE_VERSION`. Every run saves it in `PIPELINE_RUNS`, so I can tell which release made any night's data.
+
+## What Compose starts
+
+| Service | What it does | Healthy when |
+|---|---|---|
+| `postgres` | Airflow's own database: runs, task states, results. None of the pipeline's data | `pg_isready` answers |
+| `airflow-init` | Runs once and stops: updates the database's tables, creates the pools | It ends without an error |
+| `airflow-apiserver` | The web page, and what running tasks report to | Its health page answers |
+| `airflow-scheduler` | Decides what's due, and runs the tasks itself, up to 8 at a time | Its health page answers |
+| `airflow-dag-processor` | Reads the DAG file | Its job is alive in the database |
+| `airflow-triggerer` | Watches the dbt build for the model tasks, so waiting tasks don't take one of the 8 places | Same |
+
+The order is fixed: `postgres` has to be healthy, then `airflow-init` has to finish, and only then do the other four start. All but `airflow-init` restart by themselves if they crash.
+
+Four volumes outlive a restart:
+
+| Volume | Holds | On the server |
+|---|---|---|
+| `postgres-data` | Run history | On the data disk |
+| `airflow-auth` | The admin password | On the data disk |
+| `airflow-logs` | Task logs | On the data disk |
+| `dlt-state` | dlt's working folder | Not kept. dlt reads its bookmarks back from landing |
+
+`compose.host.yaml` is only that last column: it points the first three at `/data`.
+
+## The settings in `.env`
+
+| Setting | Laptop | Server | What it changes |
+|---|---|---|---|
+| `CDEBITE_IMAGE` | Empty: build here | The release in ECR | Which image runs |
+| `CDEBITE_AWS_FROM_ENV` | Empty: my SSO session | `instance-role` | Where AWS credentials come from. `none` starts Airflow with no cloud access |
+| `CDEBITE_COMPOSE_OVERRIDE` | Empty | `docker/compose.host.yaml` | Volumes on the data disk |
+| `CDEBITE_DAGS_PAUSED_AT_CREATION` | `true` | `false` | Whether the schedule starts by itself |
+| `DBT_TARGET` | `dev` | `prod` | Which Snowflake database dbt builds in |
+| `SNOWFLAKE_USER` | `LAPTOP_ADMIN` | `AIRFLOW_HOST` | Who signs in |
+| `LANDING_BUCKET_URL`, `SNOWFLAKE_ACCOUNT` | The same on both | | Compose refuses to start without them |
+
+On the server I don't write this file. The boot script does.
+
 ## Secrets and credentials
 
 None are in the image. Compose reads three git-ignored files from the repo root:
@@ -102,7 +159,7 @@ The UI listens on `127.0.0.1:8080` only.
 
 | Direction | Folder or system | What passes |
 |---|---|---|
-| Packs | [pipeline/](../pipeline/extract/README.md), [dbt/](../dbt/README.md), [airflow/dags](../airflow/README.md), [config/](../pipeline/sources.md) | Code and lock files |
+| Packs | [pipeline/](../pipeline/extract/README.md), [dbt/](../dbt/README.md), [airflow/dags](../airflow/README.md), [pipeline/sources.yml](../pipeline/sources.md) | Code and lock files |
 | Built by | [.github/workflows/image.yml](../.github/workflows/README.md) | On pull requests (check only) and merges (publish) |
 | Pushed to | ECR `cdebite-airflow` ([infra/modules/storage](../infra/modules/storage/README.md)), Docker Hub `tbrown98/cde_bite` | Same digest |
 | Pulled by | [infra/modules/host](../infra/modules/host/README.md) | The release in `image_tag` |

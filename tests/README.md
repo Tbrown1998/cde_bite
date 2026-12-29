@@ -25,6 +25,38 @@ dbt has its own tests (243 of them) inside [dbt/](../dbt/README.md), and they ru
 
 None of these tests signs in anywhere. The real cloud version of the same promises is every daily run, which the run audit records.
 
+## How they work without the cloud
+
+Each real system has a stand-in that behaves the same way for the part I'm testing:
+
+| Real thing | Stand-in | Why it's good enough |
+|---|---|---|
+| Landing bucket | A temporary folder | dlt writes to a folder with the same code it uses for S3 |
+| Supabase | A SQLite file with two tables | dlt reads both through SQLAlchemy |
+| The S3 source bucket | A folder of small Parquet files | Same file listing, same modification times |
+| A Google Sheet | A list of rows | The code that reads the sheet is passed in, so a test can pass its own |
+| Snowflake | `FakeCursor`: writes down every statement and gives back a prepared answer | The loader's job is to send the right SQL and understand the reply. Both can be checked without a database |
+| The pipeline's commands, Slack | Swapped for the length of one test | Nothing is started or sent |
+
+What they can't tell me is whether Snowflake accepts the SQL, or whether a role is missing a permission. The dbt build on each pull request and the nightly run cover that.
+
+## One test, explained
+
+`test_postgres_incremental_and_full_refresh` is the one I'd read first, because it's the pipeline's main promise:
+
+1. Make a database with 3 users and 2 couriers, and extract both. Expect 3 and 2 rows.
+2. Fingerprint every file in landing.
+3. Extract again with nothing changed. Expect 0 users and 2 couriers, since couriers always land in full.
+4. Compare the fingerprints. No file may be gone or different.
+5. Change one user's email. Expect exactly 1 row.
+6. Extract from an empty working folder, like a new server. Expect 0 users: the bookmark came back from landing.
+
+## Adding one
+
+- A new table in `sources.yml` needs no new test, because the tests read the real file. `test_registry.py` and `test_bronze.py` do have the number of tables in them (12), so that goes up by one in both.
+- A new rule in `registry.py` gets a new line in the list in `test_registry.py`: the mistake, and the words the error should contain.
+- A new kind of source gets a stand-in in `conftest.py` or next to its test, and the same three checks: columns, second run, nothing deleted.
+
 ## Run them
 
 ```bash

@@ -52,6 +52,55 @@ A run triggered with the `fail_extract_of` param fails that one extract at once,
 alert end to end. Normal runs leave it empty. The failure tests I ran before launch are in
 [docs/operations.md](../docs/operations.md#failure-tests).
 
+## The DAG file, top to bottom
+
+[`dags/cdebite_daily.py`](dags/cdebite_daily.py) is about 200 lines. Airflow reads it again and again to know what the DAG looks like, so nothing at the top level is slow or signs in anywhere.
+
+1. **Read the table list.** `runner.registry_tables()` opens `pipeline/sources.yml`. That's how a new table gets its tasks without a change here.
+2. **Set the rules for the whole DAG**: schedule, retries, time limits, the alert callback. They're in the table below.
+3. **Define the six kinds of task** (`start_run`, `extract`, `new_rows`, `load`, `check_freshness`, `finish_run`). Each is a few lines that call `runner`.
+4. **Loop over sources and tables.** Every table gets a group of four: `extract`, `new_rows`, `load`, `nothing_new`. Twelve tables make 48 tasks.
+5. **Add the dbt group.** Cosmos reads the dbt manifest and makes a task for each model and its tests.
+6. **Wire the end**: freshness, then dbt, then `finish_run`.
+
+## The settings, and why
+
+| Setting | Value | Why |
+|---|---|---|
+| `schedule` | `0 2 * * *`, `Europe/Lisbon` | After the day is over where the business is. It stays 02:00 when the clocks change |
+| `catchup` | `False` | A missed day needs no run of its own: the next run picks up everything new |
+| `max_active_runs` | `1` | Two runs would fight over dlt's bookmarks and the gold facts |
+| `retries`, `retry_delay` | `2`, starting at 2 minutes and doubling | Most failures are a network hiccup that's gone a few minutes later |
+| `execution_timeout` | 60 minutes; `extract` 45, `load` 30, `check_freshness` 15, the dbt build 90 | A hung connection fails and retries, and doesn't sit there all night |
+| `dagrun_timeout` | 3 hours | A ceiling on the whole run |
+| `pool` on `extract` | `dlt_<source>`, one slot | One table of a source at a time |
+| `trigger_rule` on `check_freshness` | `none_failed` | By default a skipped parent skips the task too. Every table skips one of its two branches, so freshness would never run |
+| `on_failure_callback` | `runner.on_task_failure` | One Slack message per failed task, after its last retry |
+
+## One table through one night
+
+`supabase.orders`, on a night when some orders changed:
+
+1. `start_run` writes a `RUNNING` row for tonight in `PIPELINE_RUNS`.
+2. `supabase.orders.extract` waits for the one slot of `dlt_supabase`, then starts this command:
+
+   ```text
+   /opt/pipeline-venv/bin/python -m pipeline.extract run supabase --tables orders --json
+   ```
+
+   dlt writes a Parquet file to landing. The last line the command prints is the task's result (the numbers here are made up):
+
+   ```json
+   {"source": "supabase", "load_id": "1796986071.7228496", "rows": {"orders": 42}}
+   ```
+
+3. `new_rows` sees 42 rows and picks `load`. `nothing_new` is skipped, and turns pink in the UI.
+4. `supabase.orders.load` runs `python -m pipeline.load run supabase --tables orders --run-id <tonight's run> --json`. Snowflake copies the file into `BRONZE.SUPABASE__ORDERS`.
+5. When the other tables are done too, `check_freshness` passes and the dbt build starts. The tasks for `stg_supabase__orders`, `int_orders__current` and `fct_orders` turn green one after another.
+6. `finish_run` adds up what every task returned, writes `SUCCESS` to the row from step 1 and posts the summary to Slack.
+
+On a night when no order changed, step 3 picks `nothing_new`, no load runs, and the rest goes on as normal.
+
 ## Choices
 
 - **Airflow only orchestrates.** dlt, the Snowflake connector and dbt never load inside Airflow's

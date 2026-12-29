@@ -28,6 +28,63 @@ The model design, the bus matrix and the ERD are in [docs/data-model.md](../docs
 In dev and CI the schemas get a prefix (`DBT_TOSIN_SILVER`, `PR_12_GOLD`), set in
 `macros/generate_schema_name.sql`. Failing test rows land in `..._TEST_FAILURES`.
 
+## What's in the folder
+
+| Path | What it is |
+|---|---|
+| `dbt_project.yml` | Which layer becomes what, the business settings, where failing rows go |
+| `profiles.yml` | How dbt signs in, for each of the three targets |
+| `packages.yml`, `package-lock.yml` | `dbt_utils`, `dbt_expectations`, `elementary`, with exact versions |
+| `pyproject.toml`, `uv.lock` | dbt's own Python environment |
+| `models/silver/staging/` | 12 models, one per source table |
+| `models/silver/intermediate/` | 14 models: one current row for each thing, plus history, deliveries and courier cost |
+| `models/gold/` | 7 dimensions and 7 facts |
+| `models/**/_*.yml` | Descriptions, tests, contracts and unit tests, next to the models |
+| `macros/` | SQL I'd otherwise repeat (below) |
+| `tests/singular/` | 7 tests written as plain SQL |
+| `edr/`, `sqlfluff_libs/` | Settings for the Elementary report and the SQL linter |
+
+The three targets decide where a build goes and as whom:
+
+| Target | Database | Schemas | Role | Used by |
+|---|---|---|---|---|
+| `dev` | `CDEBITE_DEV` | `DBT_TOSIN_SILVER`, `DBT_TOSIN_GOLD` | `TRANSFORMER` | My laptop |
+| `ci` | `CDEBITE_CI` | `PR_12_SILVER`, `PR_12_GOLD` | `CI_TRANSFORMER` | Pull requests |
+| `prod` | `CDEBITE_PROD` | `SILVER`, `GOLD` | `TRANSFORMER` | The nightly run |
+
+## One order, from bronze to gold
+
+Bronze can hold the same order several times: once when it was placed, again when it was picked up, again when it was delivered.
+
+1. **`stg_supabase__orders`** cleans every row and drops none. IDs become lower case without spaces, promo codes go from ten spellings to five, amounts become `number(12, 2)`, times become UTC.
+2. **`int_orders__current`** keeps one row per order, the one with the newest `updated_at`. It also works out `_changed_at`: when this content first showed up.
+3. **`fct_orders`** collects the orders touched since the last run and joins what belongs to them: the restaurant as it was when the order was placed, the contract in force that day, payments, items, refunds, the delivery and what the courier cost.
+4. It does the sums. This is order `o1` in the unit test `orders_pick_the_restaurant_version_and_margin`:
+
+   | Part | Amount |
+   |---|---|
+   | Commission, 20 % of a 20.00 subtotal | + 4.00 |
+   | Delivery fee | + 3.00 |
+   | Discount | - 2.00 |
+   | Courier | - 5.00 |
+   | Approved refund | - 1.00 |
+   | **Net contribution margin** | **- 1.00** |
+
+5. `contract_columns` casts every column to the type the contract promises, and Snowflake merges the row on `order_id`. If the order was there, it's updated. If not, it's added.
+6. The tests on `fct_orders` run. Rows that fail are saved so I can look at them.
+
+## The macros
+
+| File | What it holds |
+|---|---|
+| `cleaning.sql` | `clean_text`, `clean_id`, `clean_name`, phone numbers, numbers and times typed by hand in a sheet, Lisbon time to UTC |
+| `current_version.sql` | The newest row per key, and `_changed_at`. For full copies, only rows in the newest copy count, so something deleted in the source drops out |
+| `dimensional.sql` | Dimension keys, the "unknown" row (`-1`) for a missing match, business dates, peak hours, and the point an incremental fact starts from |
+| `contracts.sql` | The final select of every gold model |
+| `generate_schema_name.sql` | `GOLD` in prod, `DBT_TOSIN_GOLD` in dev, `PR_12_GOLD` in CI |
+| `drop_pr_schemas.sql` | Deletes a pull request's schemas. Refuses to run anywhere but `ci` |
+| `elementary_materialization.sql` | Lets Elementary save sample rows of a failed test |
+
 ## Its own environment
 
 dbt-core 1.12 needs `pathspec<1.1` and Airflow 3.4 pins 1.1.1, so dbt can't share
@@ -102,6 +159,24 @@ explorer.exe "$(wslpath -w edr_target/elementary_report.html)"
 ```
 
 `uv run dbt docs generate && uv run dbt docs serve` shows the docs site with lineage.
+
+### What the tests check
+
+243 data tests run with every build: 236 come from YAML (unique, not null, accepted values, relationships, ranges), and 7 are SQL files in `tests/singular/`, for things one column can't tell me:
+
+| Test | What it catches | If it fails |
+|---|---|---|
+| `assert_gold_money_matches_silver` | A join that lost or doubled money: totals in gold must equal silver to the cent | Stops |
+| `assert_every_order_finds_its_contract` | An order with no contract, whose commission would quietly be 0 | Stops |
+| `assert_order_items_add_up_to_subtotal` | Items that don't add up to the order | Stops |
+| `assert_one_successful_payment_per_order` | An order paid twice | Stops |
+| `assert_one_current_version_per_restaurant` | A restaurant with two "current" rows, or none | Stops |
+| `assert_contract_names_match_restaurants` | A wrong restaurant ID typed into the contracts sheet | Warns |
+| `assert_no_failed_landing_files` | A landing file still waiting to load | Warns |
+
+"Stops" means the task goes red, and models that depend on the tested one aren't built.
+
+The 6 unit tests are different. They give a model a few made-up rows and compare what comes out, so they check my logic and not the data.
 
 ## How the incremental facts work
 

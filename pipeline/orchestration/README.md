@@ -33,6 +33,54 @@ So every data task runs as its own program, from its own environment, and talks 
 3. If a task still fails after its 2 retries, `on_task_failure` calls `python -m pipeline.orchestration alert-task`: a red Slack message with the task, the attempt, the error and a link to the log.
 4. `finish_run` (a teardown task, so it runs even after a failure) calls `audit-finish`: the row gets its final status and Slack gets the run summary.
 
+## How `runner.py` runs a command
+
+Every extract and load goes through one function, `run_pipeline`:
+
+1. It builds the command with the full path to the other Python: `/opt/pipeline-venv/bin/python -m pipeline.extract run supabase --tables orders --json`.
+2. It starts it as a separate process and waits. If the command needs input, it gets it as JSON on stdin, so nothing long or private ends up in the process list.
+3. Whatever the program wrote to stderr goes into the Airflow log, the last 3,000 characters of it.
+4. If the exit code isn't 0, it raises an error with the end of stderr. Airflow marks the task failed, and retries.
+5. If it's 0, it takes the last line of stdout that's a JSON object. Libraries sometimes print things of their own, so it looks from the bottom up.
+
+That JSON is the task's result. `new_rows` reads the row count from it, and `finish_run` adds all of them up.
+
+`check_freshness` is the one that differs. It starts dbt, and reads the answer from the file dbt writes (`sources.json`), in a temporary folder so it can't disturb the main dbt build.
+
+## What a run leaves behind
+
+One row in `CDEBITE_RAW.AUDIT.PIPELINE_RUNS`:
+
+| Column | What it tells me |
+|---|---|
+| `RUN_ID`, `RUN_TYPE`, `LOGICAL_DATE` | Which run, whether the schedule or I started it, and for which day |
+| `STATUS` | `RUNNING`, `SUCCESS` or `FAILED` |
+| `STARTED_AT`, `FINISHED_AT`, `DURATION_SECONDS` | How long it took |
+| `FAILED_TASKS` | The tasks that broke. The ones that never got to run because of them are left out, so the cause stands out |
+| `ROWS_EXTRACTED`, `FILES_LOADED`, `ROWS_LOADED`, `FILES_SKIPPED` | Totals over all sources |
+| `SOURCES` | The same per source, with dlt's load IDs |
+| `FRESHNESS` | What `check_freshness` found for each table |
+| `DBT_TARGET`, `IMAGE_VERSION` | Where it built, and which release ran |
+
+`RUN_ID` is also in `FILE_LOADS`, so I can go from a run to every file it loaded.
+
+A run counts as `FAILED` if any task failed, or never ran because one before it failed. A skipped branch doesn't count.
+
+## What Slack says
+
+A failed task looks like this (the example is the failure drill):
+
+```text
+:red_circle: *cdebite_daily* failed at *sheets.marketing_campaigns_promos.extract*
+Run `manual__2026-12-13T10:00:00+00:00`, attempt 1
+> forced failure drill on the sheets.marketing_campaigns_promos extract
+Open the log
+```
+
+The summary at the end of every run has the status and how long it took, the rows extracted and loaded, then only what needs a look: failed tasks, how many didn't run, skipped files, stale sources.
+
+If Slack is down, the message goes to the task log and the pipeline carries on. `CDEBITE_SLACK_ALERTS=off` in `.env` does the same on purpose.
+
 ## Try it
 
 ```bash

@@ -35,7 +35,7 @@ sources:
             error_after: {count: 50, period: hour}
 
   - name: bootcamp_s3
-    description: App events and courier GPS pings from the bootcamp's S3 bucket, by new file.
+    description: App events and courier GPS pings from the S3 source bucket, by new file.
     database: CDEBITE_RAW
     schema: BRONZE
     tables:

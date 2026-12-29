@@ -81,7 +81,7 @@ CDEBite's data lives in three places that I don't own and can only read:
 | Source | What it is | What it holds | How much |
 |---|---|---|---|
 | **Supabase** | The company's app database (Postgres) | Users, restaurants, orders, order items, payments, couriers | About 74,000 rows in 6 tables |
-| **An S3 bucket the bootcamp owns** | Files in Amazon's cloud storage, in Parquet format | App events (what people tap in the app) and courier GPS pings | About 157,000 rows in 62 files |
+| **An S3 bucket in another AWS account** | Files in Amazon's cloud storage, in Parquet format | App events (what people tap in the app) and courier GPS pings | About 157,000 rows in 62 files |
 | **Four Google Sheets** | Spreadsheets the business keeps by hand | Marketing promos, restaurant commission contracts, courier shifts and incentives, refunds and disputes | About 4,400 rows |
 
 Nobody can answer a simple question like "how much did CDEBite earn per delivered order last week?"
@@ -121,8 +121,8 @@ Every other technical word is in the [glossary](docs/glossary.md).
 
 <p align="center"><img src="docs/diagrams/gif/big_picture.gif" alt="The whole platform" width="100%"></p>
 
-This is production, the way it really runs in my AWS account and in Snowflake. How to read it
-(left to right: sources, my AWS account, Snowflake; the numbers on the arrows follow the order of
+This is production, the way it really runs in AWS and in Snowflake. How to read it
+(left to right: sources, the AWS account, Snowflake; the numbers on the arrows follow the order of
 a run):
 
 - **Blue moving arrows carry data.** Grey arrows are commands and releases, purple arrows are
@@ -208,7 +208,7 @@ the infrastructure, then the docs.
 cde_bite/
 ├── pipeline/                 the Python that moves data (runs inside the image)
 │   ├── sources.yml           the one list of every source table
-│   ├── extract/              dlt pipelines: Supabase, bootcamp S3, Google Sheets -> landing
+│   ├── extract/              dlt pipelines: Supabase, S3, Google Sheets -> landing
 │   ├── load/                 the bronze loader: COPY INTO from landing, one record per file
 │   └── orchestration/        what each Airflow task calls, the run audit, Slack alerts
 ├── dbt/                      silver and gold in Snowflake
@@ -242,7 +242,7 @@ a "When it breaks" table.
 | Folder | What lives there |
 |---|---|
 | [`pipeline/sources.yml`](pipeline/sources.md) | The single list of every source table |
-| [`pipeline/extract/`](pipeline/extract/README.md) | dlt pipelines: Supabase, the bootcamp S3 bucket and Google Sheets into landing |
+| [`pipeline/extract/`](pipeline/extract/README.md) | dlt pipelines: Supabase, the S3 source bucket and Google Sheets into landing |
 | [`pipeline/load/`](pipeline/load/README.md) | The bronze loader: `COPY INTO` from landing, with a record of every file |
 | [`pipeline/orchestration/`](pipeline/orchestration/README.md) | How Airflow starts each step, the run audit and Slack alerts |
 | [`dbt/`](dbt/README.md) | The dbt project: silver cleaning, the gold star schema, tests and contracts |
@@ -318,7 +318,7 @@ what is new and write it as Parquet files to my landing bucket.
 | Source | How it reads | What counts as new |
 |---|---|---|
 | Supabase Postgres (6 tables) | A database connection on port 5432, through the NAT gateway | Rows whose `updated_at` (or `created_at`) moved past last run's highest value; couriers copied whole |
-| Bootcamp S3 bucket (2 tables) | The bootcamp's access key, through my free S3 endpoint | Files modified after last run's newest file |
+| S3 source bucket (2 tables) | The source bucket's access key, through my free S3 endpoint | Files modified after last run's newest file |
 | Google Sheets (4 sheets) | My read-only Google service account, through the NAT gateway | Everything, every run |
 
 **How I built it.** Python with dlt, in [`pipeline/extract/`](pipeline/extract/README.md).
@@ -553,7 +553,7 @@ GitHub, not on the server.
 - The server uses its own AWS role, handed to it by AWS.
 - Snowflake trusts all three through workload identity: it checks an AWS-signed request
   instead of a password.
-- Only the outside services' secrets (Supabase, the bootcamp key, Google, Slack) exist, and they
+- Only the outside services' secrets (Supabase, the S3 source key, Google, Slack) exist, and they
   sit in Parameter Store, encrypted with my own key.
 
 <p align="center"><img src="docs/diagrams/png/aws_roles.png" alt="Every AWS role and the boundary that caps it" width="70%"></p>
@@ -706,7 +706,7 @@ schemas ([infra/snowflake](infra/snowflake/README.md)); the loader and dbt creat
 | Source | Bronze tables |
 |---|---|
 | Supabase | `SUPABASE__USERS`, `SUPABASE__RESTAURANTS`, `SUPABASE__ORDERS`, `SUPABASE__ORDER_ITEMS`, `SUPABASE__PAYMENTS`, `SUPABASE__COURIERS` |
-| Bootcamp S3 | `BOOTCAMP_S3__APP_EVENTS`, `BOOTCAMP_S3__DRIVER_GPS_PINGS` |
+| S3 source bucket | `BOOTCAMP_S3__APP_EVENTS`, `BOOTCAMP_S3__DRIVER_GPS_PINGS` |
 | Google Sheets | `SHEETS__COURIER_SHIFTS_INCENTIVES`, `SHEETS__MARKETING_CAMPAIGNS_PROMOS`, `SHEETS__RESTUARANT_COMMISSION_CONTRACTS` (the sheet's own spelling), `SHEETS__SUPPORT_REFUNDS_DISPUTES` |
 
 **Silver** (`CDEBITE_PROD.SILVER`): staging models (`stg_*`) clean one bronze table each and
@@ -871,7 +871,7 @@ uv run pytest -q                         # extract, load and orchestration tests
 ```
 
 The tests use a temporary folder in place of the landing bucket, SQLite in place of Postgres,
-local Parquet files in place of the bootcamp bucket, fake rows in place of the sheets and a fake
+local Parquet files in place of the S3 source bucket, fake rows in place of the sheets and a fake
 Snowflake for the loader. They prove that a second run brings only new rows, that nothing in
 landing is ever deleted, and that the loader sends the right SQL.
 
@@ -910,7 +910,7 @@ after it (see the end of this section).
 - A GitHub fork of this repo (`infra/ci` builds a sign-in for it) and the GitHub CLI.
 - A Google Cloud account and the `gcloud` CLI, plus copies of the four source sheets.
 - A Slack workspace (or set `CDEBITE_SLACK_ALERTS=off` in `.env` to only log alerts).
-- Access to the bootcamp sources: the Supabase login and the bootcamp bucket's access key.
+- Access to the sources: the Supabase login and the S3 source bucket's access key.
 
 **Values to change.** These are my account's names and IDs; each one changes to the new account's.
 
@@ -952,8 +952,8 @@ after it (see the end of this section).
    | Name | Value |
    |---|---|
    | `/cdebite/shared/supabase/credentials` | JSON with `host`, `database_name`, `username`, `password` |
-   | `/cdebite/shared/bootcamp/aws_access_key_id` | The bootcamp access key ID |
-   | `/cdebite/shared/bootcamp/aws_secret_access_key` | The bootcamp secret key |
+   | `/cdebite/shared/bootcamp/aws_access_key_id` | The S3 source bucket's access key ID |
+   | `/cdebite/shared/bootcamp/aws_secret_access_key` | The S3 source bucket's secret key |
    | `/cdebite/shared/google/sheets_sa_key` | The Google JSON key from part 4 |
    | `/cdebite/shared/slack/alerts_webhook_url` | A Slack incoming webhook (app manifest in [infra/slack](infra/slack/README.md)) |
 

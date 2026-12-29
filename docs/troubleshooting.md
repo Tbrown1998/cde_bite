@@ -53,7 +53,7 @@ More: [infra/modules/host](../infra/modules/host/README.md#when-it-breaks), [ope
 | Symptom | Likely cause | Confirm | Fix |
 |---|---|---|---|
 | Supabase: authentication failed | Password changed | Task log | New value in SSM `/cdebite/shared/supabase/credentials`, clear the task |
-| Bootcamp S3: AccessDenied or InvalidAccessKeyId | Bootcamp key rotated or revoked | Task log | New key in SSM `bootcamp/*`, clear the task |
+| S3 source bucket: AccessDenied or InvalidAccessKeyId | Source key rotated or revoked | Task log | New key in SSM `bootcamp/*`, clear the task |
 | Sheets: 403 or 404 | Sheet unshared from the service account, or its ID changed | Task log | Reshare with the service account, or update `google/sheet_ids` |
 | Timeouts on every source | No route out (NAT gateway missing) | [networking.md](networking.md#when-it-breaks) | Runtime on, NAT present |
 

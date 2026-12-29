@@ -79,7 +79,7 @@ Numbers on arrows give the order things happen in.
 
 1. Edit `src/<name>.mmd`. [Mermaid Live](https://mermaid.live/) previews it in the browser
    (without the logos, which only the renderer loads). For `hero` and `big_picture`, edit
-   `src/<name>.svg`: every box, text and arrow has fixed coordinates on a 1600 x 900 page, and
+   `src/<name>.svg`: every box, text and arrow has fixed coordinates on one page (the size is in `viewBox`), and
    `<icon name="logos:aws-s3" x="10" y="20" size="48"/>` places a logo.
 2. Redraw it:
 

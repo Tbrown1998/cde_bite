@@ -12,7 +12,7 @@ flowchart LR
   Y --> F["1796986071.7228496.922a7a0bf4.parquet<br/>load id . file id . parquet"]
   BOO --> MORE2["app_events/<br/>driver_gps_pings/"]
   SHE --> MORE3["marketing_campaigns_promos/<br/>restaurant_commission_contracts/<br/>courier_shifts_incentives/<br/>support_refunds_disputes/"]
-  F --> COLS["Every row carries:<br/>_dlt_load_id (the run)<br/>_dlt_id (the row)<br/>bootcamp rows also: _source_file,<br/>_source_modified_at"]
+  F --> COLS["Every row carries:<br/>_dlt_load_id (the run)<br/>_dlt_id (the row)<br/>S3 source rows also: _source_file,<br/>_source_modified_at"]
 
   classDef src fill:#f8fafc,stroke:#64748b,stroke-width:1.5px,color:#0f172a
   classDef aws fill:#fff7ed,stroke:#ea580c,stroke-width:1.5px,color:#0f172a

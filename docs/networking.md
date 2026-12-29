@@ -4,7 +4,7 @@ My pipeline runs in a private network in Frankfurt. Three rules hold everywhere:
 
 1. **Nothing on the internet can open a connection in.** No public subnet, no public IP, no
    inbound firewall rule, no SSH.
-2. **Everything going out leaves from one fixed IP address** (Elastic IP `63.189.158.88`), on
+2. **Everything going out leaves from one fixed IP address** (an Elastic IP), on
    two ports only: 443 (HTTPS) and 5432 (Postgres).
 3. **S3 traffic never leaves AWS.** It goes through a free gateway endpoint inside my network.
 
@@ -20,7 +20,7 @@ NAT are in the [glossary](glossary.md).
 | VPC `cdebite-vpc` | `10.20.0.0/16`, `eu-central-1` | My own private network inside AWS |
 | Subnet `cdebite-private-a` | `10.20.0.0/20`, zone `eu-central-1a` | Where the Airflow server runs |
 | Subnet `cdebite-private-b` | `10.20.16.0/20`, zone `eu-central-1b` | Empty, ready for anything that needs two zones |
-| Regional NAT gateway | Manual mode, zone a, Elastic IP `63.189.158.88` | Lets the server start connections out, never the reverse; exists only while the runtime is on |
+| Regional NAT gateway | Manual mode, zone a, one fixed Elastic IP | Lets the server start connections out, never the reverse; exists only while the runtime is on |
 | Internet gateway | Used only by the NAT gateway's own route table | The door the NAT uses; no subnet routes to it directly |
 | S3 gateway endpoint | On both private route tables | S3 without the internet and without the NAT's per-GB charge |
 | Security group `cdebite-airflow-host` | No inbound rule; outbound 443 and 5432 only | The server's firewall |
@@ -35,7 +35,7 @@ to an internet gateway. Mine send it to the NAT gateway, so both subnets are pri
 | Destination | Port | Path | Signed in as |
 |---|---|---|---|
 | My landing and ops buckets | 443 | S3 gateway endpoint | Instance role |
-| Bootcamp source bucket (another AWS account) | 443 | S3 gateway endpoint | Bootcamp access key from Parameter Store |
+| S3 source bucket (another AWS account) | 443 | S3 gateway endpoint | Its access key, from Parameter Store |
 | ECR image layers | 443 | S3 gateway endpoint (ECR stores layers in S3) | Instance role |
 | ECR, SSM, STS, EC2 APIs | 443 | NAT gateway | Instance role |
 | Snowflake | 443 | NAT gateway, from the Elastic IP | `AIRFLOW_HOST` user, workload identity, IP locked |

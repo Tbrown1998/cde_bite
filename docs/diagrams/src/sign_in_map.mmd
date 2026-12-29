@@ -12,7 +12,7 @@ flowchart TB
   AWS["AWS APIs"]
   SF["Snowflake<br/>workload identity:<br/>an AWS-signed request,<br/>no password"]
   SSM["Parameter Store"]
-  SRC["Outside services only:<br/>Supabase password, bootcamp keys,<br/>Google key, Slack webhook"]
+  SRC["Outside services only:<br/>Supabase password, S3 source keys,<br/>Google key, Slack webhook"]
 
   ME e1@--> SSO
   GHA e2@--> OIDC

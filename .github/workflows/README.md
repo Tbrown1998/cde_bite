@@ -8,7 +8,7 @@ This README lives in `workflows/` on purpose: GitHub shows a README in `.github/
 
 How to read it:
 
-- Left to right is the life of one change: my commit, the checks on my laptop, the pull request, the 5 required checks, the merge, then what runs after the merge.
+- It follows the life of one change: my commit, the checks on my laptop, the pull request, the 5 required checks, the merge, then what runs after the merge.
 - Purple boxes are GitHub. Nothing reaches `main` without all 5 checks green, and nothing reaches AWS without my approval.
 
 The full story, with every rule and role, is in [docs/ci-cd.md](../../docs/ci-cd.md).
@@ -22,6 +22,68 @@ The full story, with every rule and role, is in [docs/ci-cd.md](../../docs/ci-cd
 | `workflows/image.yml` | Pull requests; pushes to `main` that touch the image; by hand | `image-build`, `version`, `build`, `publish` | On a PR: builds the image and checks it. On `main`: builds amd64 and arm64, pushes both to ECR and Docker Hub, and checks both registries serve the same digest. The tag is the commit's first 12 characters |
 | `workflows/dbt.yml` | Pull requests (opened, pushed, closed) | `dbt-pr-build`, `dbt-pr-cleanup` | Builds and tests only the dbt models the PR changed, plus everything downstream, on real data in `CDEBITE_CI.PR_<number>_*`. Drops those schemas when the PR closes |
 | `pull_request_template.md` | Every new PR | | What, why, and how I tested it |
+
+## Each workflow, step by step
+
+### `quality.yml`
+
+1. Installs uv, Terraform, tflint and hadolint. hadolint and gitleaks are plain downloads, so their checksums are compared first.
+2. Runs every pre-commit hook on every file, not only the changed ones (all but the one that blocks commits to `main`): formatting, linting for Python, SQL, shell, Terraform and Docker, the rules for `sources.yml`, and that every picture matches its source.
+3. Runs the Python tests.
+4. Checks that Cosmos fits the versions this Airflow release was tested with.
+5. Parses the dbt project, which finds a broken reference without signing in to Snowflake.
+
+`secret-scan` runs next to it and reads the whole Git history. A key that was committed and removed later is still a leaked key.
+
+### `terraform.yml`
+
+1. **Plan.** Four stacks at the same time, with a role that can only read. Each plan is a comment on the pull request, updated in place, with my account ID blanked out.
+2. **Fingerprint.** The plan's changes become a short hash, and only the hash is saved. A plan file can hold secrets, so it's never uploaded.
+3. **Select.** After the merge, only stacks that have changes and are in `APPLY_STACKS` go on.
+4. **Approve.** The job waits in the `production` environment until I click.
+5. **Plan again and compare.** If the hash isn't the one I approved, it stops and changes nothing.
+6. **Apply.** One stack at a time, `aws` before `snowflake`, because `snowflake` reads what `aws` made.
+
+`bootstrap` and `ci` are planned but never applied here. They decide what CI may do, so CI doesn't get to change them.
+
+### `image.yml`
+
+On a pull request it looks at whether anything in the image changed. If not, it passes in seconds. If so, it builds the image and runs [`check-image.sh`](../scripts/check-image.sh) on it: the right Airflow version, not root, three separate environments, the DAG loads with a task per table.
+
+On `main`:
+
+1. `version` takes the first 12 characters of the commit, and stops if that tag is already in ECR.
+2. `build` runs twice at once, on an Intel machine and an ARM one, so neither has to imitate the other. Each image is uploaded without a tag and then checked.
+3. `publish` gives both one tag, in ECR and on Docker Hub, then asks both for the digest and fails if they differ.
+
+If a build or a check fails, no tag is made, so nothing can run a half-finished release.
+
+### `dbt.yml`
+
+1. Checks out `main` next to the pull request and parses both.
+2. Lists what's different, plus everything that depends on it.
+3. If the list is empty, it stops there and passes, without signing in. If not, it builds and tests the list in the pull request's own schemas. Everything else is read from production.
+4. When the pull request closes, drops those schemas.
+
+## Settings they share
+
+| Setting | Why |
+|---|---|
+| Every action is pinned to a commit, not a version tag | A tag can be moved to other code. A commit can't |
+| `permissions: contents: read` at the top, more only where a job needs it | A job that only runs tests can't sign in to AWS |
+| `concurrency` | A new push cancels the old checks of the same pull request. On `main`, applies and publishes wait their turn and are never cut off |
+| `timeout-minutes` on every job | A stuck job ends by itself |
+| `persist-credentials: false` | The GitHub token isn't left on disk for later steps |
+
+## One change, all the way
+
+I fix a typo in a staging model:
+
+1. I push a branch and open a pull request. All four workflows start.
+2. `quality.yml` lints the SQL. `terraform.yml` says "No changes" four times. `image.yml` builds, because the dbt project is inside the image. `dbt.yml` builds that model and what depends on it.
+3. All five checks are green, so I merge. The pull request's schemas are dropped.
+4. `image.yml` publishes a new release. Production doesn't use it yet.
+5. A second pull request sets `image_tag` to that release. Its plan shows a new launch template version. I merge, approve, and the next server runs it.
 
 ## The 5 required checks
 

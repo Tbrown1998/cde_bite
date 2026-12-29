@@ -1,4 +1,4 @@
-# config
+# pipeline/sources.yml
 
 **In one sentence:** `sources.yml` is the one list of every table my pipeline pulls, and the rest of the repo reads it, so adding a table here adds it everywhere.
 
@@ -18,7 +18,7 @@ Three sources, twelve tables. Every table has a key (the column that makes a row
 | `supabase` | The CDEBite app database (Postgres on Supabase) | `users`, `restaurants`, `orders`, `payments` | `incremental` on `updated_at` |
 | | | `order_items` | `incremental` on `created_at` (items are never edited) |
 | | | `couriers` | `full_refresh_append` |
-| `bootcamp_s3` | Parquet files in the bootcamp's S3 bucket | `app_events`, `driver_gps_pings` | `new_files` |
+| `bootcamp_s3` | Parquet files in the S3 source bucket, in another AWS account | `app_events`, `driver_gps_pings` | `new_files` |
 | `sheets` | Four Google Sheets kept by hand by the business | `courier_shifts_incentives`, `marketing_campaigns_promos`, `restuarant_commission_contracts`, `support_refunds_disputes` | `full_refresh_append` |
 
 The three load types, in plain words:
@@ -38,7 +38,7 @@ Secrets are only names here (for example `supabase/credentials`). The values liv
 | [pipeline/extract/](extract/README.md) | What to pull from each source, the cursor, and which secrets to read |
 | [pipeline/load/](load/README.md) | One bronze table per table, same name |
 | [airflow/dags](../airflow/README.md) (through `pipeline/orchestration/runner.py`) | An `extract`, `new_rows` and `load` task per table, and which run in parallel |
-| [dbt/](../dbt/README.md) sources | The same table names (written in dbt's own `sources` file, checked against this one) |
+| [dbt/](../dbt/README.md) sources | The same table names (written in dbt's own `sources` file, so a new table goes in both) |
 
 ## Adding a table
 

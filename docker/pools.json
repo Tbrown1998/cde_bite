@@ -6,7 +6,7 @@
   },
   "dlt_bootcamp_s3": {
     "slots": 1,
-    "description": "Bootcamp S3 extracts, one table at a time (one shared dlt state file)",
+    "description": "S3 source bucket extracts, one table at a time (one shared dlt state file)",
     "include_deferred": false
   },
   "dlt_sheets": {

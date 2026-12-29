@@ -1,4 +1,4 @@
-"""Parquet from the bootcamp bucket (another account, read with a key from SSM).
+"""Parquet from the S3 source bucket (another account, read with a key from SSM).
 Incremental on file modification time."""
 
 from __future__ import annotations

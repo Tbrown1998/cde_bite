@@ -2,7 +2,7 @@
 %% role it may assume in my account. Every file is recorded, loaded or not.
 flowchart TB
   LAND[("Landing bucket<br/>Parquet files")]
-  subgraph AWSR["My AWS account"]
+  subgraph AWSR["AWS account"]
     ROLE["IAM role<br/>cdebite-snowflake-landing<br/>read landing only,<br/>needs my external ID"]
   end
   subgraph HOST["Airflow host"]

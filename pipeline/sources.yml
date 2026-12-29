@@ -43,7 +43,7 @@ sources:
 
   - name: bootcamp_s3
     kind: s3_parquet
-    description: App events and GPS pings the bootcamp drops in its own S3 bucket
+    description: App events and GPS pings in an S3 bucket in another AWS account
     bucket: cde-capstone-project
     secrets:
       access_key_id: bootcamp/aws_access_key_id

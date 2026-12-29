@@ -5,7 +5,7 @@ flowchart TB
   subgraph SRC["Sources (outside my network)"]
     direction LR
     PG@{ icon: "logos:supabase-icon", label: "Supabase Postgres<br/>users, restaurants, orders,<br/>order_items, payments, couriers", pos: "b", h: 40 }
-    BS3@{ icon: "logos:aws-s3", label: "Bootcamp S3 bucket<br/>app_events, driver_gps_pings<br/>(another AWS account)", pos: "b", h: 40 }
+    BS3@{ icon: "logos:aws-s3", label: "S3 source bucket<br/>app_events, driver_gps_pings<br/>(another AWS account)", pos: "b", h: 40 }
     GS@{ icon: "mdi:google-spreadsheet", label: "Google Sheets<br/>marketing, contracts,<br/>shifts, refunds", pos: "b", h: 40 }
   end
 
@@ -16,7 +16,7 @@ flowchart TB
 
   NAT["NAT gateway<br/>fixed IP"]
   S3EP["S3 gateway endpoint<br/>stays inside AWS, free"]
-  SSM["Parameter Store<br/>supabase/credentials<br/>bootcamp keys<br/>google/sheets_sa_key"]
+  SSM["Parameter Store<br/>supabase/credentials<br/>S3 source keys<br/>google/sheets_sa_key"]
 
   LAND[("Landing bucket<br/>supabase/TABLE/YYYY/MM/DD/*.parquet<br/>bootcamp_s3/... sheets/...<br/>plus dlt state files")]
 

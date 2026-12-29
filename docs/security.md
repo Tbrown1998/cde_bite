@@ -4,7 +4,7 @@ Four rules shape every permission in this project:
 
 1. **No stored keys for my own systems.** Every sign-in to AWS, Snowflake and GitHub uses a
    short-lived credential. The only long-lived secrets are the ones outside services hand me
-   (Supabase password, bootcamp access key, Google service account key, Slack webhook, Docker
+   (Supabase password, S3 source access key, Google service account key, Slack webhook, Docker
    Hub token), and those are encrypted with my own key.
 2. **Every role does one job.** Each role names the exact buckets, prefixes, secrets and
    Snowflake schemas it needs, and is refused the rest.

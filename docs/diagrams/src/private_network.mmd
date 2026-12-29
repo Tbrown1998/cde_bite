@@ -9,13 +9,13 @@ flowchart LR
     subgraph B["Private subnet B 10.20.16.0/20 (zone 1b)"]
       SPARE["empty, ready for<br/>anything that needs<br/>two zones"]
     end
-    NAT["Regional NAT gateway<br/>Elastic IP 63.189.158.88<br/>(only while runtime is on)"]
+    NAT["Regional NAT gateway<br/>one fixed Elastic IP<br/>(only while runtime is on)"]
     S3EP["S3 gateway endpoint<br/>free, stays in AWS"]
     IGW["Internet gateway<br/>used only by the NAT"]
     FL[("Flow logs<br/>every connection,<br/>kept 30 days")]
   end
   NET(("Internet<br/>Snowflake, Supabase,<br/>Google, Slack, ECR,<br/>GitHub, SSM"))
-  S3[("Amazon S3<br/>my buckets +<br/>bootcamp bucket")]
+  S3[("Amazon S3<br/>my buckets +<br/>source bucket")]
   BAD(("Anyone on<br/>the internet"))
 
   HOST e1@-->|"443, 5432 only"| NAT

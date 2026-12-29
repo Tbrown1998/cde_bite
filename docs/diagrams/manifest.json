@@ -1,7 +1,7 @@
 {
   "_renderer": "6b23f997f179a248f39ccd11191aa16b1014eb3bf425671aa5512d10e151a587",
   "allowlists": {
-    "sha256": "7f883480c5850afea8a026dc450481bd7a1d51fc0cb85220693a9380e22c0002",
+    "sha256": "2386cc44f353e2bad68e133258853014712566bb105b5b76c563ce67e8104842",
     "animated": true
   },
   "aws_roles": {
@@ -9,7 +9,7 @@
     "animated": false
   },
   "big_picture": {
-    "sha256": "011adc101956cc948f244bd3cc85043989e046e7b7486b2be7edd7d2cdaa0479",
+    "sha256": "01713a50e9d348ca31efb1ba5a0c5920c0674f477e82657b7641b049e4486ce9",
     "animated": true
   },
   "bronze_load": {
@@ -41,7 +41,7 @@
     "animated": true
   },
   "extraction": {
-    "sha256": "42742262a44106b051ce02a83e6217293cb1db9c64bebc984d31402e7ff5cf76",
+    "sha256": "d54d234f5a369d5121eca71b4cb75546957559c165ff69ab467ae9909598d9c2",
     "animated": true
   },
   "gold_star_schema": {
@@ -65,11 +65,11 @@
     "animated": true
   },
   "landing_layout": {
-    "sha256": "4b87aa55a66fb2bc4ebdbdbfd8501efd9f29e417eac254964ced395638755ac5",
+    "sha256": "09efdb44a0548dd3a47a0a4fb771234fea1a06aa44ce40c22d862390f3e6fa0f",
     "animated": false
   },
   "private_network": {
-    "sha256": "cefdae02171f1ced9796001bbfc6a1013a0b78feb956ed4bc2d85e392038fd6b",
+    "sha256": "d68876f72ef76f29d426dbe74e99b2f73b8d2e2de63f097ce890c39937cb38e2",
     "animated": true
   },
   "reaching_the_host": {
@@ -85,7 +85,7 @@
     "animated": false
   },
   "sign_in_map": {
-    "sha256": "ee69ca2e89c1d1637bb965eebccad704328331aa04cc4999cccf6402cf3b7c74",
+    "sha256": "e26f93b6fe47ecf566a88a3bd541090b6fe4dde351b055aafdf8947f87e07f1f",
     "animated": true
   },
   "snowflake_layout": {

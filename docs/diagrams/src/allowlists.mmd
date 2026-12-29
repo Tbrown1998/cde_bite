@@ -2,7 +2,7 @@
 %% so a stolen identity is useless outside my network.
 flowchart TB
   HOST["Airflow host<br/>user AIRFLOW_HOST"]
-  NAT["NAT gateway<br/>Elastic IP 63.189.158.88"]
+  NAT["NAT gateway<br/>one fixed Elastic IP"]
   subgraph SF["Snowflake"]
     direction LR
     RULE["Network rule<br/>AIRFLOW_EGRESS_IP<br/>= my Elastic IP"]

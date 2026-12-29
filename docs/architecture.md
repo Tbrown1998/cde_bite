@@ -46,7 +46,7 @@ files. My three pipelines each read one source:
 | Source | How it reads | What counts as new |
 |---|---|---|
 | Supabase Postgres (6 tables) | A Postgres connection on port 5432, through the NAT gateway | Rows whose `updated_at` (or `created_at`) moved past last run's highest value; couriers is copied whole every run |
-| Bootcamp S3 bucket (2 tables) | The bootcamp's access key, through the free S3 endpoint | Files modified after last run's newest file |
+| S3 source bucket (2 tables) | The source bucket's access key, through the free S3 endpoint | Files modified after last run's newest file |
 | Google Sheets (4 sheets) | My read-only Google service account, through the NAT gateway | Everything, every run (sheets have no change column) |
 
 dlt writes Parquet files and keeps its own bookmarks ("state") in the landing bucket next to
@@ -161,7 +161,7 @@ Next: [networking.md](networking.md), [infra/modules/network/README.md](../infra
 No password or key for my own systems exists anywhere. I sign in with AWS Identity Center,
 GitHub Actions with short-lived OIDC tokens, the server with its instance role, and Snowflake
 trusts all three through workload identity (an AWS-signed request instead of a password). Only
-the outside services' secrets (Supabase, the bootcamp key, Google, Slack) sit in Parameter
+the outside services' secrets (Supabase, the S3 source key, Google, Slack) sit in Parameter
 Store, encrypted with my own key. Every role can do its one job and nothing else.
 
 Next: [security.md](security.md).

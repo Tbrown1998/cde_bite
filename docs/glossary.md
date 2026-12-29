@@ -7,7 +7,7 @@ official documentation.
 
 | Word | What it means here |
 |---|---|
-| Source | A system I copy data from: Supabase, the bootcamp S3 bucket, Google Sheets |
+| Source | A system I copy data from: Supabase, the S3 source bucket, Google Sheets |
 | Extract | Copying data out of a source |
 | Pipeline | The chain of steps that moves data from the sources to the gold tables |
 | Batch | Processing a chunk of data at a set time (mine runs once a night), as opposed to row by row as it happens |

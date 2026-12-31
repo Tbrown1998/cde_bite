@@ -10,7 +10,7 @@ touches AWS. Nobody, me included, can push to `main` directly.
 
 1. **Branch.** `git switch -c feature/<what_it_does>`. Pre-commit refuses commits on `main`.
 2. **Commit.** Pre-commit runs on the changed files: file hygiene, gitleaks, ruff,
-   sqlfluff, shellcheck, terraform fmt and validate, tflint, actionlint,
+   nbstripout, sqlfluff, shellcheck, terraform fmt and validate, tflint, actionlint,
    Checkov, hadolint, and the diagram check. A failure stops the commit and says why.
 3. **Pull request.** GitHub Actions runs the five required checks:
 

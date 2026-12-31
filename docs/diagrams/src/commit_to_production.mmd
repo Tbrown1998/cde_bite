@@ -10,7 +10,7 @@ flowchart TB
     S["secret-scan"]
     T["terraform-plan<br/>(plan posted on the PR)"]
     I["image-build"]
-    D["dbt-pr-build<br/>(changed models on real data)"]
+    D["dbt-pr-build<br/>(every model, on real data)"]
   end
   M["Squash merge to main"]
   subgraph AFTER["After the merge"]

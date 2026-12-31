@@ -1,7 +1,8 @@
 # Source profile
 
-I profiled all 12 source entities on 11 Dec 2026 with DuckDB notebooks, before writing any
-extract or dbt code. This page keeps what I found; the notebooks stay in the repo's history.
+I profiled all 12 source entities on 11 Dec 2026 with the DuckDB notebooks in
+[analysis/profiling](../analysis/profiling/README.md), before writing any extract or dbt code.
+This page is what I found.
 
 The short version: the data is small (about 30 MB, one month), static, and clean at the key
 level. The grime sits in phone formats, promo code casing, sheet timestamps and refund order IDs,

@@ -25,6 +25,15 @@ dev = [
     "ruff>=0.17",
     "sqlfluff>=4.6",
 ]
+# For analysis/profiling only. Not a default group, so the image never installs it.
+profiling = [
+    "boto3>=1.43",
+    "duckdb>=2.0,<2.1",
+    "gspread>=6.2",
+    "ipykernel>=7.4",
+    "pandas>=3.1",
+    "pyarrow>=26",
+]
 
 [tool.uv]
 package = false
@@ -39,6 +48,9 @@ select = ["E", "W", "F", "I", "B", "UP", "S", "SIM"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101"]
+# Profiling queries name my own tables, never outside input.
+"analysis/**" = ["S608"]
+"analysis/**/*.ipynb" = ["E501"]
 # Table names can't be bind parameters. They come from pipeline/sources.yml.
 "pipeline/load.py" = ["S608"]
 "dbt/sqlfluff_libs/**" = ["S608"]

@@ -91,7 +91,8 @@ is one short query.
 
 Before writing any pipeline code I profiled every source (row counts, keys, duplicates, how
 each table changes over time, what is missing). The findings drove every later choice and are
-written up in [docs/source-profile.md](docs/source-profile.md).
+written up in [docs/source-profile.md](docs/source-profile.md), and the notebooks are in
+[analysis/profiling](analysis/profiling/README.md).
 
 ## Words I use on this page
 
@@ -223,6 +224,7 @@ cde_bite/
 ├── .github/
 │   ├── workflows/            quality, dbt, terraform and image pipelines
 │   └── scripts/              helpers those workflows call
+├── analysis/profiling/       the notebooks that profiled every source, run on my laptop
 ├── scripts/                  Airflow on my laptop, reaching the server
 ├── tests/                    pytest for pipeline/, no cloud needed
 ├── docs/                     the deeper pages, and diagrams/ with every picture's source
@@ -230,8 +232,8 @@ cde_bite/
 └── .pre-commit-config.yaml   every check that runs before a commit and in CI
 ```
 
-Every folder has its own README with a picture, what's inside, how it connects to the rest and
-a "When it breaks" table.
+Every folder has its own README: what's inside, how it connects to the rest and a
+"When it breaks" table.
 
 | Folder | What lives there |
 |---|---|
@@ -244,6 +246,7 @@ a "When it breaks" table.
 | [`infra/modules/`](infra/README.md) | The five AWS modules: [account](infra/modules/account/README.md), [network](infra/modules/network/README.md), [storage](infra/modules/storage/README.md), [iam](infra/modules/iam/README.md), [host](infra/modules/host/README.md) |
 | [`infra/slack/`](infra/slack/README.md) | The Slack app, as a manifest |
 | [`.github/`](.github/workflows/README.md) | CI/CD workflows, their helper scripts and the pull request template |
+| [`analysis/profiling/`](analysis/profiling/README.md) | DuckDB notebooks that profiled every source before I wrote any pipeline code |
 | [`scripts/`](scripts/README.md) | Helpers: Airflow on my laptop, reaching the production server |
 | [`tests/`](tests/README.md) | Python tests for `pipeline/`, with only the sign-ins faked |
 | [`docs/`](docs/README.md) | Architecture, networking, security, CI/CD, operations, troubleshooting, data model, decisions, glossary |
@@ -638,7 +641,7 @@ five required checks are green. Nothing reaches AWS or Snowflake until I approve
 | `dbt-pr-build` | `dbt/` changed, and a model fails to build or fails a test on real data |
 
 The code checks run on my laptop before every commit too ([pre-commit](https://pre-commit.com/)):
-file hygiene, gitleaks (secrets), ruff (Python), sqlfluff (SQL), shellcheck,
+file hygiene, gitleaks (secrets), ruff (Python), nbstripout (notebook outputs), sqlfluff (SQL), shellcheck,
 terraform fmt and validate, tflint, actionlint (workflows), Checkov (security), hadolint
 (Dockerfile), and a check that every diagram matches its source.
 
@@ -787,8 +790,8 @@ I built it from the bottom up, so each layer stood on something already tested.
 6. **Storage and roles.** Landing and ops buckets, ECR, the data disk, the server's and
    Snowflake's roles.
 7. **Snowflake.** Warehouse, databases, roles, users, network policy, the link to landing.
-8. **Profiling the sources.** Notebooks against every source to choose load types, keys and
-   history from real numbers ([docs/source-profile.md](docs/source-profile.md)).
+8. **Profiling the sources.** [Notebooks](analysis/profiling/README.md) against every source to
+   choose load types, keys and history from real numbers ([docs/source-profile.md](docs/source-profile.md)).
 9. **Extraction.** The list of tables and the three dlt pipelines into landing.
 10. **Bronze.** The `COPY INTO` loader.
 11. **Silver and gold.** The data model first, then the dbt project.
@@ -901,7 +904,7 @@ after it (see the end of this section).
 | `infra/ci/terraform.tfvars` | `github_owner_id`, `repository_id` | `gh api users/<user> --jq .id`, `gh api repos/<user>/cde_bite --jq .id` |
 | `infra/snowflake/terraform.tfvars`, `infra/modules/host/variables.tf`, `.github/workflows/dbt.yml`, `.env` | `ZKFALNQ` / `WD90724` / `ZKFALNQ-WD90724` | The new Snowflake organization and account name |
 | `infra/aws/terraform.tfvars` | `image_tag`, `snowflake_iam_user_arn` | `""` for now (filled in below) |
-| `.env` | `LANDING_BUCKET_URL`, `DBT_DEV_NAME`, `GOOGLE_SHEET_IDS` | The new landing bucket, a name for the dev schemas, the four sheet IDs |
+| `.env` | `LANDING_BUCKET_URL`, `DBT_DEV_NAME` | The new landing bucket, a name for the dev schemas |
 
 **Build it, in this order.** Every Terraform root starts the same way:
 `terraform init -backend-config=../backend.hcl`, then `terraform apply`.

@@ -470,7 +470,7 @@ image. GitHub Actions builds it on every merge, for both Intel/AMD (`amd64`) and
 machines, checks it, and publishes the same image to Amazon ECR (private, for my server) and
 Docker Hub (public, for anyone) as
 [`tbrown98/cde_bite`](https://hub.docker.com/r/tbrown98/cde_bite). Its tag is the commit it was
-built from, and every run records that tag, so each run traces back to the exact code it ran.
+built from, so I always know exactly which code the server runs.
 
 <p align="center"><img src="docs/diagrams/png/where_it_runs.png" alt="The same image runs on my laptop, on the production server and on any machine" width="70%"></p>
 

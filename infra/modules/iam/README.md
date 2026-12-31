@@ -11,7 +11,7 @@ How to read it:
 | Role | Used by | Can | Can't |
 |---|---|---|---|
 | `cdebite-airflow-host` | Airflow EC2 host (instance profile of the same name), including the dlt extracts that run inside the Airflow image | Pull `cdebite-airflow` from ECR; attach a volume tagged `Component=airflow`; add files to landing and read them back (put, get, finish and abort uploads, list); read and write `airflow/` in the ops bucket; read the Slack webhook and the Supabase, Google and S3 source bucket secrets | Delete anything in landing or its history, touch the ops bucket outside `airflow/`, read any other secret, manage IAM |
-| `cdebite-snowflake-landing` | Snowflake storage integration | List and read landing; decrypt through S3 for landing only | Write or delete anything, read the ops bucket, decrypt secrets |
+| `cdebite-snowflake-landing` | Snowflake storage integration | List and read landing | Write or delete anything, read the ops bucket or a secret |
 
 The Airflow host role is also the identity Snowflake trusts for workload identity federation, so Airflow signs in to Snowflake without any password or key.
 
@@ -22,7 +22,7 @@ The Airflow host role is also the identity Snowflake trusts for workload identit
 | `main.tf` | Shared names, who may use the server's role, and the Session Manager permissions |
 | `hosts.tf` | The server's role, its instance profile and what it may do |
 | `snowflake.tf` | The role Snowflake uses to read landing |
-| `variables.tf`, `outputs.tf`, `versions.tf` | Six inputs, four outputs, provider versions |
+| `variables.tf`, `outputs.tf`, `versions.tf` | Five inputs, four outputs, provider versions |
 
 ## Everything in state
 

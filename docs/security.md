@@ -44,7 +44,7 @@ nothing to rotate. ([Snowflake docs](https://docs.snowflake.com/en/user-guide/wo
 | `cdebite-github-image` | Push to the `cdebite-airflow` ECR repository | Anything else; only runs from `main` |
 | `cdebite-github-dbt` | Nothing in AWS; Snowflake uses it only as an identity | Everything |
 | `cdebite-airflow-host` | Pull the image, attach the Airflow volume, add and read landing files, write `airflow/` in the ops bucket, read its 6 secrets | Delete anything in landing, read other secrets, touch IAM |
-| `cdebite-snowflake-landing` | List and read landing, decrypt for landing only | Write or delete anything |
+| `cdebite-snowflake-landing` | List and read landing | Write or delete anything |
 
 Limits stack up in three layers: the role's own policy, the permissions boundary
 (`cdebite-ci-boundary` for CI roles, `cdebite-workload-boundary` for workload roles), and the

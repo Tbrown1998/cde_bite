@@ -91,7 +91,7 @@ What I can count on:
 - New source columns just appear in bronze. Snowflake adds a limited number of changes per copy, so if the first try stops there, Airflow's retry carries on.
 - No password. It signs in with the server's AWS role and works as `LOADER`, which can only read landing and write bronze.
 
-Which files went in, and when, for the last 14 days:
+Which files went in, and when, for the last 7 days:
 
 ```sql
 select file_name, status, row_count, last_load_time, first_error_message

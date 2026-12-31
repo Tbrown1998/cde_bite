@@ -65,7 +65,7 @@ Numbers on arrows give the order things happen in.
 | [private_network](gif/private_network.gif) | VPC, subnets, NAT, fixed IP, no way in | networking, infra/modules/network |
 | [allowlists](gif/allowlists.gif) | Snowflake accepts my pipeline only from my fixed IP | networking, infra/snowflake |
 | [reaching_the_host](gif/reaching_the_host.gif) | How I reach the server with no open port | networking, infra/modules/host |
-| [storage](png/storage.png) | Buckets, disk, registry, secrets, one key | infra/modules/storage |
+| [storage](png/storage.png) | Buckets, disk, registry, secrets, and who may touch them | infra/modules/storage |
 | [aws_roles](png/aws_roles.png) | Every AWS role and who may use it | security, infra/modules/iam |
 | [sign_in_map](gif/sign_in_map.gif) | Every sign-in, none with a stored key | security |
 | [snowflake_layout](png/snowflake_layout.png) | Databases, roles, users, warehouse | infra/snowflake |
